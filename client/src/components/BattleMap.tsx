@@ -75,6 +75,7 @@ import {
   classLine,
 } from '@dnd-table/shared';
 import { STREAM_MODE, useStore } from '../store.js';
+import { MoonRiseLayer } from './MoonRiseLayer.js';
 import { ImageField } from './ImageField.js';
 import { TokenMaker } from './TokenMaker.js';
 import { statblockFromToken } from '../statblock.js';
@@ -969,6 +970,7 @@ function BattleMapImpl() {
           else setSelected(null);
         }}
       >
+        <MoonRiseLayer />
         <div
           ref={boardRef}
           className="board"

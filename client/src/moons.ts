@@ -20,6 +20,8 @@ export interface MoonDef {
   /** Accent colour (chip border, map tint). */
   tint?: string;
   image?: string;
+  /** Art for the moon-rise animation over the board (a square crop, shown in a circle); else `image`. */
+  rise?: string;
   effects: MoonEffect[];
 }
 

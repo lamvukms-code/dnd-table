@@ -62,18 +62,6 @@ function MoonChipImpl() {
   const ref = useRef<HTMLDivElement>(null);
   const moon = moonByKey(sky?.key);
 
-  // Tint the map with the moon's colour while it is up.
-  useEffect(() => {
-    const root = document.documentElement;
-    if (moon?.tint) {
-      root.style.setProperty('--moon-tint', moon.tint);
-      root.classList.add('moon-up');
-    } else {
-      root.style.removeProperty('--moon-tint');
-      root.classList.remove('moon-up');
-    }
-  }, [moon?.tint]);
-
   useEffect(() => {
     if (!open) return;
     const close = (e: PointerEvent) => {

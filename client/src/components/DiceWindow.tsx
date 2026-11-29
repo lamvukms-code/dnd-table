@@ -8,6 +8,9 @@ const QUICK = [20, 12, 10, 8, 6, 4, 100];
 const OPEN_KEY = 'dnd-table.diceOpen';
 const TOAST_MS = 4000;
 
+/** A log line with nothing rolled (a system notice such as a moon rising): no total to show. */
+const noRoll = (e: RollLogEntry) => !e.result.notation && !e.result.total && !e.attack && !e.damage;
+
 /** One-line outcome of a roll, for the toast and the collapsed button. */
 function outcome(e: RollLogEntry): { text: string; cls: 'hit' | 'miss' | '' } {
   if (e.attack) {
@@ -19,7 +22,7 @@ function outcome(e: RollLogEntry): { text: string; cls: 'hit' | 'miss' | '' } {
     const type = e.damage.damageType ? ` ${e.damage.damageType}` : '';
     return { text: `${e.damage.targetName}: −${e.damage.amount} HP${type} (${e.actorName})`, cls: 'hit' };
   }
-  return { text: `${e.actorName} · ${e.label}: ${e.result.total}`, cls: '' };
+  return { text: noRoll(e) ? `${e.actorName} · ${e.label}` : `${e.actorName} · ${e.label}: ${e.result.total}`, cls: '' };
 }
 
 /** Dice tray in the top-left action bar (like dddice in Owlbear): the 🎲 button shows the last
@@ -102,7 +105,7 @@ function DiceWindowImpl() {
         {last && (
           <span className={`fab-last ${last.cls}`}>
             {entries[0].attack ? (entries[0].attack.hit ? '✔ ' : '✘ ') : ''}
-            {entries[0].result.total}
+            {noRoll(entries[0]) ? '•' : entries[0].result.total}
           </span>
         )}
       </button>
@@ -186,7 +189,7 @@ function DiceWindowImpl() {
                 {e.private && <span className="rl-priv">riêng</span>}
               </div>
               <div className="rl-body">
-                <span className="rl-total">{e.result.total}</span>
+                {!noRoll(e) && <span className="rl-total">{e.result.total}</span>}
                 <span className="rl-detail">
                   {e.result.terms
                     .map((t) =>
