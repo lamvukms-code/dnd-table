@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   findFeatDraft,
+  fightingStyleBudget,
   SRD_FEATS_DRAFT,
   warlockLevel,
   WARLOCK_INVOCATIONS_DRAFT,
@@ -9,6 +10,7 @@ import {
   type FeatDef,
 } from '@dnd-table/shared';
 import { nanoIdish } from '../../util.js';
+import { useStore } from '../../store.js';
 import { EntryCard } from './EntryCard.js';
 import { SearchPicker, type PickItem } from './SearchPicker.js';
 
@@ -31,17 +33,30 @@ export function FeatsTab({ draft, commit }: Ctx) {
   const [fresh, setFresh] = useState<string | null>(null);
   const upd = (id: string, patch: Partial<CharacterSheet['feats'][number]>) =>
     commit({ ...draft, feats: draft.feats.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
+  const isDm = useStore((s) => s.isDm());
   const have = new Set(draft.feats.map((f) => f.name.toLowerCase()));
-  const items: PickItem[] = SRD_FEATS_DRAFT.map((f) => ({
-    key: f.id,
-    name: f.name,
-    mark: FEAT_CAT[f.category].mark,
-    hint: [(f as { source?: string }).source, f.prerequisite ?? FEAT_CAT[f.category].label].filter(Boolean).join(' · '),
-    detail: f.guidance + (f.prerequisite ? ` (Yêu cầu: ${f.prerequisite})` : ''),
-    tags: [f.category, ...((f as { source?: string }).source ? ['setting'] : [])],
-    keywords: [(f as { source?: string }).source ?? ''],
-    disabled: have.has(f.name.toLowerCase()),
-  }));
+  // Fighting Style feats: one per Fighting Style feature. More only as a feat at an ASI level, which
+  // the app doesn't track: the DM may add it (with a warning), a player can't.
+  const budget = fightingStyleBudget(draft);
+  const styleBlock =
+    budget.slots === 0
+      ? 'Cần feature Fighting Style (Fighter 1, Paladin 2, Ranger 2…)'
+      : budget.have >= budget.slots
+        ? `Đã dùng ${budget.have}/${budget.slots} suất. Lấy thêm bằng feat ở cấp ASI thì nhờ DM thêm`
+        : null;
+  const items: PickItem[] = SRD_FEATS_DRAFT.map((f) => {
+    const blocked = f.category === 'fighting-style' && styleBlock !== null;
+    return {
+      key: f.id,
+      name: f.name,
+      mark: FEAT_CAT[f.category].mark,
+      hint: [(f as { source?: string }).source, blocked ? styleBlock : f.prerequisite ?? FEAT_CAT[f.category].label].filter(Boolean).join(' · '),
+      detail: f.guidance + (f.prerequisite ? ` (Yêu cầu: ${f.prerequisite})` : ''),
+      tags: [f.category, ...((f as { source?: string }).source ? ['setting'] : [])],
+      keywords: [(f as { source?: string }).source ?? ''],
+      disabled: have.has(f.name.toLowerCase()) || (blocked && !isDm),
+    };
+  });
 
   function add(it: PickItem) {
     const f = SRD_FEATS_DRAFT.find((x) => x.id === it.key)!;
@@ -54,6 +69,12 @@ export function FeatsTab({ draft, commit }: Ctx) {
   return (
     <div className="list-tab">
       {draft.feats.length === 0 && <p className="empty">Chưa có feat.</p>}
+      {budget.over > 0 && (
+        <p className="warn">
+          ⚠ {budget.have} Fighting Style nhưng feature chỉ cho {budget.slots}
+          {budget.slots === 0 ? ' (nhân vật không có feature Fighting Style)' : ''}. Hợp lệ nếu phần dư là feat lấy ở cấp ASI; nếu không, xóa bớt.
+        </p>
+      )}
       {draft.feats.map((f) => {
         const def = findFeatDraft(f.name);
         return (
@@ -82,6 +103,13 @@ export function FeatsTab({ draft, commit }: Ctx) {
         ]}
         onPick={add}
         footer={
+          <>
+          {styleBlock && (
+            <p className="muted small">
+              ⚔ Fighting Style: {styleBlock}
+              {isDm ? ' (DM vẫn thêm được)' : ''}.
+            </p>
+          )}
           <button
             className="link"
             onClick={() => {
@@ -92,6 +120,7 @@ export function FeatsTab({ draft, commit }: Ctx) {
           >
             + Feat tự nhập (homebrew / setting)
           </button>
+          </>
         }
       />
     </div>

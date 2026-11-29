@@ -30,6 +30,7 @@ export interface WeaponInfo {
   name: string;
   props: WeaponProp[];
   mastery: WeaponMasteryKind;
+  note?: string;
 }
 
 const W = (name: string, props: WeaponProp[], mastery: WeaponMasteryKind): WeaponInfo => ({ kind: name.toLowerCase(), name, props, mastery });
@@ -80,9 +81,42 @@ export const SRD_WEAPONS: WeaponInfo[] = [
   W('Pistol', ['ammunition', 'loading'], 'vex'),
 ];
 
-const BY_KIND = new Map(SRD_WEAPONS.map((w) => [w.kind, w]));
+/** A campaign's own weapons (git-ignored local data): `{ name, props, mastery }`. */
+export interface CustomWeaponDef {
+  name: string;
+  props?: WeaponProp[];
+  mastery: WeaponMasteryKind;
+  /** Shown in pickers, e.g. "homebrew". */
+  note?: string;
+}
+
+let CUSTOM_WEAPONS: WeaponInfo[] = [];
+let BY_KIND = new Map<string, WeaponInfo>();
 // longest names first, so "light crossbow" wins over a shorter name inside it
-const BY_LENGTH = [...SRD_WEAPONS].sort((a, b) => b.kind.length - a.kind.length);
+let BY_LENGTH: WeaponInfo[] = [];
+function reindex(): void {
+  // a campaign weapon of the same name wins over the SRD one (the setting's own "Pistol")
+  const all = [...CUSTOM_WEAPONS, ...SRD_WEAPONS.filter((w) => !CUSTOM_WEAPONS.some((c) => c.kind === w.kind))];
+  BY_KIND = new Map(all.map((w) => [w.kind, w]));
+  BY_LENGTH = [...all].sort((a, b) => b.kind.length - a.kind.length);
+}
+reindex();
+
+/** Register the campaign's weapons (props + mastery) so items, pickers and attacks know them. */
+export function registerCustomWeapons(defs: CustomWeaponDef[]): void {
+  CUSTOM_WEAPONS = defs
+    .filter((d) => d && typeof d.name === 'string' && d.name.trim() && d.mastery in MASTERY_VI)
+    .map((d) => ({ kind: d.name.trim().toLowerCase(), name: d.name.trim(), props: d.props ?? [], mastery: d.mastery, note: d.note }));
+  reindex();
+}
+
+/** Every weapon a character can pick a mastery for: the campaign's first, then the SRD table. */
+export function allWeapons(): WeaponInfo[] {
+  return [...BY_KIND.values()];
+}
+export function isCustomWeapon(kind: string): boolean {
+  return CUSTOM_WEAPONS.some((w) => w.kind === kind);
+}
 
 export function weaponByKind(kind: string | undefined): WeaponInfo | undefined {
   return kind ? BY_KIND.get(kind.trim().toLowerCase()) : undefined;

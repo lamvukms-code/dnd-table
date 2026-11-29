@@ -599,7 +599,7 @@ const FIGHTER: Omit<ClassFeatureDef, 'class'>[] = [
     actions: [{ label: 'Second Wind', kind: 'heal', target: 'self', cost: 'bonus', dice: '1d10+lvl' }],
     uses: { max: 'tbl:fighter:1=2,4=3,10=4', recharge: 'shortOne' },
   },
-  { id: 'fighter-weapon-mastery', level: 1, name: 'Weapon Mastery', description: 'Dùng thuộc tính Mastery của 3 loại vũ khí (4 ở cấp 4, 5 ở cấp 10, 6 ở cấp 16). Chọn ở tab Trang bị — app tự áp.', automation: 'builtin' },
+  { id: 'fighter-weapon-mastery', level: 1, name: 'Weapon Mastery', description: 'Dùng thuộc tính Mastery của 3 loại vũ khí (4 ở cấp 4, 5 ở cấp 10, 6 ở cấp 16). Chọn ngay bên dưới (hoặc ở từng vũ khí trong tab Trang bị) — app tự áp.', automation: 'builtin' },
   {
     id: 'fighter-action-surge',
     level: 2,
@@ -635,7 +635,7 @@ const PALADIN: Omit<ClassFeatureDef, 'class'>[] = [
     uses: { max: 'paladin:5*lvl', recharge: 'long' },
   },
   { id: 'paladin-spellcasting', level: 1, name: 'Spellcasting', description: 'Half caster, ability = CHA. Ô phép, DC tự tính ở tab Phép.' },
-  { id: 'paladin-weapon-mastery', level: 1, name: 'Weapon Mastery', description: 'Mastery của 2 loại vũ khí. Chọn ở tab Trang bị — app tự áp.' },
+  { id: 'paladin-weapon-mastery', level: 1, name: 'Weapon Mastery', description: 'Mastery của 2 loại vũ khí. Chọn ngay bên dưới (hoặc ở từng vũ khí trong tab Trang bị) — app tự áp.' },
   { id: 'paladin-fighting-style', level: 2, name: 'Fighting Style', description: 'Chọn 1 feat Fighting Style, hoặc Blessed Warrior (2 cantrip Cleric).' },
   { id: 'paladin-smite', level: 2, name: "Paladin's Smite", description: 'Luôn chuẩn bị Divine Smite; đúc 1 lần không tốn ô mỗi nghỉ dài. App: chip Divine Smite ở “Sát thương thêm” (✎ quản lý → mẫu).' },
   {

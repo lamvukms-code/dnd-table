@@ -37,6 +37,8 @@ import {
   type ServerEvent,
   type CustomClassDef,
   registerCustomClass,
+  registerCustomWeapons,
+  type CustomWeaponDef,
   registerFeatureDefs,
   registerFeatDefs,
   registerInvocationDefs,
@@ -95,6 +97,16 @@ if (existsSync(SUBCLASSES_FILE)) {
     if (Array.isArray(defs)) registerFeatureDefs(defs as SubclassFeatureDef[]);
   } catch (e) {
     console.warn(`Không đọc được ${SUBCLASSES_FILE}:`, (e as Error).message);
+  }
+}
+// The campaign's own weapons (props + Weapon Mastery), same file the client bundles.
+const WEAPONS_FILE = process.env.WEAPONS_FILE ?? join(__dirname, '..', '..', 'client', 'src', 'data', 'weapons.local.json');
+if (existsSync(WEAPONS_FILE)) {
+  try {
+    const defs = JSON.parse(readFileSync(WEAPONS_FILE, 'utf8')) as unknown;
+    if (Array.isArray(defs)) registerCustomWeapons(defs as CustomWeaponDef[]);
+  } catch (e) {
+    console.warn(`Không đọc được ${WEAPONS_FILE}:`, (e as Error).message);
   }
 }
 // Local feats with mechanics (passives such as AC / resistances must agree with the client).

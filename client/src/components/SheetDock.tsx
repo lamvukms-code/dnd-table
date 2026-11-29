@@ -93,6 +93,10 @@ import {
   canRecastNow,
   recastForm,
   recastOf,
+  allWeapons,
+  masterySlots,
+  MASTERY_VI,
+  weaponByKind,
 } from '@dnd-table/shared';
 import { flashError, useStore } from '../store.js';
 import { TurnActions } from './sheet/TurnActions.js';
@@ -2117,7 +2121,7 @@ function ClassFeatures({ draft, commit }: EditorCtx) {
       label: 'Ferocity',
       note:
         'Bỏ qua Difficult Terrain. Khi trúng đòn cận chiến/không vũ khí, kích hoạt thêm mastery Cleave ' +
-        '(đánh thêm 1 kẻ trong 5 ft mục tiêu) — app chưa mô phỏng weapon mastery/địa hình, tự áp dụng tay.',
+        '(đánh thêm 1 kẻ trong 5 ft mục tiêu) — Serum chưa tự bật Cleave và bỏ qua địa hình, tự áp dụng tay (vũ khí đã chọn mastery Cleave thì vẫn chạy bình thường).',
     },
     monstrosity: {
       label: 'Monstrosity',
@@ -2360,6 +2364,10 @@ function ClassFeatures({ draft, commit }: EditorCtx) {
                   )}{' '}
                   {f.description}
                   {f.id.endsWith('-fighting-style') && <FightingStylePick featureId={f.id} draft={draft} commit={commit} />}
+                  {/* one shared list even with two classes that give Weapon Mastery: shown on the first */}
+                  {f.id.endsWith('-weapon-mastery') && feats.find((x) => x.id.endsWith('-weapon-mastery')) === f && (
+                    <WeaponMasteryChoose draft={draft} commit={commit} />
+                  )}
                   {f.choices && (
                     <select
                       className="cf-choice"
@@ -2594,12 +2602,65 @@ function FightingStylePick({ featureId, draft, commit }: EditorCtx & { featureId
       }}
     >
       <option value="">— chọn Fighting Style —</option>
-      {FIGHTING_STYLES.map((x) => (
-        <option key={x.id} value={x.id} title={x.guidance}>
-          {x.name}
-        </option>
-      ))}
+      {FIGHTING_STYLES.map((x) => {
+        // a style can't be taken twice: one already on the sheet from elsewhere is greyed out
+        const taken = x !== cur && draft.feats.some((f) => f !== mine && f.name.trim().toLowerCase() === x.name.toLowerCase());
+        return (
+          <option key={x.id} value={x.id} title={taken ? 'Đã có từ nguồn khác (không lấy trùng)' : x.guidance} disabled={taken}>
+            {x.name}
+            {taken ? ' (đã có)' : ''}
+          </option>
+        );
+      })}
     </select>
+  );
+}
+
+/**
+ * Weapon Mastery: pick the weapon kinds (as many as the class table allows), with what each one's
+ * mastery does. Weapons need not be in the pack (2024 rule: kinds you're proficient with).
+ */
+function WeaponMasteryChoose({ draft, commit }: EditorCtx) {
+  const slots = masterySlots(draft);
+  const chosen = draft.weaponMasteries ?? [];
+  const weapons = allWeapons();
+  const full = chosen.length >= slots;
+  const set = (next: string[]) => commit({ ...draft, weaponMasteries: next });
+  return (
+    <div className="wm-choose">
+      <div className="wm-head">
+        Weapon Mastery: <b>{chosen.length}/{slots}</b> loại vũ khí
+        {chosen.length > slots && <span className="wm-over"> · vượt {chosen.length - slots}, bỏ bớt</span>}
+      </div>
+      {chosen.map((k) => {
+        const w = weaponByKind(k);
+        return (
+          <div key={k} className="wm-row" title={w ? MASTERY_VI[w.mastery].text : ''}>
+            <span>
+              <b>{w?.name ?? k}</b> · {w ? MASTERY_VI[w.mastery].name : '?'}
+              {w?.note ? <em> ({w.note})</em> : null}
+              {w && <small> {MASTERY_VI[w.mastery].text}</small>}
+            </span>
+            <button className="link" title="Bỏ" onClick={() => set(chosen.filter((x) => x !== k))}>
+              ✕
+            </button>
+          </div>
+        );
+      })}
+      {!full && (
+        <select className="cf-choice need" value="" onChange={(e) => e.target.value && set([...chosen, e.target.value])}>
+          <option value="">+ chọn vũ khí (còn {slots - chosen.length})</option>
+          {weapons
+            .filter((w) => !chosen.includes(w.kind))
+            .map((w) => (
+              <option key={w.kind} value={w.kind} title={MASTERY_VI[w.mastery].text}>
+                {w.name} · {MASTERY_VI[w.mastery].name}
+                {w.note ? ` (${w.note})` : ''}
+              </option>
+            ))}
+        </select>
+      )}
+    </div>
   );
 }
 

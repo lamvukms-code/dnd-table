@@ -22,7 +22,7 @@ import {
   type WeaponAbility,
   magicItemPresets,
   MASTERY_VI,
-  SRD_WEAPONS,
+  allWeapons,
   masterySlots,
   weaponInfo,
   passiveHas,
@@ -594,9 +594,9 @@ function WeaponMasteryPicker({ draft, commit, item, onKind }: EditorCtx & { item
         Loại
         <select value={item.weaponKind ?? ''} onChange={(e) => onKind(e.target.value || undefined)}>
           <option value="">{info && !item.weaponKind ? `tự đoán: ${info.name}` : '— không rõ —'}</option>
-          {SRD_WEAPONS.map((w) => (
+          {allWeapons().map((w) => (
             <option key={w.kind} value={w.kind}>
-              {w.name}
+              {w.name}{w.note ? ` (${w.note})` : ''}
             </option>
           ))}
         </select>

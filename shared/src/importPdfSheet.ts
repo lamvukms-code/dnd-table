@@ -1,5 +1,8 @@
 import { SKILLS } from './types.js';
-import type { Ability, CharacterSheet, Feature, InventoryItem, SheetAction, Spell } from './types.js';
+import type { Ability, CharacterSheet, Feat, Feature, InventoryItem, SheetAction, Spell } from './types.js';
+import { findFeatDraft } from './feats.draft.js';
+import { FIGHTING_STYLE_FEATS } from './fightingStyle.js';
+import { weaponByKind } from './weaponMastery.js';
 import { computeSpellSlots, abilityMod, emptyCurrency } from './rules.js';
 import { withClassSaves } from './classDefaults.js';
 import { SRD_SPELLS, spellFromCantrip } from './cantrips.js';
@@ -239,6 +242,31 @@ export function sheetFromPdfFields(
     source: 'PDF',
     description: l.length > 60 ? l : '',
   }));
+  // Feats written on the features box by the character-creation page become real feats, so their
+  // mechanics apply: "Fighting Style (Fighter 1): Archery. …" and "Origin feat Lucky: …".
+  const feats: Feat[] = [];
+  const weaponMasteries: string[] = [];
+  for (const l of lines(t(118))) {
+    const fs = /^Fighting Style \(([A-Za-z]+) \d+\):\s*(.+)$/.exec(l);
+    const def = fs ? FIGHTING_STYLE_FEATS.find((f) => fs[2].toLowerCase().startsWith(f.name.toLowerCase())) : undefined;
+    if (fs && def) {
+      feats.push({ id: newId(), name: def.name, description: def.guidance, fromFeature: `${fs[1].toLowerCase()}-fighting-style` });
+      continue;
+    }
+    // "Weapon Mastery (Fighter 1): Longsword (Sap), Rifle (Slow)" → the weapon kinds it names
+    const wm = /^Weapon Mastery \([A-Za-z]+ \d+\):\s*(.+)$/.exec(l);
+    if (wm) {
+      for (const part of wm[1].split(',')) {
+        const w = weaponByKind(part.replace(/\(.*?\)/g, '').trim());
+        if (w && !weaponMasteries.includes(w.kind)) weaponMasteries.push(w.kind);
+      }
+      continue;
+    }
+    const of = /^Origin feat ([^:]+):/.exec(l);
+    const odef = of ? findFeatDraft(of[1]) : undefined;
+    if (of && !feats.some((f) => f.name.toLowerCase() === of[1].trim().toLowerCase()))
+      feats.push({ id: newId(), name: odef?.name ?? of[1].trim(), description: odef?.guidance ?? l.slice(of[0].length).trim() });
+  }
   const inventory: InventoryItem[] = lines(t(117)).map((l) => ({
     id: newId(),
     name: l,
@@ -309,7 +337,8 @@ export function sheetFromPdfFields(
     resources: [],
     spellSlots: [],
     spells: [],
-    feats: [],
+    feats,
+    ...(weaponMasteries.length ? { weaponMasteries } : {}),
     features,
     inventory,
     currency,

@@ -43,3 +43,4 @@ export * from './wildShape.js';
 export * from './strikeOptions.js';
 export * from './vision.js';
 export * from './fxClassify.js';
+export * from './fightingStyle.js';
