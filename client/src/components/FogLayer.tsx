@@ -13,6 +13,8 @@ import {
   type Token,
   type VisionModel,
   type Wall,
+  moonLight,
+  moonDarkvision,
 } from '@dnd-table/shared';
 import { useStore } from '../store.js';
 import { nanoIdish } from '../util.js';
@@ -39,17 +41,20 @@ const PC = (t: Token, sheets: CharacterSheet[]) => !!t.controllerId || sheets.so
  * whole party); the DM sees everything unless previewing (then the whole party's view).
  * Null = no fog (fog off, or the DM not previewing).
  */
-export function useVision(map: BattleMap, tokens: Token[], sheets: CharacterSheet[], light: SceneLight | null | undefined, isDm: boolean, meId: string | null, preview: boolean): VisionModel | null {
+export function useVision(map: BattleMap, tokens: Token[], sheets: CharacterSheet[], sceneLight: SceneLight | null | undefined, isDm: boolean, meId: string | null, preview: boolean): VisionModel | null {
+  // the moon in the sky: darkvision may not work, dim light may count as darkness, or all one step brighter
+  const moonKey = useStore((s) => s.room?.moon?.key);
   return useMemo(() => {
+    const light = moonLight(moonKey, sceneLight ?? undefined) ?? sceneLight;
     if (!map.fog?.enabled || (isDm && !preview)) return null;
     const visible = tokens.filter((t) => !t.hidden);
     const mine = isDm ? [] : visible.filter((t) => t.controllerId === meId || sheets.some((s) => s.tokenId === t.id && s.ownerId === meId));
     const viewers = (mine.length ? mine : visible.filter((t) => PC(t, sheets))).map((t) => ({
       token: t,
-      darkvisionFt: tokenDarkvision(t, sheets.find((s) => s.tokenId === t.id)),
+      darkvisionFt: moonDarkvision(moonKey, tokenDarkvision(t, sheets.find((s) => s.tokenId === t.id))),
     }));
     return buildVision(map, light, viewers, visible);
-  }, [map, tokens, sheets, light, isDm, meId, preview]);
+  }, [map, tokens, sheets, sceneLight, moonKey, isDm, meId, preview]);
 }
 
 /** The fog itself: black where unseen, grey where explored, clear where seen now. */

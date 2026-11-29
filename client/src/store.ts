@@ -91,6 +91,8 @@ import {
   casterTypeOf,
   blindsightCovers,
   moonMechanicsFor,
+  moonRollPenalty,
+  moonLight,
 } from '@dnd-table/shared';
 import { moonSubjectOf } from './moonClient.js';
 import { PROTOCOL_VERSION, applyPatch } from '@dnd-table/shared';
@@ -757,6 +759,12 @@ export const useStore = create<StoreState>((set, get) => {
           reasons.push('Elusive: mất lợi thế');
         }
         notation = d20Check(attackBonus, finalMode);
+        // the moon: a die off the attack (bane while standing in moonlight)
+        const bane = moonRollPenalty(atkTok?.effects, room ? moonLight(room.moon?.key, lightAt(room, atkTok)) : undefined, 'attack');
+        if (bane) {
+          notation = `${notation}-${bane.dice}`;
+          reasons.push(bane.why);
+        }
         if (mode !== 'normal') condNote = ` [${mode === 'advantage' ? 'lợi thế' : 'bất lợi'}: ${reasons.join(', ')}]`;
         else if (reasons.length) condNote = ` [${reasons.join(', ')}]`;
       }

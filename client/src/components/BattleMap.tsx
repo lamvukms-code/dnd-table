@@ -75,6 +75,10 @@ import {
   classLine,
   moonActionsFor,
   moonSpeed,
+  moonLight,
+  moonCheckMode,
+  moonCheckBonus,
+  combineRollModes,
 } from '@dnd-table/shared';
 import { STREAM_MODE, useStore } from '../store.js';
 import { MoonRiseLayer } from './MoonRiseLayer.js';
@@ -124,7 +128,7 @@ function tokenWalkSpeed(token: Token, sheets: CharacterSheet[]): number {
   const walk = walkSpeed(sheet ? computeSpeed(sheet).speed : undefined, token.statblock?.speed, conds, (sheet ? sheet.exhaustion : token.exhaustion) ?? 0);
   // the moon: halved by a moon effect, or in dim light / darkness under some moons
   const room = useStore.getState().room;
-  return moonSpeed(walk, room?.moon?.key, token.effects, room ? lightAt(room, token) : undefined);
+  return moonSpeed(walk, room?.moon?.key, token.effects, room ? moonLight(room.moon?.key, lightAt(room, token)) : undefined);
 }
 const SIZE_CELLS: Record<TokenSize, number> = {
   tiny: 0.5,
@@ -2450,7 +2454,14 @@ function TokenInspector({
                 <button
                   key={sk.skill}
                   className="roll-btn sm"
-                  onClick={() => rollDice(`${sb.name} · ${sk.skill}${mtag}${etag('check')}`, sbd20(sk.bonus))}
+                  onClick={() => {
+                    const subj = moonSubjectOf(token, moonRoom);
+                    const mm = moonCheckMode(moonRoom?.moon?.key, sk.skill, subj);
+                    const mb = moonCheckBonus(moonRoom?.moon?.key, sk.skill, subj);
+                    const tag = [mm?.why, mb?.why].filter(Boolean).join(', ');
+                    const n = mm ? d20Check(sk.bonus + (mb?.amount ?? 0) + exhaustionPenalty(token.exhaustion), combineRollModes(sbMode('check'), mm.mode)) : sbd20(sk.bonus + (mb?.amount ?? 0));
+                    rollDice(`${sb.name} · ${sk.skill}${mtag}${etag('check')}${tag ? ` [${tag}]` : ''}`, n);
+                  }}
                 >
                   {sk.skill} {fmtMod(sk.bonus)}
                 </button>

@@ -1,7 +1,8 @@
 import { Fragment, memo, useEffect, useRef, useState } from 'react';
 import { useStore } from '../store.js';
 import { MOONS, moonByKey, rollMoon, type MoonDef } from '../moons.js';
-import { moonRules } from '@dnd-table/shared';
+import { moonRules, moonWhoMatches } from '@dnd-table/shared';
+import { moonSubjectOf } from '../moonClient.js';
 
 /** `**bold**` → <b>; nothing else is interpreted (the text is plain, from local data). */
 function Rich({ text }: { text: string }) {
@@ -57,15 +58,43 @@ function MoonCard({ moon, isDm }: { moon: MoonDef; isDm: boolean }) {
 /** DM: what the app applies by itself under this moon, and what to remember (with quick rolls). */
 function MoonReminders({ moonKey, moonName }: { moonKey: string; moonName: string }) {
   const rollDice = useStore((s) => s.rollDice);
+  const send = useStore((s) => s.send);
   const set = moonRules(moonKey);
   if (!set?.reminders?.length) return null;
+  const hourly = set.reminders.filter((r) => r.hourly && r.roll);
+  // every hourly travel check of this moon at once (private to the DM)
+  const rollHour = async () => {
+    for (const r of hourly) await rollDice(`${moonName} · giờ đi đường · ${r.label ?? r.roll}`, r.roll!, { private: true });
+  };
+  // a madness save for every matching creature on the map (the DM gives the DC)
+  const madness = (r: NonNullable<typeof set.reminders>[number]) => {
+    const room = useStore.getState().room;
+    if (!room || !r.madness) return;
+    const ids = room.tokens.filter((t) => !t.hidden && moonWhoMatches(r.madness!.who, moonSubjectOf(t, room))).map((t) => t.id);
+    if (!ids.length) return window.alert('Không có sinh vật nào trên bản đồ khớp.');
+    const dc = Number(window.prompt(`${r.madness.label ?? 'Madness'}: ${ids.length} sinh vật. DC save?`, '13'));
+    if (!dc) return;
+    send({ t: 'madnessSave', targetTokenIds: ids, dc, tier: r.madness.tier, label: `${moonName} · ${r.madness.label ?? 'Madness'}` });
+  };
   return (
     <div className="moon-remind">
-      <h4>🔒 Nhắc DM</h4>
+      <h4>
+        🔒 Nhắc DM
+        {hourly.length > 0 && (
+          <button className="link" title="Tung mọi check mỗi giờ đi đường của trăng này (riêng DM)" onClick={() => void rollHour()}>
+            ⏱ tung check 1 giờ đi đường
+          </button>
+        )}
+      </h4>
       <ul>
         {set.reminders.map((r, i) => (
           <li key={i} className={r.text.startsWith('Đã tự áp') ? 'auto' : undefined}>
             <Rich text={r.text} />
+            {r.madness && (
+              <button className="link" title="Bắt save madness cho mọi sinh vật khớp trên bản đồ" onClick={() => madness(r)}>
+                🌀 {r.madness.label ?? 'save madness'}
+              </button>
+            )}
             {r.roll && (
               <button className="link" title={`Tung ${r.roll} (riêng DM)`} onClick={() => void rollDice(`${moonName} · ${r.label ?? r.roll}`, r.roll!, { private: true })}>
                 🎲 {r.label ?? r.roll}

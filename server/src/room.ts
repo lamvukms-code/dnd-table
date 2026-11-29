@@ -182,6 +182,11 @@ import {
   moonDamageBonus,
   moonSpeed,
   withoutMoonEffects,
+  moonLight,
+  moonRollPenalty,
+  moonInitiativeDisadvantage,
+  moonMadnessSave,
+  moonSpellConditionImmune,
   type MoonSubject,
 } from '@dnd-table/shared';
 
@@ -1214,10 +1219,12 @@ export class Room {
   }
 
   /** Roll a madness effect of `tier` onto `sheet` (stun is handled by the caller). */
-  private inflictMadness(sheet: CharacterSheet, tier: MadnessTier, actor: Participant): string | null {
+  private inflictMadness(sheet: CharacterSheet, tier: MadnessTier, actor: Participant, tableBonus = 0): string | null {
     const tables = this.madnessTables();
     if (!tables?.[tier]?.length) return 'Chưa có bảng madness (client/public/campaign/madness.json)';
-    const d100 = rollNotation('1d100').total;
+    // a moon may push the table roll (+10, at most 100)
+    const d100 = Math.min(100, rollNotation('1d100').total + tableBonus);
+    if (tableBonus) this.systemLog(`🌕 ${sheet.name}: bảng madness +${tableBonus} (trăng) → ${d100}`);
     const d10 = rollNotation('1d10').total;
     const d4 = rollNotation('1d4').total;
     const eff = madnessEffect(tables[tier], d100, d10);
@@ -1532,7 +1539,8 @@ export class Room {
     // (close-range disadvantage) cancel each other like any 5e advantage/disadvantage
     const featAdv = this.incapacitated(token) ? null : passiveSaveAdvantage(sheet, ability);
     const mechAdv = mechanicSaveAdvantage(this.mechOf(token), { ability, magical, vsCondition }) ?? featAdv ?? undefined;
-    const adv = forced === 'advantage' || effectSaveAdvantage(token.effects, ability) || !!mechAdv;
+    const vsAdv = !!vsCondition && !!token.effects?.some((e) => e.saveAdvantageVs?.includes(vsCondition));
+    const adv = forced === 'advantage' || effectSaveAdvantage(token.effects, ability) || !!mechAdv || vsAdv;
     // Sunlight Weakness & co. (light where it stands) and Aversion-style effects: disadvantage on its saves
     const lightDis = activeLightRules(this.mechOf(token), lightAt(this.state, token)).save;
     const fxDis = token.effects?.some((e) => e.rollDisadvantage?.includes('save'));
@@ -1551,9 +1559,13 @@ export class Room {
     }
     // Indomitable Might: a STR save total below the STR score uses the score
     const floor = passiveCheckFloor(sheet, ability, { save: true }).totalMin ?? 0;
-    const total = Math.max(d20 + bonus, floor);
+    // bane from the moon while it stands in moonlight: a die off the save
+    const pen = moonRollPenalty(token.effects, this.moonLightAt(token), 'save');
+    const penRoll = pen ? (() => { try { return rollNotation(pen.dice).total; } catch { return 0; } })() : 0;
+    const total = Math.max(d20 + bonus - penRoll, floor);
     const pass = condRoll.autoFail ? false : d20 === 20 ? true : d20 === 1 ? false : total >= dc;
-    return { d20, total, pass, bonus, modeNote: condRoll.autoFail ? `${modeNote} (tự trượt: ${condRoll.autoFail})` : modeNote };
+    const note = `${modeNote}${pen ? ` (${pen.why} = −${penRoll})` : ''}`;
+    return { d20, total, pass, bonus, modeNote: condRoll.autoFail ? `${note} (tự trượt: ${condRoll.autoFail})` : note };
   }
 
   /** The token id that a rider/effect source resolves to (for concentration). */
@@ -1903,7 +1915,7 @@ export class Room {
     // Slow mastery: −10 ft (does not stack: the biggest penalty counts)
     const slow = Math.max(0, ...(token.effects ?? []).map((e) => e.speedPenalty ?? 0));
     // the moon: halved by a moon effect, or in dim light / darkness under some moons
-    const moonWalk = moonSpeed(walk, this.state.moon?.key, token.effects, lightAt(this.state, token));
+    const moonWalk = moonSpeed(walk, this.state.moon?.key, token.effects, this.moonLightAt(token));
     return Math.max(0, moonWalk - slow);
   }
 
@@ -2087,6 +2099,11 @@ export class Room {
     if (effects.length) t.effects = [...withoutMoonEffects(t.effects), ...effects];
     if (tempHp > 0 && !subj.sheet) t.tempHp = Math.max(t.tempHp ?? 0, tempHp);
     return effects.map((e) => e.name);
+  }
+
+  /** The light where a token stands, as the moon changes it. */
+  private moonLightAt(t: Token): ReturnType<typeof lightAt> {
+    return moonLight(this.state.moon?.key, lightAt(this.state, t));
   }
 
   /** The moon changed: its old effects go from every token, the new moon's go on. */
@@ -2778,6 +2795,10 @@ export class Room {
   /** Initiative roll for a token: advantage from its traits. */
   private initRollNotation(token: Token): { notation: string; why: string[] } {
     const mod = this.tokenInitMod(token);
+    if (moonInitiativeDisadvantage(this.state.moon?.key, this.moonLightAt(token))) {
+      this.systemLog(`${token.label}: initiative bất lợi (🌕 trăng: đứng trong bóng tối)`);
+      return { notation: d20Check(mod, 'disadvantage'), why: [] };
+    }
     if (!token.statblock || this.linkedSheet(token)) return { notation: initNotation(mod), why: [] };
     const why = initiativeAdvantageWhy(this.mechOf(token), {
       conditions: tokenConditions(token),
@@ -4535,6 +4556,10 @@ export class Room {
             this.state.tokens.find((t) => t.id === action.sourceTokenId)?.controllerId ===
               actor.id);
         if (!isDm && !ownsSource) return 'Bạn chỉ ra phép từ nhân vật của mình';
+        if (action.fromSpell && action.effectOnFail?.condition && moonSpellConditionImmune(this.state.moon?.key, this.moonSubject(target), action.effectOnFail.condition)) {
+          this.systemLog(`🌕 ${target.label}: phép không gây được ${action.effectOnFail.condition} dưới trăng này`);
+          action.effectOnFail = undefined;
+        }
         const { d20, total, pass, bonus, modeNote } = this.rollTokenSave(
           target,
           action.ability,
@@ -4679,17 +4704,29 @@ export class Room {
           const sheet = this.linkedSheet(tk);
           // book: creatures add their INT modifier to saves against madness (WIS save by table decision)
           const intMod = sheet ? abilityMod(sheet.abilities.int) : tk.statblock ? abilityMod(tk.statblock.abilities.int) : 0;
-          const { d20, total, pass, bonus } = this.rollTokenSave(tk, 'wis', action.dc - intMod);
+          // the moon: another ability, advantage / disadvantage, an automatic success, another outcome
+          const mm = moonMadnessSave(this.state.moon?.key, this.moonSubject(tk), this.moonLightAt(tk), this.effectiveDefenses(tk)?.resistances ?? []);
+          const ab: Ability = mm.ability ?? 'wis';
+          const rolled = mm.autoPass ? { d20: 20, total: 99, pass: true, bonus: 0, modeNote: ` (tự đạt: ${mm.autoPass})` } : this.rollTokenSave(tk, ab, action.dc - intMod, false, undefined, mm.mode === 'normal' ? undefined : mm.mode);
+          const { d20, total, pass, bonus } = rolled;
           const shown = total + intMod;
+          const moonNote = `${mm.why.length ? ` [🌕 ${mm.why.join(', ')}]` : ''}${rolled.modeNote ?? ''}`;
           this.pushRoll({
             id: nanoid(8),
             ts: Date.now(),
             actorId: actor.id,
             actorName: actor.name,
-            label: `${action.label ?? 'Madness'} → ${tk.label}: WIS cứu ${shown} (gồm INT ${intMod >= 0 ? '+' : ''}${intMod}) vs DC ${action.dc} — ${pass ? 'VỮNG' : 'DÍNH'}`,
+            label: `${action.label ?? 'Madness'} → ${tk.label}: ${ab.toUpperCase()} cứu ${shown} (gồm INT ${intMod >= 0 ? '+' : ''}${intMod})${moonNote} vs DC ${action.dc} — ${pass ? 'VỮNG' : 'DÍNH'}`,
             result: externalRollResult(`1d20${bonus + intMod >= 0 ? '+' : ''}${bonus + intMod}`, { total: shown, faces: [d20] }),
           });
           if (pass) continue;
+          // a moon whose madness is exhaustion instead of the tables
+          if (mm.outcome === 'exhaustion') {
+            if (sheet) sheet.exhaustion = Math.min(6, (sheet.exhaustion ?? 0) + 1);
+            else tk.exhaustion = Math.min(6, (tk.exhaustion ?? 0) + 1);
+            this.systemLog(`🌕 ${tk.label}: madness của trăng → +1 exhaustion`);
+            continue;
+          }
           // stunned until the start of its next turn — only meaningful (and only auto-expiring) in combat
           if (this.state.initiative.running) {
             tk.effects = [
@@ -4698,7 +4735,7 @@ export class Room {
             ];
           }
           if (sheet) {
-            const err = this.inflictMadness(sheet, action.tier, actor);
+            const err = this.inflictMadness(sheet, action.tier, actor, mm.tableBonus);
             if (err) return err;
           } else this.systemLog(`${tk.label}: dính madness ${MADNESS_TIER_VI[action.tier]} (token không có sheet — DM tự tung bảng)`);
         }

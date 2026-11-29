@@ -47,6 +47,10 @@ export interface MoonEffectRule {
   speedHalf?: boolean;
   /** The first time it takes one of these damage types it bursts (saves around it, itself included). */
   burstOnDamage?: { types: string[]; radiusFt: number; ability: Ability; dc: Amount; damage: Amount; damageType: string; selfDisadvantage?: boolean };
+  /** A die off its attacks / saves (bane), only while it stands in this light (e.g. 'moon'). */
+  rollPenaltyInLight?: { dice: string; light?: SceneLight; scopes: ('attack' | 'save')[] };
+  /** Advantage on saves against these conditions. */
+  saveAdvantageVs?: ConditionType[];
 }
 
 export interface MoonMechanicRule {
@@ -67,6 +71,10 @@ export interface MoonActionRule {
 
 export interface MoonReminder {
   text: string;
+  /** Rolled with the other hourly travel checks by the moon card's "every hour" button. */
+  hourly?: boolean;
+  /** A button that makes the matching creatures on the map save against madness (the DM gives the DC). */
+  madness?: { tier: 'short' | 'long' | 'indefinite'; who: MoonWho; label?: string };
   /** A quick roll for the DM (e.g. "1d6" for the hourly travel check). */
   roll?: string;
   label?: string;
@@ -82,6 +90,23 @@ export interface MoonRuleSet {
   speedHalfInDark?: boolean;
   /** Ability checks with these skills roll with this mode. */
   checkModes?: { who: MoonWho; skill: string; mode: 'advantage' | 'disadvantage' }[];
+  /** A flat bonus / penalty on checks with this skill (e.g. −10 Perception in a blizzard). */
+  checkBonus?: { who: MoonWho; skill: string; amount: number }[];
+  /** Sight: darkvision doesn't work, dim light counts as darkness, or every light level is one step brighter. */
+  vision?: { noDarkvision?: boolean; dimIsDark?: boolean; brighten?: boolean };
+  /** Initiative at disadvantage for creatures in dim light / darkness. */
+  initiativeDisadvantageInDark?: boolean;
+  /** Saves against madness: modes by creature / light, another ability, an automatic success for a
+   *  damage resistance, a bonus on the madness table roll, or a different outcome on a failure. */
+  madness?: {
+    saves?: { who: MoonWho; mode: 'advantage' | 'disadvantage'; unlessLight?: SceneLight }[];
+    ability?: Ability;
+    autoPassIfResists?: string;
+    tableBonus?: number;
+    outcome?: 'exhaustion';
+  };
+  /** Spells can't give these conditions to matching creatures (a slippery body: no magical restraints). */
+  spellConditionImmunity?: { who: MoonWho; conditions: ConditionType[] }[];
   reminders?: MoonReminder[];
 }
 
@@ -174,6 +199,8 @@ export function moonEffectsFor(
     if (r.blindsightFt) e.blindsightFt = r.blindsightFt;
     if (r.deathSaveDisadvantage) e.deathSaveDisadvantage = true;
     if (r.speedHalf) e.speedHalf = true;
+    if (r.rollPenaltyInLight) e.rollPenalty = { dice: r.rollPenaltyInLight.dice, scopes: r.rollPenaltyInLight.scopes, light: r.rollPenaltyInLight.light };
+    if (r.saveAdvantageVs?.length) e.saveAdvantageVs = r.saveAdvantageVs;
     if (r.burstOnDamage) {
       const b = r.burstOnDamage;
       e.burstOnDamage = {
@@ -251,4 +278,70 @@ export const withoutMoonEffects = (effects: ActiveEffect[] | undefined): ActiveE
 export function blindsightCovers(t: Pick<Token, 'effects'> | undefined, distanceFt: number | undefined): boolean {
   if (distanceFt == null) return false;
   return (t?.effects ?? []).some((e) => e.blindsightFt != null && distanceFt <= e.blindsightFt);
+}
+
+const LIGHT_STEPS: SceneLight[] = ['dark', 'dim', 'bright'];
+/** The light level under this moon: dim counts as darkness, or every level one step brighter. */
+export function moonLight(moonKey: string | undefined | null, light: SceneLight | undefined): SceneLight | undefined {
+  const v = moonRules(moonKey)?.vision;
+  if (!v || !light) return light;
+  if (v.dimIsDark && light === 'dim') return 'dark';
+  if (v.brighten) {
+    const i = LIGHT_STEPS.indexOf(light);
+    if (i >= 0 && i < LIGHT_STEPS.length - 1) return LIGHT_STEPS[i + 1];
+    if (light === 'moon') return 'bright';
+  }
+  return light;
+}
+
+/** Darkvision under this moon (0 when the moon makes it useless). */
+export function moonDarkvision(moonKey: string | undefined | null, ft: number): number {
+  return moonRules(moonKey)?.vision?.noDarkvision ? 0 : ft;
+}
+
+/** Dice taken off this attack / save by the bearer's effects (bane while standing in moonlight). */
+export function moonRollPenalty(effects: ActiveEffect[] | undefined, light: SceneLight | undefined, scope: 'attack' | 'save'): { dice: string; why: string } | null {
+  const e = (effects ?? []).find((x) => x.rollPenalty?.scopes.includes(scope) && (!x.rollPenalty.light || x.rollPenalty.light === light));
+  return e ? { dice: e.rollPenalty!.dice, why: `${e.name.replace(/^🌕\s*/, '🌕 ')}: −${e.rollPenalty!.dice}` } : null;
+}
+
+/** Initiative at disadvantage here (the moon makes dim light / darkness sticky). */
+export function moonInitiativeDisadvantage(moonKey: string | undefined | null, light: SceneLight | undefined): boolean {
+  return !!moonRules(moonKey)?.initiativeDisadvantageInDark && (light === 'dim' || light === 'dark');
+}
+
+/** Flat bonus the moon gives a check with this skill. */
+export function moonCheckBonus(moonKey: string | undefined | null, skill: string, s: MoonSubject): { amount: number; why: string } | null {
+  const r = (moonRules(moonKey)?.checkBonus ?? []).filter((c) => c.skill.toLowerCase() === skill.toLowerCase() && moonWhoMatches(c.who, s));
+  if (!r.length) return null;
+  const amount = r.reduce((a, c) => a + c.amount, 0);
+  return { amount, why: `🌕 trăng: ${amount >= 0 ? '+' : ''}${amount} ${skill}` };
+}
+
+/** How the moon changes a save against madness for this creature. */
+export function moonMadnessSave(
+  moonKey: string | undefined | null,
+  s: MoonSubject,
+  light: SceneLight | undefined,
+  resists: string[] = [],
+): { ability?: Ability; mode: 'advantage' | 'disadvantage' | 'normal'; autoPass?: string; why: string[]; tableBonus: number; outcome?: 'exhaustion' } {
+  const m = moonRules(moonKey)?.madness;
+  if (!m) return { mode: 'normal', why: [], tableBonus: 0 };
+  let adv = false;
+  let dis = false;
+  const why: string[] = [];
+  for (const r of m.saves ?? []) {
+    if (!moonWhoMatches(r.who, s) || (r.unlessLight && light === r.unlessLight)) continue;
+    if (r.mode === 'advantage') adv = true;
+    else dis = true;
+    why.push(`trăng: ${r.mode === 'advantage' ? 'lợi thế' : 'bất lợi'}`);
+  }
+  const autoPass = m.autoPassIfResists && resists.map((x) => x.toLowerCase()).includes(m.autoPassIfResists.toLowerCase()) ? `kháng ${m.autoPassIfResists}` : undefined;
+  return { ability: m.ability, mode: adv && !dis ? 'advantage' : dis && !adv ? 'disadvantage' : 'normal', autoPass, why, tableBonus: m.tableBonus ?? 0, outcome: m.outcome };
+}
+
+/** A spell can't give this condition to this creature under the moon. */
+export function moonSpellConditionImmune(moonKey: string | undefined | null, s: MoonSubject, condition: ConditionType | undefined): boolean {
+  if (!condition) return false;
+  return (moonRules(moonKey)?.spellConditionImmunity ?? []).some((r) => r.conditions.includes(condition) && moonWhoMatches(r.who, s));
 }

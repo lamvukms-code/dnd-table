@@ -98,6 +98,11 @@ import {
   MASTERY_VI,
   weaponByKind,
   moonCheckMode,
+  moonCheckBonus,
+  moonRollPenalty,
+  moonLight,
+  moonInitiativeDisadvantage,
+  lightAt,
 } from '@dnd-table/shared';
 import { flashError, useStore } from '../store.js';
 import { TurnActions } from './sheet/TurnActions.js';
@@ -896,13 +901,17 @@ function BasicTab({ draft, commit }: EditorCtx) {
         : null;
     // plain ability checks don't go through skillBonus/saveBonus, so add Exhaustion here
     let notation = d20Check(mod + jack + (aura?.bonus ?? 0) + (kind === 'check' ? exhaustionPenalty(draft.exhaustion) : 0), effMode);
+    // the moon: a die off saves (bane while standing in moonlight)
+    const moonRoom = useStore.getState().room;
+    const bane = kind === 'save' && moonRoom ? moonRollPenalty(linkedToken?.effects, moonLight(moonRoom.moon?.key, lightAt(moonRoom, linkedToken ?? undefined)), 'save') : null;
+    if (bane) notation = `${notation}-${bane.dice}`;
     let extra = aura ? ` +${aura.bonus} (${aura.name})` : jack ? ` +${jack} (Jack of All Trades)` : '';
     const gb = kind === 'check' ? pendingRollBonus(linkedToken ?? undefined, 'check') : undefined;
     if (gb) {
       notation = `${notation}+${gb.dice}`;
       extra = ` +${gb.dice} (${gb.name})`;
     }
-    rollDice(`${draft.name} · ${label}${effMode === 'advantage' ? ` (lợi thế${featAdv ? ` · ${featAdv}` : ''})` : effMode === 'disadvantage' ? ' (bất lợi)' : ''}${condTag}${extra}`, notation, {
+    rollDice(`${draft.name} · ${label}${effMode === 'advantage' ? ` (lợi thế${featAdv ? ` · ${featAdv}` : ''})` : effMode === 'disadvantage' ? ' (bất lợi)' : ''}${condTag}${bane ? ` · ${bane.why}` : ''}${extra}`, notation, {
       totalMin: floor?.totalMin,
       floorWhy: floor?.why.join(', ') || undefined,
     });
@@ -1253,8 +1262,14 @@ function BasicTab({ draft, commit }: EditorCtx) {
                   draft.name,
                   initiativeBonus(draft),
                   draft.tokenId,
-                  // Feral Instinct: Advantage on Initiative
-                  passiveHas(draft, 'initiativeAdvantage') ? (rollMode === 'disadvantage' ? 'normal' : 'advantage') : rollMode,
+                  // Feral Instinct: Advantage on Initiative; the moon: disadvantage in dim light / darkness
+                  combineRollModes(
+                    passiveHas(draft, 'initiativeAdvantage') ? (rollMode === 'disadvantage' ? 'normal' : 'advantage') : rollMode,
+                    (() => {
+                      const r = useStore.getState().room;
+                      return r && moonInitiativeDisadvantage(r.moon?.key, moonLight(r.moon?.key, lightAt(r, linkedToken ?? undefined))) ? 'disadvantage' : 'normal';
+                    })(),
+                  ),
                 )
               }
             >
@@ -2815,9 +2830,11 @@ function SkillsTab({ draft, commit }: EditorCtx) {
     // the moon in the sky (Stealth advantage, Perception disadvantage…)
     const moonMode = moonCheckMode(useStore.getState().room?.moon?.key, sk, { sheet: draft });
     if (moonMode) cond.reasons.push(moonMode.why);
+    const moonBonus = moonCheckBonus(useStore.getState().room?.moon?.key, sk, { sheet: draft });
+    if (moonBonus) cond.reasons.push(moonBonus.why);
     const mode = combineRollModes(combineRollModes(rollMode, cond.mode), moonMode?.mode ?? 'normal');
     const modeTag = (mode === 'advantage' ? ' (lợi thế)' : mode === 'disadvantage' ? ' (bất lợi)' : '') + (cond.reasons.length ? ` · ${cond.reasons.join(', ')}` : '');
-    let notation = d20Check(bonus, mode);
+    let notation = d20Check(bonus + (moonBonus?.amount ?? 0), mode);
     let extra = '';
     if (gb) {
       notation = `${notation}+${gb.dice}`;

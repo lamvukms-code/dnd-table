@@ -679,6 +679,10 @@ export interface ActiveEffect {
   /** The first time the bearer takes one of these damage types it bursts: a save for every creature
    *  within the radius (itself included, maybe at disadvantage); the flag is then spent. */
   burstOnDamage?: { types: string[]; radiusFt: number; save: { ability: Ability; dc: number }; damage: { dice: string; type: string }; selfDisadvantage?: boolean };
+  /** A die taken off the bearer's attacks / saves (bane), only while it stands in `light` when set. */
+  rollPenalty?: { dice: string; scopes: ('attack' | 'save')[]; light?: SceneLight };
+  /** Advantage on saves against these conditions. */
+  saveAdvantageVs?: ConditionType[];
 }
 
 /** What a token is currently concentrating on (one at a time). */
