@@ -231,15 +231,77 @@ export function tokenIsGrappled(token: Pick<Token, 'effects'> | undefined): bool
   );
 }
 
-/** Resolve a token's walking speed (ft): linked sheet, else stat-block, else 30; 0 if grappled. */
+/** Conditions that set Speed to 0 (SRD 5.2.1): Grappled, Restrained, Paralyzed, Petrified, Unconscious. */
+export const SPEED_ZERO_CONDITIONS: ConditionType[] = ['grappled', 'restrained', 'paralyzed', 'petrified', 'unconscious'];
+
+/** Why a token can't move at all right now (the first Speed-0 condition, in Vietnamese), else null. */
+export function moveBlockedBy(token: Pick<Token, 'effects'> | undefined): string | null {
+  if (tokenIsGrappled(token)) return CONDITION_VI.grappled;
+  const c = tokenConditions(token).find((x) => SPEED_ZERO_CONDITIONS.includes(x));
+  return c ? CONDITION_VI[c] : null;
+}
+
+/**
+ * Resolve a token's walking speed (ft): linked sheet, else stat-block, else 30, less Exhaustion.
+ * `conds`: the token's conditions (or `true` = held in place): a Speed-0 condition makes it 0; Prone
+ * halves it (crawling costs double, or standing up costs half the speed).
+ */
 export function walkSpeed(
   sheetSpeed: number | undefined,
   statblockSpeed: number | undefined,
-  grappled: boolean,
+  conds: ConditionType[] | boolean,
   exhaustion = 0,
 ): number {
-  if (grappled) return 0;
-  return Math.max(0, (sheetSpeed ?? statblockSpeed ?? 30) - 5 * Math.max(0, Math.min(6, exhaustion)));
+  const list = typeof conds === 'boolean' ? (conds ? (['grappled'] as ConditionType[]) : []) : conds;
+  if (list.some((c) => SPEED_ZERO_CONDITIONS.includes(c))) return 0;
+  const base = Math.max(0, (sheetSpeed ?? statblockSpeed ?? 30) - 5 * Math.max(0, Math.min(6, exhaustion)));
+  return list.includes('prone') ? Math.floor(base / 10) * 5 : base;
+}
+
+/**
+ * What a character's conditions do to its own d20 test (SRD 5.2.1): Poisoned / Frightened → disadvantage
+ * on ability checks; Restrained → disadvantage on DEX saves; Paralyzed / Stunned / Unconscious / Petrified →
+ * STR and DEX saves fail automatically. `autoFail` names the condition when the test can't succeed.
+ */
+export function conditionRollMode(
+  conds: ConditionType[],
+  kind: 'check' | 'save',
+  ability?: Ability,
+): { mode: RollMode; autoFail?: string; reasons: string[] } {
+  const reasons: string[] = [];
+  let mode: RollMode = 'normal';
+  if (kind === 'check') {
+    for (const c of ['poisoned', 'frightened'] as ConditionType[])
+      if (conds.includes(c)) {
+        mode = 'disadvantage';
+        reasons.push(CONDITION_VI[c]);
+      }
+    return { mode, reasons };
+  }
+  if (ability === 'str' || ability === 'dex') {
+    const out = (['paralyzed', 'stunned', 'unconscious', 'petrified'] as ConditionType[]).find((c) => conds.includes(c));
+    if (out) return { mode, autoFail: CONDITION_VI[out], reasons: [CONDITION_VI[out]] };
+  }
+  if (ability === 'dex' && conds.includes('restrained')) {
+    mode = 'disadvantage';
+    reasons.push(CONDITION_VI.restrained);
+  }
+  return { mode, reasons };
+}
+
+/**
+ * A grappled attacker has Disadvantage on attacks against anyone other than the creature grappling it
+ * (SRD 5.2.1). True when the attacker is grappled and the target isn't its grappler.
+ */
+export function grappledAttackDisadvantage(
+  attacker: Pick<Token, 'effects'> | undefined,
+  target: Pick<Token, 'id'> | undefined,
+  sheets: Pick<CharacterSheet, 'id' | 'tokenId'>[],
+): boolean {
+  const holds = (attacker?.effects ?? []).filter((e) => e.condition === 'grappled');
+  if (!holds.length || !target) return false;
+  const grappler = (e: (typeof holds)[number]) => e.sourceTokenId ?? sheets.find((s) => s.id === e.sourceSheetId)?.tokenId;
+  return holds.some((e) => grappler(e) !== target.id);
 }
 
 /** Parse a range / reach string ("120 ft", "20/60 ft", "Nón 15ft", "Chạm") to feet. */

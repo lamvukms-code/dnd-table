@@ -24,6 +24,8 @@ import {
   mergeDefenses,
   resolveAttack,
   tokenIsGrappled,
+  conditionRollMode,
+  moveBlockedBy,
   walkSpeed,
   resolveDamageParts,
   damageWithTempHp,
@@ -1505,7 +1507,9 @@ export class Room {
     // Sunlight Weakness & co. (light where it stands) and Aversion-style effects: disadvantage on its saves
     const lightDis = activeLightRules(this.mechOf(token), lightAt(this.state, token)).save;
     const fxDis = token.effects?.some((e) => e.rollDisadvantage?.includes('save'));
-    const dis = forced === 'disadvantage' || lightDis.length > 0 || !!fxDis;
+    // conditions: Restrained → DEX saves at disadvantage; Paralyzed / Stunned / Unconscious / Petrified → STR & DEX fail
+    const condRoll = conditionRollMode(tokenConditions(token), 'save', ability);
+    const dis = forced === 'disadvantage' || lightDis.length > 0 || !!fxDis || condRoll.mode === 'disadvantage';
     const mode: RollMode = adv && !dis ? 'advantage' : dis && !adv ? 'disadvantage' : 'normal';
     const r1 = 1 + Math.floor(Math.random() * 20);
     const r2 = 1 + Math.floor(Math.random() * 20);
@@ -1519,8 +1523,8 @@ export class Room {
     // Indomitable Might: a STR save total below the STR score uses the score
     const floor = passiveCheckFloor(sheet, ability, { save: true }).totalMin ?? 0;
     const total = Math.max(d20 + bonus, floor);
-    const pass = d20 === 20 ? true : d20 === 1 ? false : total >= dc;
-    return { d20, total, pass, bonus, modeNote };
+    const pass = condRoll.autoFail ? false : d20 === 20 ? true : d20 === 1 ? false : total >= dc;
+    return { d20, total, pass, bonus, modeNote: condRoll.autoFail ? `${modeNote} (tự trượt: ${condRoll.autoFail})` : modeNote };
   }
 
   /** The token id that a rider/effect source resolves to (for concentration). */
@@ -1865,7 +1869,8 @@ export class Room {
   private tokenSpeed(token: Token): number {
     if (token.godsBaneBlade) return BLADE_SPEED;
     const sheet = this.state.sheets.find((s) => s.tokenId === token.id);
-    const walk = walkSpeed(sheet ? computeSpeed(sheet).speed : undefined, token.statblock?.speed, tokenIsGrappled(token), this.tokenExhaustion(token));
+    const conds = tokenIsGrappled(token) ? [...tokenConditions(token), 'grappled' as const] : tokenConditions(token);
+    const walk = walkSpeed(sheet ? computeSpeed(sheet).speed : undefined, token.statblock?.speed, conds, this.tokenExhaustion(token));
     // Slow mastery: −10 ft (does not stack: the biggest penalty counts)
     const slow = Math.max(0, ...(token.effects ?? []).map((e) => e.speedPenalty ?? 0));
     return Math.max(0, walk - slow);
@@ -2682,6 +2687,9 @@ export class Room {
     next: { x: number; y: number },
   ): { ok: true; pos: { x: number; y: number } } | { ok: false; msg: string } {
     if (actor.role === 'dm') return { ok: true, pos: next };
+    // Speed 0 (grappled, restrained, paralyzed…): the token stays put, in combat or not (the DM can still move it)
+    const held = moveBlockedBy(token);
+    if (held && (next.x !== token.x || next.y !== token.y)) return { ok: false, msg: `${token.label} đang ${held}: tốc độ 0, không di chuyển được` };
     if (!this.state.initiative.running) return { ok: true, pos: next };
     const active = this.state.initiative.entries.find((e) => e.isActive);
     if (!active || active.tokenId !== token.id) {

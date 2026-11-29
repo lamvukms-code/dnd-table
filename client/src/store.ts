@@ -17,6 +17,7 @@ import {
   cunningCost,
   cunningOnHit,
   combineRollModes,
+  grappledAttackDisadvantage,
   conditionAttackMode,
   conditionAutoCrit,
   coverAcBonus,
@@ -629,6 +630,11 @@ export const useStore = create<StoreState>((set, get) => {
         });
         const reasons = [...cm.reasons];
         let mode = cm.mode;
+        // Grappled: disadvantage on attacks against anyone but the grappler
+        if (grappledAttackDisadvantage(atkTok, tgtTok, room?.sheets ?? [])) {
+          mode = combineRollModes(mode, 'disadvantage');
+          reasons.push('bạn bị ghì (đánh kẻ khác ngoài kẻ ghì)');
+        }
         // Turn actions on the target: Dodge (attacks against it at disadvantage while it can act), Help (an ally's next attack has advantage).
         const tgtFx = tgtTok?.effects ?? [];
         const tgtDown = tokenConditions(tgtTok).some((c) => ['incapacitated', 'paralyzed', 'stunned', 'unconscious', 'petrified'].includes(c));

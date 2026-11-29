@@ -33,6 +33,7 @@ import {
   statblockHiddenFromPlayers,
   statsHiddenFromPlayers,
   tokenIsGrappled,
+  moveBlockedBy,
   tokenSaveBonus,
   tokenStatblockFrom,
   walkSpeed,
@@ -115,7 +116,8 @@ const NO_ZONES: MapZone[] = [];
 /** A token's walking speed for the client move tracker. */
 function tokenWalkSpeed(token: Token, sheets: CharacterSheet[]): number {
   const sheet = sheets.find((s) => s.tokenId === token.id);
-  return walkSpeed(sheet ? computeSpeed(sheet).speed : undefined, token.statblock?.speed, tokenIsGrappled(token), (sheet ? sheet.exhaustion : token.exhaustion) ?? 0);
+  const conds = tokenIsGrappled(token) ? [...tokenConditions(token), 'grappled' as const] : tokenConditions(token);
+  return walkSpeed(sheet ? computeSpeed(sheet).speed : undefined, token.statblock?.speed, conds, (sheet ? sheet.exhaustion : token.exhaustion) ?? 0);
 }
 const SIZE_CELLS: Record<TokenSize, number> = {
   tiny: 0.5,
@@ -2151,7 +2153,11 @@ function TokenInspector({
       )}
       {canControl && isActiveTurn && (
         <div className={`sbx-move ${moveUsed > moveBudget ? 'over' : ''}`}>
-          {tokenIsGrappled(token) && <span>bị ghì (tốc độ 0)</span>}
+          {moveBlockedBy(token) ? (
+            <span>{moveBlockedBy(token)!.toLowerCase()} (tốc độ 0)</span>
+          ) : tokenConditions(token).includes('prone') ? (
+            <span>ngã (tốc độ ½: bò, hoặc đứng dậy tốn ½)</span>
+          ) : null}
           <button className="link" onClick={() => tokenDash(token.id)} title="Dùng action Dash">
             ⚡ Dash
           </button>

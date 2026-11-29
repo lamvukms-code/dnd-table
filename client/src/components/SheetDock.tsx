@@ -120,7 +120,7 @@ import { StrikeChips } from './sheet/StrikeChips.js';
 import { ArcaneRecoveryPanel, MetamagicBar, SorcererPanel, SpellbookBar, WildShapePanel, type ScribeMode } from './sheet/CasterFeatures.js';
 import { openCharacterBuilder, useCharacterBuilder } from '../characterBuilder.js';
 import { passiveFreeCast } from '@dnd-table/shared';
-import { auraSaveBonusFor, classLevelOf, edgeFeet, passiveCheckFloor, passiveHas, passiveSaveAdvantage, tokenSpan } from '@dnd-table/shared';
+import { auraSaveBonusFor, classLevelOf, combineRollModes, conditionRollMode, edgeFeet, tokenConditions, passiveCheckFloor, passiveHas, passiveSaveAdvantage, tokenSpan } from '@dnd-table/shared';
 import { canCastAsRitual, isSpellbookSpell, scribeSpell, sorcererLevel, spellbookCounts, wizardLevel } from '@dnd-table/shared';
 import { afterShots, canFire, coverDexSaveBonus, exhaustionPenalty, expendJaegerMomentum, attackKindOf, featFeatureDefs, featureAttackMod, jaegerLevel } from '@dnd-table/shared';
 
@@ -866,8 +866,12 @@ function BasicTab({ draft, commit }: EditorCtx) {
     // Oaken Resolve (Wood Wose): Advantage on STR / CON saves — cancels a Disadvantage
     // …and a feature's save advantage (Danger Sense: DEX), not while Incapacitated
     const featAdv = kind === 'save' && ab && !tokenIncapacitated(linkedToken) ? passiveSaveAdvantage(draft, ab) : null;
-    const effMode: RollMode =
+    const baseMode: RollMode =
       kind === 'save' && ab && (effectSaveAdvantage(linkedToken?.effects, ab) || featAdv) ? (rollMode === 'disadvantage' ? 'normal' : 'advantage') : rollMode;
+    // conditions on the character: Poisoned / Frightened checks, Restrained DEX saves (disadvantage), Stunned & co. STR/DEX saves (fail)
+    const cond = kind === 'other' ? null : conditionRollMode(tokenConditions(linkedToken ?? undefined), kind, ab);
+    const effMode: RollMode = cond ? combineRollModes(baseMode, cond.mode) : baseMode;
+    const condTag = cond?.autoFail ? ` · TỰ TRƯỢT (${cond.autoFail})` : cond?.reasons.length ? ` · ${cond.reasons.join(', ')}` : '';
     // Indomitable Might: a STR check / save total below the STR score uses the score
     const floor = ab && kind !== 'other' ? passiveCheckFloor(draft, ab, { save: kind === 'save' }) : undefined;
     // Jack of All Trades: a plain ability check has no proficiency — half of it
@@ -893,7 +897,7 @@ function BasicTab({ draft, commit }: EditorCtx) {
       notation = `${notation}+${gb.dice}`;
       extra = ` +${gb.dice} (${gb.name})`;
     }
-    rollDice(`${draft.name} · ${label}${effMode === 'advantage' ? ` (lợi thế${featAdv ? ` · ${featAdv}` : ''})` : effMode === 'disadvantage' ? ' (bất lợi)' : ''}${extra}`, notation, {
+    rollDice(`${draft.name} · ${label}${effMode === 'advantage' ? ` (lợi thế${featAdv ? ` · ${featAdv}` : ''})` : effMode === 'disadvantage' ? ' (bất lợi)' : ''}${condTag}${extra}`, notation, {
       totalMin: floor?.totalMin,
       floorWhy: floor?.why.join(', ') || undefined,
     });
@@ -2741,12 +2745,14 @@ function SkillsTab({ draft, commit }: EditorCtx) {
   const removeEffect = useStore((s) => s.removeEffect);
   const myToken = useStore((s) => s.room?.tokens ?? []).find((t) => t.id === draft.tokenId);
   const [rollMode, setRollMode] = useState<RollMode>('normal');
-  const modeTag =
-    rollMode === 'advantage' ? ' (lợi thế)' : rollMode === 'disadvantage' ? ' (bất lợi)' : '';
 
   function rollSkill(sk: string, bonus: number) {
     const gb = pendingRollBonus(myToken, 'check');
-    let notation = d20Check(bonus, rollMode);
+    // Poisoned / Frightened: disadvantage on ability checks
+    const cond = conditionRollMode(tokenConditions(myToken), 'check');
+    const mode = combineRollModes(rollMode, cond.mode);
+    const modeTag = (mode === 'advantage' ? ' (lợi thế)' : mode === 'disadvantage' ? ' (bất lợi)' : '') + (cond.reasons.length ? ` · ${cond.reasons.join(', ')}` : '');
+    let notation = d20Check(bonus, mode);
     let extra = '';
     if (gb) {
       notation = `${notation}+${gb.dice}`;
