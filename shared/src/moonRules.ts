@@ -24,6 +24,8 @@ export interface MoonWho {
   maxCr?: number;
   /** Only creatures that can see the moon: INT at least `minInt`, or level / CR above `aboveLevelOrCr`. */
   sees?: { minInt?: number; aboveLevelOrCr?: number };
+  /** Only creatures with at least this swimming speed (read from the stat block's speed line). */
+  swimMin?: number;
 }
 
 type Amount = number | string; // a number, a dice string, or 'cr' / 'pb' / 'trait'
@@ -104,13 +106,29 @@ export interface MoonRuleSet {
     autoPassIfResists?: string;
     tableBonus?: number;
     outcome?: 'exhaustion';
+    /** When the moon rises: matching characters save (WIS) or gain this madness; failing by 5+ gives `failBy5Tier`. */
+    onRise?: { who: MoonWho; tier: MadnessTierKey; failBy5Tier?: MadnessTierKey };
+    /** A character taking fire (or another type) damage ≥ its level in one turn saves (WIS) or gains this madness. */
+    onTurnDamage?: { type: string; tier: MadnessTierKey };
+    /** A character failing a save with this ability (not a madness save) gains this madness, no save. */
+    onFailedSave?: { ability: Ability; tier: MadnessTierKey };
+    /** A character gaining any madness also saves (CON) or gains exhaustion; resisting `autoPassIfResists` passes. */
+    onGain?: { ability: Ability; autoPassIfResists?: string; exhaustion: number };
+    /** Said in the log when a character passes a save against madness (an ink cloud…). */
+    onPassText?: string;
   };
+  /** Long rest under this moon: a save or no benefits; `askShelter` = only without a roof. */
+  longRestSave?: { ability: Ability; dc: number; askShelter?: boolean };
   /** Spells can't give these conditions to matching creatures (a slippery body: no magical restraints). */
   spellConditionImmunity?: { who: MoonWho; conditions: ConditionType[] }[];
   reminders?: MoonReminder[];
 }
 
+export type MadnessTierKey = 'short' | 'long' | 'indefinite';
+
 export interface MoonRulesFile {
+  /** Madness DC by average party level: the first row whose `maxLevel` covers it. */
+  madnessDcTable?: { maxLevel: number; dc: number }[];
   /** Trait DC / damage by CR: the first row whose `maxCr` covers the CR. */
   traitTable?: { maxCr: number; dc: number; dice: string }[];
   /** Creature type characters count as for `types` (default "humanoid"). */
@@ -128,7 +146,7 @@ export function moonRules(key: string | undefined | null): MoonRuleSet | undefin
 
 /** What the rules need to know about a token. */
 export interface MoonSubject {
-  statblock?: (Pick<Statblock, 'proficiencyBonus' | 'abilities'> & { meta?: string; cr?: string }) | null;
+  statblock?: (Pick<Statblock, 'proficiencyBonus' | 'abilities'> & { meta?: string; cr?: string; speedNote?: string }) | null;
   sheet?: Pick<CharacterSheet, 'level' | 'abilities' | 'proficiencyBonus'> | null;
 }
 
@@ -148,6 +166,10 @@ export function moonWhoMatches(who: MoonWho, s: MoonSubject): boolean {
   if (who.types?.length && !who.types.some((t) => type.includes(t.toLowerCase()))) return false;
   if (who.notTypes?.some((t) => type.includes(t.toLowerCase()))) return false;
   if (who.maxCr != null && (!isMonster || crOf(s) > who.maxCr)) return false;
+  if (who.swimMin != null) {
+    const swim = Number(/swim(?:ming)?\s*(\d+)/i.exec(s.statblock?.speedNote ?? '')?.[1] ?? 0);
+    if (!s.statblock || s.sheet || swim < who.swimMin) return false;
+  }
   if (who.sees) {
     const int = (s.sheet ?? s.statblock)?.abilities?.int ?? 10;
     const lvl = s.sheet ? s.sheet.level : crOf(s);
@@ -344,4 +366,17 @@ export function moonMadnessSave(
 export function moonSpellConditionImmune(moonKey: string | undefined | null, s: MoonSubject, condition: ConditionType | undefined): boolean {
   if (!condition) return false;
   return (moonRules(moonKey)?.spellConditionImmunity ?? []).some((r) => r.conditions.includes(condition) && moonWhoMatches(r.who, s));
+}
+
+/** The moon's Madness DC for a party of this average level (13 when the table is missing). */
+export function madnessDcFor(avgLevel: number): number {
+  const row = (RULES.madnessDcTable ?? []).find((r) => avgLevel <= r.maxLevel);
+  return row?.dc ?? 13;
+}
+
+/** Average level of the player characters (sheets that are characters, not NPCs / companions). */
+export function partyMadnessDc(sheets: Pick<CharacterSheet, 'level' | 'kind' | 'hiddenFromPlayers'>[]): number {
+  const pcs = sheets.filter((s) => (s.kind ?? 'pc') === 'pc' && !s.hiddenFromPlayers);
+  if (!pcs.length) return madnessDcFor(1);
+  return madnessDcFor(Math.round(pcs.reduce((a, s) => a + (s.level || 1), 0) / pcs.length));
 }

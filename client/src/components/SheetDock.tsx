@@ -103,6 +103,7 @@ import {
   moonLight,
   moonInitiativeDisadvantage,
   lightAt,
+  moonRules,
 } from '@dnd-table/shared';
 import { flashError, useStore } from '../store.js';
 import { TurnActions } from './sheet/TurnActions.js';
@@ -1281,7 +1282,22 @@ function BasicTab({ draft, commit }: EditorCtx) {
             >
               Nghỉ ngắn
             </button>
-            <button className="rest" onClick={() => commit(applyLongRest(draft))}>
+            <button
+              className="rest"
+              onClick={() => {
+                // a moon may ask for a save before the long rest does anything
+                const r = useStore.getState().room;
+                const lr = moonRules(r?.moon?.key)?.longRestSave;
+                if (lr && !(lr.askShelter && window.confirm(`${r?.moon?.name}: nghỉ dài có mái che không? (có mái che thì không phải save)`))) {
+                  const d20 = 1 + Math.floor(Math.random() * 20);
+                  const total = d20 + saveBonus(draft, lr.ability);
+                  const ok = d20 !== 1 && (d20 === 20 || total >= lr.dc);
+                  void rollDice(`${draft.name} · nghỉ dài dưới ${r?.moon?.name}: ${lr.ability.toUpperCase()} cứu d20 ${d20} → ${total} vs DC ${lr.dc} — ${ok ? 'được nghỉ' : 'KHÔNG hưởng lợi ích'}`, String(total));
+                  if (!ok && !window.confirm('Trượt save: theo luật trăng, nghỉ dài không có tác dụng. Vẫn áp nghỉ dài (DM cho phép)?')) return;
+                }
+                commit(applyLongRest(draft));
+              }}
+            >
               Nghỉ dài
             </button>
             <button
@@ -2868,7 +2884,9 @@ function SkillsTab({ draft, commit }: EditorCtx) {
     commit({ ...draft, skillProficiencies: [...prof], skillExpertise: [...exp] });
   }
 
-  const perceptionPassive = 10 + skillBonus(draft, 'perception');
+  // the moon's flat bonus counts for passive Perception too (a blizzard: −10)
+  const moonPerc = moonCheckBonus(useStore.getState().room?.moon?.key, 'perception', { sheet: draft });
+  const perceptionPassive = 10 + skillBonus(draft, 'perception') + (moonPerc?.amount ?? 0);
 
   return (
     <div className="skills-tab">

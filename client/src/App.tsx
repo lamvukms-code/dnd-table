@@ -18,7 +18,7 @@ import { PartyBar } from './components/PartyBar.js';
 import { SpeakerStrip } from './components/SpeakerStrip.js';
 import { VoiceButton } from './components/VoiceButton.js';
 import { RecBadge, openStreamWindow } from './components/RecBadge.js';
-import { applyLongRest, applyShortRest, fmtDuration } from '@dnd-table/shared';
+import { applyLongRest, applyShortRest, fmtDuration, moonRules, partyMadnessDc, saveBonus } from '@dnd-table/shared';
 import { openCharacterBuilder, useCharacterBuilder } from './characterBuilder.js';
 import { GodsBanePanel } from './components/GodsBanePanel.js';
 import { SoundboardButton } from './components/SoundboardPanel.js';
@@ -166,7 +166,17 @@ export function App() {
         if (!party.length) return window.alert('Chưa có nhân vật nào có token trong cảnh.');
         const what = kind === 'short' ? 'nghỉ ngắn (1 giờ)' : 'nghỉ dài (8 giờ)';
         if (!window.confirm(`Cho ${party.map((s) => s.name).join(', ')} ${what}?`)) return;
+        // a moon may ask each character for a save before the long rest does anything
+        const lr = kind === 'long' ? moonRules(st?.moon?.key)?.longRestSave : undefined;
+        const sheltered = !!lr?.askShelter && window.confirm(`${st?.moon?.name}: cả nhóm nghỉ có mái che không? (có mái che thì không phải save)`);
         for (const s of party) {
+          if (lr && !sheltered) {
+            const d20 = 1 + Math.floor(Math.random() * 20);
+            const total = d20 + saveBonus(s, lr.ability);
+            const ok = d20 !== 1 && (d20 === 20 || total >= lr.dc);
+            void useStore.getState().rollDice(`${s.name} · nghỉ dài dưới ${st?.moon?.name}: ${lr.ability.toUpperCase()} cứu d20 ${d20} → ${total} vs DC ${lr.dc} — ${ok ? 'được nghỉ' : 'KHÔNG hưởng lợi ích'}`, String(total));
+            if (!ok) continue;
+          }
           const next =
             kind === 'short'
               ? withSpeciesRest(withSubclassRest(applyShortRest(s), 'short'), 'short')
@@ -183,7 +193,7 @@ export function App() {
         const st = useStore.getState().room;
         const ids = (st?.tokens ?? []).filter((t) => st?.sheets.some((s) => s.tokenId === t.id)).map((t) => t.id);
         if (!ids.length) return;
-        const dc = Number(window.prompt(`Madness cho ${ids.length} nhân vật: DC save WIS?`, '13'));
+        const dc = Number(window.prompt(`Madness cho ${ids.length} nhân vật: DC save WIS? (Madness DC theo cấp trung bình của nhóm)`, String(partyMadnessDc(st?.sheets ?? []))));
         if (!dc) return;
         const t = window.prompt('Cấp madness: 1 = ngắn hạn, 2 = dài hạn, 3 = vĩnh viễn', '1');
         send({ t: 'madnessSave', targetTokenIds: ids, dc, tier: t === '3' ? 'indefinite' : t === '2' ? 'long' : 'short', label: 'Madness' });

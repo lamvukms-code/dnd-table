@@ -1113,6 +1113,8 @@ export interface Token {
   lightSource?: { bright: number; dim: number } | null;
   /** Darkvision in feet (unset = from the linked sheet: species, features, Devil's Sight). */
   darkvision?: number | null;
+  /** Damage of the moon's tracked type taken this turn (a moon's madness after enough fire in one turn). */
+  moonTurnDamage?: { key: string; amount: number; done: boolean };
 }
 
 /** What a creature has spent of its action economy since its turn started. */

@@ -7,6 +7,7 @@ import type { CharacterSheet, MoonSubject, RoomState, Token } from '@dnd-table/s
 export function moonSubjectOf(token: Token | undefined, room: Pick<RoomState, 'sheets' | 'bestiary'> | null | undefined): MoonSubject {
   const sheet: CharacterSheet | undefined = token ? room?.sheets.find((s) => s.tokenId === token.id) : undefined;
   const sb = sheet ? null : (token?.statblock ?? null);
-  const cr = sb ? (sb.cr ?? room?.bestiary?.find((b) => b.id === sb.fromId || b.name === sb.name)?.cr) : undefined;
-  return { sheet: sheet ?? null, statblock: sb ? { ...sb, cr } : null };
+  const entry = sb ? room?.bestiary?.find((b) => b.id === sb.fromId || b.name === sb.name) : undefined;
+  const cr = sb ? (sb.cr ?? entry?.cr) : undefined;
+  return { sheet: sheet ?? null, statblock: sb ? { ...sb, cr, speedNote: entry?.speedNote } : null };
 }

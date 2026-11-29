@@ -1,7 +1,7 @@
 import { Fragment, memo, useEffect, useRef, useState } from 'react';
 import { useStore } from '../store.js';
 import { MOONS, moonByKey, rollMoon, type MoonDef } from '../moons.js';
-import { moonRules, moonWhoMatches } from '@dnd-table/shared';
+import { moonRules, moonWhoMatches, partyMadnessDc } from '@dnd-table/shared';
 import { moonSubjectOf } from '../moonClient.js';
 
 /** `**bold**` → <b>; nothing else is interpreted (the text is plain, from local data). */
@@ -72,7 +72,8 @@ function MoonReminders({ moonKey, moonName }: { moonKey: string; moonName: strin
     if (!room || !r.madness) return;
     const ids = room.tokens.filter((t) => !t.hidden && moonWhoMatches(r.madness!.who, moonSubjectOf(t, room))).map((t) => t.id);
     if (!ids.length) return window.alert('Không có sinh vật nào trên bản đồ khớp.');
-    const dc = Number(window.prompt(`${r.madness.label ?? 'Madness'}: ${ids.length} sinh vật. DC save?`, '13'));
+    // the moon's Madness DC follows the party's average level
+    const dc = Number(window.prompt(`${r.madness.label ?? 'Madness'}: ${ids.length} sinh vật. DC save (Madness DC theo cấp trung bình của nhóm)?`, String(partyMadnessDc(room.sheets))));
     if (!dc) return;
     send({ t: 'madnessSave', targetTokenIds: ids, dc, tier: r.madness.tier, label: `${moonName} · ${r.madness.label ?? 'Madness'}` });
   };

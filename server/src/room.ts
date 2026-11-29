@@ -187,6 +187,9 @@ import {
   moonInitiativeDisadvantage,
   moonMadnessSave,
   moonSpellConditionImmune,
+  moonRules,
+  moonWhoMatches,
+  partyMadnessDc,
   type MoonSubject,
 } from '@dnd-table/shared';
 
@@ -326,6 +329,7 @@ export class Room {
 
   private touch(): void {
     this.runBursts();
+    this.runMoonMadness();
     this.processDowns();
     for (const t of this.state.tokens) if (t.stance && !t.effects?.some((e) => e.id === t.stance!.effectId)) this.stanceOff(t, 'hết thời hạn');
     this.syncLinkedAc();
@@ -513,6 +517,20 @@ export class Room {
   /** Damage lands on temp HP first, then HP. Sheet-linked tokens are handled on the sheet. */
   private applyDamage(token: Token, amount: number, opts?: { godsBane?: boolean; crit?: boolean; types?: string[] }): { applied: number; absorbed: number } {
     if (amount > 0 && opts?.types?.length) token.tookSinceTurn = [...new Set([...(token.tookSinceTurn ?? []), ...opts.types.map((x) => x.toLowerCase())])];
+    // a moon: a character taking enough damage of one type in one turn saves against madness
+    const turnRule = moonRules(this.state.moon?.key)?.madness?.onTurnDamage;
+    const tSheet = turnRule && amount > 0 && opts?.types?.some((x) => x.toLowerCase() === turnRule.type) ? this.linkedSheet(token) : undefined;
+    if (turnRule && tSheet) {
+      const active = this.state.initiative.entries.find((e) => e.isActive);
+      const key = `${this.state.initiative.round}:${active?.id ?? 'out'}`;
+      const prev = token.moonTurnDamage?.key === key ? token.moonTurnDamage : { key, amount: 0, done: false };
+      const next = { key, amount: prev.amount + amount, done: prev.done };
+      if (!next.done && next.amount >= (tSheet.level || 1)) {
+        next.done = true;
+        this.pendingTurnMadness.push({ tokenId: token.id, tier: turnRule.tier, why: `${next.amount} ${turnRule.type} trong 1 lượt (≥ level ${tSheet.level})` });
+      }
+      token.moonTurnDamage = next;
+    }
     // a burst on the first hit of some damage type (a tar-coated monster under its moon): spent, then it goes off
     const burstFx = amount > 0 ? token.effects?.find((e) => e.burstOnDamage && opts?.types?.some((x) => e.burstOnDamage!.types.includes(x.toLowerCase()))) : undefined;
     if (burstFx) {
@@ -1219,6 +1237,85 @@ export class Room {
   }
 
   /** Roll a madness effect of `tier` onto `sheet` (stun is handled by the caller). */
+  /** The party's Madness DC (by average character level, from the moon rules' table). */
+  private madnessDc(): number {
+    return partyMadnessDc(this.state.sheets);
+  }
+
+  /** Saves against madness happening now (a failed save then doesn't itself trigger "failed save → madness"). */
+  private inMadnessSave = 0;
+  /** Madness gained without a save (a moon's "failed save → madness"), applied once the current action settles. */
+  private pendingMoonMadness: { tokenId: string; tier: MadnessTier; why: string }[] = [];
+  /** Saves against madness a moon asks for after damage (run once the current action settles). */
+  private pendingTurnMadness: { tokenId: string; tier: MadnessTier; why: string }[] = [];
+  private runMoonMadness(): void {
+    const sys = { id: 'system', name: 'Hệ thống', role: 'dm' } as Participant;
+    for (let guard = 0; this.pendingMoonMadness.length && guard < 20; guard++) {
+      const m = this.pendingMoonMadness.shift()!;
+      const tk = this.state.tokens.find((t) => t.id === m.tokenId);
+      const sheet = tk && this.linkedSheet(tk);
+      if (!sheet || !this.madnessTables()) continue;
+      this.systemLog(`🌕 ${tk!.label}: ${m.why} → madness ${MADNESS_TIER_VI[m.tier]}`);
+      this.inflictMadness(sheet, m.tier, sys, moonMadnessSave(this.state.moon?.key, this.moonSubject(tk), this.moonLightAt(tk!)).tableBonus);
+    }
+    for (let guard = 0; this.pendingTurnMadness.length && guard < 20; guard++) {
+      const m = this.pendingTurnMadness.shift()!;
+      const tk = this.state.tokens.find((t) => t.id === m.tokenId);
+      if (!tk || !this.madnessTables()) continue;
+      this.madnessSaveOne(tk, this.madnessDc(), m.tier, `🌕 ${m.why} · Madness`, sys);
+    }
+  }
+
+  /**
+   * One creature saves against madness (DC `dc`): the moon may change the ability, the mode, pass it
+   * automatically, or change the outcome; failing by 5+ may give `failBy5Tier` instead.
+   */
+  private madnessSaveOne(tk: Token, dc: number, tier: MadnessTier, label: string, actor: Participant, failBy5Tier?: MadnessTier): string | null {
+    const sheet = this.linkedSheet(tk);
+    // book: creatures add their INT modifier to saves against madness (WIS save by table decision)
+    const intMod = sheet ? abilityMod(sheet.abilities.int) : tk.statblock ? abilityMod(tk.statblock.abilities.int) : 0;
+    // the moon: another ability, advantage / disadvantage, an automatic success, another outcome
+    const mm = moonMadnessSave(this.state.moon?.key, this.moonSubject(tk), this.moonLightAt(tk), this.effectiveDefenses(tk)?.resistances ?? []);
+    const ab: Ability = mm.ability ?? 'wis';
+    this.inMadnessSave++;
+    const rolled = mm.autoPass ? { d20: 20, total: 99, pass: true, bonus: 0, modeNote: ` (tự đạt: ${mm.autoPass})` } : this.rollTokenSave(tk, ab, dc - intMod, false, undefined, mm.mode === 'normal' ? undefined : mm.mode);
+    this.inMadnessSave--;
+    const { d20, total, pass, bonus } = rolled;
+    const shown = total + intMod;
+    const moonNote = `${mm.why.length ? ` [🌕 ${mm.why.join(', ')}]` : ''}${rolled.modeNote ?? ''}`;
+    const worse = !pass && failBy5Tier && shown <= dc - 5 ? failBy5Tier : undefined;
+    this.pushRoll({
+      id: nanoid(8),
+      ts: Date.now(),
+      actorId: actor.id,
+      actorName: actor.name,
+      label: `${label} → ${tk.label}: ${ab.toUpperCase()} cứu ${shown} (gồm INT ${intMod >= 0 ? '+' : ''}${intMod})${moonNote} vs DC ${dc} — ${pass ? 'VỮNG' : worse ? `DÍNH (trượt từ 5 → ${MADNESS_TIER_VI[worse]})` : 'DÍNH'}`,
+      result: externalRollResult(`1d20${bonus + intMod >= 0 ? '+' : ''}${bonus + intMod}`, { total: shown, faces: [d20] }),
+    });
+    if (pass) {
+      const said = moonRules(this.state.moon?.key)?.madness?.onPassText;
+      if (said) this.systemLog(`🌕 ${tk.label}: ${said}`);
+      return null;
+    }
+    // a moon whose madness is exhaustion instead of the tables
+    if (mm.outcome === 'exhaustion') {
+      if (sheet) sheet.exhaustion = Math.min(6, (sheet.exhaustion ?? 0) + 1);
+      else tk.exhaustion = Math.min(6, (tk.exhaustion ?? 0) + 1);
+      this.systemLog(`🌕 ${tk.label}: madness của trăng → +1 exhaustion`);
+      return null;
+    }
+    // stunned until the start of its next turn — only meaningful (and only auto-expiring) in combat
+    if (this.state.initiative.running) {
+      tk.effects = [
+        ...(tk.effects ?? []),
+        { id: nanoid(8), name: 'Madness (choáng)', condition: 'stunned', note: 'Choáng tới đầu lượt sau, rồi hiệu ứng madness có tác dụng', expiresRound: this.state.initiative.round + 1 },
+      ];
+    }
+    if (sheet) return this.inflictMadness(sheet, worse ?? tier, actor, mm.tableBonus);
+    this.systemLog(`${tk.label}: dính madness ${MADNESS_TIER_VI[worse ?? tier]} (token không có sheet — DM tự tung bảng)`);
+    return null;
+  }
+
   private inflictMadness(sheet: CharacterSheet, tier: MadnessTier, actor: Participant, tableBonus = 0): string | null {
     const tables = this.madnessTables();
     if (!tables?.[tier]?.length) return 'Chưa có bảng madness (client/public/campaign/madness.json)';
@@ -1242,6 +1339,22 @@ export class Room {
       label: `${sheet.name}: madness ${MADNESS_TIER_VI[tier]} — ${eff.theme}: ${eff.text}${dur ? ` (${fmtDuration(dur)})` : ''}`,
       result: externalRollResult('1d100', { total: d100, faces: [d100] }),
     });
+    const gain = moonRules(this.state.moon?.key)?.madness?.onGain;
+    const gTok = this.state.tokens.find((t) => t.id === sheet.tokenId);
+    if (gain && gTok) {
+      const resists = (this.effectiveDefenses(gTok)?.resistances ?? []).map((x) => x.toLowerCase());
+      const imm = (this.effectiveDefenses(gTok)?.immunities ?? []).map((x) => x.toLowerCase());
+      const auto = gain.autoPassIfResists && (resists.includes(gain.autoPassIfResists) || imm.includes(gain.autoPassIfResists));
+      const dc = this.madnessDc();
+      this.inMadnessSave++;
+      const r = auto ? null : this.rollTokenSave(gTok, gain.ability, dc);
+      this.inMadnessSave--;
+      if (auto) this.systemLog(`🌕 ${sheet.name}: ${gain.ability.toUpperCase()} cứu tự đạt (kháng ${gain.autoPassIfResists}) — không exhaustion`);
+      else if (r) {
+        if (!r.pass) sheet.exhaustion = Math.min(6, (sheet.exhaustion ?? 0) + gain.exhaustion);
+        this.systemLog(`🌕 ${sheet.name}: dính madness → ${gain.ability.toUpperCase()} cứu ${r.total}${r.modeNote} vs DC ${dc} — ${r.pass ? 'VỮNG' : `+${gain.exhaustion} exhaustion`}`);
+      }
+    }
     const up = madnessEscalation(sheet.madnessHistory, now);
     if (up && up !== tier) this.systemLog(`${sheet.name}: đã đủ ngưỡng → nên chịu thêm madness ${MADNESS_TIER_VI[up]} (DM quyết)`);
     return null;
@@ -1565,6 +1678,9 @@ export class Room {
     const total = Math.max(d20 + bonus - penRoll, floor);
     const pass = condRoll.autoFail ? false : d20 === 20 ? true : d20 === 1 ? false : total >= dc;
     const note = `${modeNote}${pen ? ` (${pen.why} = −${penRoll})` : ''}`;
+    const onFail = moonRules(this.state.moon?.key)?.madness?.onFailedSave;
+    if (onFail && onFail.ability === ability && sheet && !this.inMadnessSave && !(condRoll.autoFail ? false : d20 === 20 ? true : d20 === 1 ? false : total >= dc))
+      this.pendingMoonMadness.push({ tokenId: token.id, tier: onFail.tier, why: `trượt save ${ability.toUpperCase()}` });
     return { d20, total, pass, bonus, modeNote: condRoll.autoFail ? `${note} (tự trượt: ${condRoll.autoFail})` : note };
   }
 
@@ -2086,8 +2202,9 @@ export class Room {
     const sheet = t ? this.linkedSheet(t) : undefined;
     const sb = sheet ? null : (t?.statblock ?? null);
     // older tokens carry no CR: take it from the bestiary entry they were spawned from
-    const cr = sb && (sb.cr ?? this.state.bestiary.find((b) => b.id === sb.fromId || b.name === sb.name)?.cr);
-    return { sheet: sheet ?? null, statblock: sb ? { ...sb, cr: cr ?? undefined } : null };
+    const entry = sb ? this.state.bestiary.find((b) => b.id === sb.fromId || b.name === sb.name) : undefined;
+    const cr = sb && (sb.cr ?? entry?.cr);
+    return { sheet: sheet ?? null, statblock: sb ? { ...sb, cr: cr ?? undefined, speedNote: entry?.speedNote } : null };
   }
 
   /** The moon's effects (and temp HP) on one token. */
@@ -3304,6 +3421,15 @@ export class Room {
           result: externalRollResult('', { total: 0, faces: [] }),
         });
         this.applyMoon(); // after the line above, so the log reads: moon rises, then what it does
+        const rise = m ? moonRules(m.key)?.madness?.onRise : undefined;
+        if (rise && this.madnessTables()) {
+          const dc = this.madnessDc();
+          for (const tk of this.state.tokens) {
+            if (!this.linkedSheet(tk) || !moonWhoMatches(rise.who, this.moonSubject(tk))) continue;
+            const err = this.madnessSaveOne(tk, dc, rise.tier, `🌕 ${m!.name} mọc · Madness`, { id: 'system', name: 'Hệ thống', role: 'dm' } as Participant, rise.failBy5Tier);
+            if (err) break;
+          }
+        }
         this.touch();
         break;
       }
@@ -4701,43 +4827,8 @@ export class Room {
         for (const id of action.targetTokenIds) {
           const tk = this.state.tokens.find((t) => t.id === id);
           if (!tk) continue;
-          const sheet = this.linkedSheet(tk);
-          // book: creatures add their INT modifier to saves against madness (WIS save by table decision)
-          const intMod = sheet ? abilityMod(sheet.abilities.int) : tk.statblock ? abilityMod(tk.statblock.abilities.int) : 0;
-          // the moon: another ability, advantage / disadvantage, an automatic success, another outcome
-          const mm = moonMadnessSave(this.state.moon?.key, this.moonSubject(tk), this.moonLightAt(tk), this.effectiveDefenses(tk)?.resistances ?? []);
-          const ab: Ability = mm.ability ?? 'wis';
-          const rolled = mm.autoPass ? { d20: 20, total: 99, pass: true, bonus: 0, modeNote: ` (tự đạt: ${mm.autoPass})` } : this.rollTokenSave(tk, ab, action.dc - intMod, false, undefined, mm.mode === 'normal' ? undefined : mm.mode);
-          const { d20, total, pass, bonus } = rolled;
-          const shown = total + intMod;
-          const moonNote = `${mm.why.length ? ` [🌕 ${mm.why.join(', ')}]` : ''}${rolled.modeNote ?? ''}`;
-          this.pushRoll({
-            id: nanoid(8),
-            ts: Date.now(),
-            actorId: actor.id,
-            actorName: actor.name,
-            label: `${action.label ?? 'Madness'} → ${tk.label}: ${ab.toUpperCase()} cứu ${shown} (gồm INT ${intMod >= 0 ? '+' : ''}${intMod})${moonNote} vs DC ${action.dc} — ${pass ? 'VỮNG' : 'DÍNH'}`,
-            result: externalRollResult(`1d20${bonus + intMod >= 0 ? '+' : ''}${bonus + intMod}`, { total: shown, faces: [d20] }),
-          });
-          if (pass) continue;
-          // a moon whose madness is exhaustion instead of the tables
-          if (mm.outcome === 'exhaustion') {
-            if (sheet) sheet.exhaustion = Math.min(6, (sheet.exhaustion ?? 0) + 1);
-            else tk.exhaustion = Math.min(6, (tk.exhaustion ?? 0) + 1);
-            this.systemLog(`🌕 ${tk.label}: madness của trăng → +1 exhaustion`);
-            continue;
-          }
-          // stunned until the start of its next turn — only meaningful (and only auto-expiring) in combat
-          if (this.state.initiative.running) {
-            tk.effects = [
-              ...(tk.effects ?? []),
-              { id: nanoid(8), name: 'Madness (choáng)', condition: 'stunned', note: 'Choáng tới đầu lượt sau, rồi hiệu ứng madness có tác dụng', expiresRound: this.state.initiative.round + 1 },
-            ];
-          }
-          if (sheet) {
-            const err = this.inflictMadness(sheet, action.tier, actor, mm.tableBonus);
-            if (err) return err;
-          } else this.systemLog(`${tk.label}: dính madness ${MADNESS_TIER_VI[action.tier]} (token không có sheet — DM tự tung bảng)`);
+          const err = this.madnessSaveOne(tk, action.dc, action.tier, action.label ?? 'Madness', actor);
+          if (err) return err;
         }
         this.touch();
         break;
