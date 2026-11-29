@@ -1,0 +1,254 @@
+import type { Ability, ActiveEffect, CharacterSheet, ConditionType, DamagePart, SceneLight, SheetAction, Statblock, Token } from './types.js';
+import type { MonsterMechanic } from './monsterMechanics.js';
+import { crToNumber } from './rules.js';
+
+/**
+ * Rules of the moon in the sky, as data (a campaign's moons live in a git-ignored local file).
+ * While a moon is up the engine applies them in four ways:
+ *  - `effects`: ActiveEffects put on each matching token when the moon rises (and on tokens added
+ *    while it is up), tagged `moon` so they go when it sets — visible and removable on the token;
+ *  - `mechanics`: monster mechanics added to matching monsters (extra damage on a hit, advantage…);
+ *  - `actions`: extra actions on matching monsters' cards (save / area buttons like any monster action);
+ *  - global rules (`damageBonus`, `speedHalfInDark`, `checkModes`) and DM `reminders`.
+ * Amounts may be `cr` (the monster's CR, at least 1), `pb`, `trait` (the trait table's damage by CR);
+ * DCs may be `trait` or `trait+str` (the trait table's DC by CR, plus an ability modifier).
+ */
+
+export interface MoonWho {
+  /** Monsters only (a token with a stat block and no character sheet) / characters only. */
+  monster?: boolean;
+  pc?: boolean;
+  /** Creature types (found in the stat block's `meta` line, e.g. "beast"); characters count as `pcType`. */
+  types?: string[];
+  notTypes?: string[];
+  maxCr?: number;
+  /** Only creatures that can see the moon: INT at least `minInt`, or level / CR above `aboveLevelOrCr`. */
+  sees?: { minInt?: number; aboveLevelOrCr?: number };
+}
+
+type Amount = number | string; // a number, a dice string, or 'cr' / 'pb' / 'trait'
+
+export interface MoonEffectRule {
+  who: MoonWho;
+  name: string;
+  note?: string;
+  resist?: string[];
+  /** Resistant already (stat block or sheet)? Then immune instead. */
+  upgradeToImmune?: boolean;
+  immune?: string[];
+  /** Temp HP when the moon rises (and when added while it is up). */
+  tempHp?: Amount;
+  /** Melee attackers take this while the bearer still has temp HP. */
+  retaliate?: { amount: Amount; type: string };
+  condition?: ConditionType;
+  /** With `condition: 'blinded'`: still perceives within this range (no blinded penalties there). */
+  blindsightFt?: number;
+  deathSaveDisadvantage?: boolean;
+  speedHalf?: boolean;
+  /** The first time it takes one of these damage types it bursts (saves around it, itself included). */
+  burstOnDamage?: { types: string[]; radiusFt: number; ability: Ability; dc: Amount; damage: Amount; damageType: string; selfDisadvantage?: boolean };
+}
+
+export interface MoonMechanicRule {
+  who: MoonWho;
+  name: string;
+  hitExtra?: { amount: Amount; type: string; meleeOnly?: boolean };
+  attackAdvantageVs?: ConditionType;
+}
+
+export interface MoonActionRule {
+  who: MoonWho;
+  name: string;
+  actionType: SheetAction['actionType'];
+  description: string;
+  save?: { ability: Ability; dc: Amount };
+  damage?: { amount: Amount; type: string }[];
+}
+
+export interface MoonReminder {
+  text: string;
+  /** A quick roll for the DM (e.g. "1d6" for the hourly travel check). */
+  roll?: string;
+  label?: string;
+}
+
+export interface MoonRuleSet {
+  effects?: MoonEffectRule[];
+  mechanics?: MoonMechanicRule[];
+  actions?: MoonActionRule[];
+  /** Every damage roll that has this type gets + amount of it (the attacker's PB…). */
+  damageBonus?: { type: string; amount: Amount }[];
+  /** Speed is halved for creatures standing in dim light or darkness. */
+  speedHalfInDark?: boolean;
+  /** Ability checks with these skills roll with this mode. */
+  checkModes?: { who: MoonWho; skill: string; mode: 'advantage' | 'disadvantage' }[];
+  reminders?: MoonReminder[];
+}
+
+export interface MoonRulesFile {
+  /** Trait DC / damage by CR: the first row whose `maxCr` covers the CR. */
+  traitTable?: { maxCr: number; dc: number; dice: string }[];
+  /** Creature type characters count as for `types` (default "humanoid"). */
+  pcType?: string;
+  moons?: Record<string, MoonRuleSet>;
+}
+
+let RULES: MoonRulesFile = {};
+export function registerMoonRules(f: MoonRulesFile | undefined): void {
+  RULES = f && typeof f === 'object' ? f : {};
+}
+export function moonRules(key: string | undefined | null): MoonRuleSet | undefined {
+  return key ? RULES.moons?.[key] : undefined;
+}
+
+/** What the rules need to know about a token. */
+export interface MoonSubject {
+  statblock?: (Pick<Statblock, 'proficiencyBonus' | 'abilities'> & { meta?: string; cr?: string }) | null;
+  sheet?: Pick<CharacterSheet, 'level' | 'abilities' | 'proficiencyBonus'> | null;
+}
+
+const crOf = (s: MoonSubject): number => (s.statblock ? crToNumber(String(s.statblock.cr ?? '0')) : 0);
+
+export function traitOf(cr: number): { dc: number; dice: string } {
+  const row = (RULES.traitTable ?? []).find((r) => cr <= r.maxCr);
+  return row ? { dc: row.dc, dice: row.dice } : { dc: 10, dice: '1d4' };
+}
+
+export function moonWhoMatches(who: MoonWho, s: MoonSubject): boolean {
+  const isMonster = !!s.statblock && !s.sheet;
+  if (who.monster && !isMonster) return false;
+  if (who.pc && !s.sheet) return false;
+  if (!s.statblock && !s.sheet) return false;
+  const type = (s.sheet ? (RULES.pcType ?? 'humanoid') : (s.statblock?.meta ?? '')).toLowerCase(); // "Large beast, unaligned"
+  if (who.types?.length && !who.types.some((t) => type.includes(t.toLowerCase()))) return false;
+  if (who.notTypes?.some((t) => type.includes(t.toLowerCase()))) return false;
+  if (who.maxCr != null && (!isMonster || crOf(s) > who.maxCr)) return false;
+  if (who.sees) {
+    const int = (s.sheet ?? s.statblock)?.abilities?.int ?? 10;
+    const lvl = s.sheet ? s.sheet.level : crOf(s);
+    const okInt = who.sees.minInt != null && int >= who.sees.minInt;
+    const okLvl = who.sees.aboveLevelOrCr != null && lvl > who.sees.aboveLevelOrCr;
+    if (!okInt && !okLvl) return false;
+  }
+  return true;
+}
+
+/** A rule amount for this creature: 'cr' (at least 1), 'pb', 'trait' (dice), a number or dice. */
+export function moonAmount(a: Amount, s: MoonSubject): string {
+  if (typeof a === 'number') return String(a);
+  if (a === 'cr') return String(Math.max(1, Math.floor(crOf(s))));
+  if (a === 'pb') return String(s.sheet?.proficiencyBonus ?? s.statblock?.proficiencyBonus ?? 2);
+  if (a === 'trait') return traitOf(crOf(s)).dice;
+  return a;
+}
+
+export function moonDc(dc: Amount, s: MoonSubject): number {
+  if (typeof dc === 'number') return dc;
+  const m = /^trait(?:\+(str|dex|con|int|wis|cha))?$/.exec(dc);
+  if (!m) return Number(dc) || 10;
+  const base = traitOf(crOf(s)).dc;
+  if (!m[1]) return base;
+  const score = (s.sheet ?? s.statblock)?.abilities?.[m[1] as Ability] ?? 10;
+  return base + Math.floor((score - 10) / 2);
+}
+
+/** The ActiveEffects (and temp HP) the rising moon gives this creature. `resistant` = types it already resists. */
+export function moonEffectsFor(
+  moonKey: string,
+  s: MoonSubject,
+  resistant: string[] = [],
+  newId: () => string,
+): { effects: ActiveEffect[]; tempHp: number } {
+  const set = moonRules(moonKey);
+  const out: ActiveEffect[] = [];
+  let tempHp = 0;
+  for (const r of set?.effects ?? []) {
+    if (!moonWhoMatches(r.who, s)) continue;
+    const e: ActiveEffect = { id: newId(), name: `🌕 ${r.name}`, moon: moonKey, note: r.note };
+    const res = (r.resist ?? []).map((x) => x.toLowerCase());
+    const up = r.upgradeToImmune ? res.filter((x) => resistant.includes(x)) : [];
+    if (res.length - up.length) e.resist = res.filter((x) => !up.includes(x));
+    if (up.length || r.immune?.length) e.immune = [...up, ...(r.immune ?? []).map((x) => x.toLowerCase())];
+    if (r.retaliate) e.retaliate = { dice: moonAmount(r.retaliate.amount, s), type: r.retaliate.type };
+    if (r.condition) e.condition = r.condition;
+    if (r.blindsightFt) e.blindsightFt = r.blindsightFt;
+    if (r.deathSaveDisadvantage) e.deathSaveDisadvantage = true;
+    if (r.speedHalf) e.speedHalf = true;
+    if (r.burstOnDamage) {
+      const b = r.burstOnDamage;
+      e.burstOnDamage = {
+        types: b.types.map((x) => x.toLowerCase()),
+        radiusFt: b.radiusFt,
+        save: { ability: b.ability, dc: moonDc(b.dc, s) },
+        damage: { dice: moonAmount(b.damage, s), type: b.damageType },
+        selfDisadvantage: b.selfDisadvantage,
+      };
+    }
+    if (r.tempHp != null) {
+      const n = Number(moonAmount(r.tempHp, s));
+      if (Number.isFinite(n)) tempHp = Math.max(tempHp, n);
+    }
+    out.push(e);
+  }
+  return { effects: out, tempHp };
+}
+
+/** Monster mechanics the moon adds to this monster. */
+export function moonMechanicsFor(moonKey: string | undefined | null, s: MoonSubject): MonsterMechanic[] {
+  const out: MonsterMechanic[] = [];
+  for (const r of moonRules(moonKey)?.mechanics ?? []) {
+    if (!moonWhoMatches(r.who, s)) continue;
+    const from = `🌕 ${r.name}`;
+    if (r.hitExtra) out.push({ kind: 'hitExtraDamage', dice: moonAmount(r.hitExtra.amount, s), type: r.hitExtra.type, meleeOnly: r.hitExtra.meleeOnly, from });
+    if (r.attackAdvantageVs) out.push({ kind: 'attackAdvantage', when: [`targetCondition:${r.attackAdvantageVs}`], from });
+  }
+  return out;
+}
+
+/** Extra actions the moon gives this monster (shown on its card like its own actions). */
+export function moonActionsFor(moonKey: string | undefined | null, s: MoonSubject): SheetAction[] {
+  return (moonRules(moonKey)?.actions ?? [])
+    .filter((r) => moonWhoMatches(r.who, s))
+    .map((r, i) => {
+      const dmg: DamagePart[] = (r.damage ?? []).map((d) => ({ dice: moonAmount(d.amount, s), type: d.type }));
+      const dc = r.save ? moonDc(r.save.dc, s) : undefined;
+      return {
+        id: `moon:${moonKey}:${i}`,
+        name: `🌕 ${r.name}`,
+        actionType: r.actionType,
+        description: r.description.replace(/\{dc\}/g, String(dc ?? '')).replace(/\{damage\}/g, dmg.map((d) => `${d.dice} ${d.type}`).join(' + ')),
+        // a pure save action: its damage is the action's own (rolled on a failed save)
+        ...(r.save && dc != null ? { save: { ability: r.save.ability, dc } } : {}),
+        ...(dmg.length ? { damage: dmg[0].dice, damageType: dmg[0].type, extraDamage: dmg.slice(1) } : {}),
+      } as SheetAction;
+    });
+}
+
+/** Extra damage parts from the moon for a damage roll with these parts (e.g. thunder + the attacker PB). */
+export function moonDamageBonus(moonKey: string | undefined | null, parts: { type?: string }[], attacker: MoonSubject): DamagePart[] {
+  const types = new Set(parts.map((p) => (p.type ?? '').toLowerCase()));
+  return (moonRules(moonKey)?.damageBonus ?? [])
+    .filter((b) => types.has(b.type.toLowerCase()))
+    .map((b) => ({ dice: moonAmount(b.amount, attacker), type: b.type, label: '🌕 trăng' }));
+}
+
+/** Speed after the moon: halved by a `speedHalf` effect, or in dim light / darkness under a `speedHalfInDark` moon. */
+export function moonSpeed(speed: number, moonKey: string | undefined | null, effects: ActiveEffect[] | undefined, light: SceneLight | undefined): number {
+  const dark = !!moonRules(moonKey)?.speedHalfInDark && (light === 'dim' || light === 'dark');
+  return (effects ?? []).some((e) => e.speedHalf) || dark ? Math.floor(speed / 10) * 5 : speed;
+}
+
+/** Roll mode the moon gives an ability check with this skill (e.g. Stealth advantage), with the reason. */
+export function moonCheckMode(moonKey: string | undefined | null, skill: string, s: MoonSubject): { mode: 'advantage' | 'disadvantage'; why: string } | null {
+  const r = (moonRules(moonKey)?.checkModes ?? []).find((c) => c.skill.toLowerCase() === skill.toLowerCase() && moonWhoMatches(c.who, s));
+  return r ? { mode: r.mode, why: `🌕 trăng: ${r.mode === 'advantage' ? 'lợi thế' : 'bất lợi'} ${skill}` } : null;
+}
+
+/** Remove the moon's effects from a token's list. */
+export const withoutMoonEffects = (effects: ActiveEffect[] | undefined): ActiveEffect[] => (effects ?? []).filter((e) => !e.moon);
+
+/** A blinded creature with blindsight: within range it isn't treated as blinded. */
+export function blindsightCovers(t: Pick<Token, 'effects'> | undefined, distanceFt: number | undefined): boolean {
+  if (distanceFt == null) return false;
+  return (t?.effects ?? []).some((e) => e.blindsightFt != null && distanceFt <= e.blindsightFt);
+}

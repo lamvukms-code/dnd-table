@@ -1644,6 +1644,7 @@ export function tokenStatblockFrom(sb: Statblock): TokenStatblock {
     defenses: sb.defenses ? { ...sb.defenses } : undefined,
     notes: sb.notes || undefined,
     fromId: sb.id,
+    cr: sb.cr,
     artUrl: sb.artUrl || undefined,
   };
 }

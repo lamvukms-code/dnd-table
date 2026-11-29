@@ -39,6 +39,8 @@ import {
   registerCustomClass,
   registerCustomWeapons,
   type CustomWeaponDef,
+  registerMoonRules,
+  type MoonRulesFile,
   registerFeatureDefs,
   registerFeatDefs,
   registerInvocationDefs,
@@ -107,6 +109,15 @@ if (existsSync(WEAPONS_FILE)) {
     if (Array.isArray(defs)) registerCustomWeapons(defs as CustomWeaponDef[]);
   } catch (e) {
     console.warn(`Không đọc được ${WEAPONS_FILE}:`, (e as Error).message);
+  }
+}
+// What the moon in the sky does (buffs on monsters…), same file the client bundles.
+const MOON_RULES_FILE = process.env.MOON_RULES_FILE ?? join(__dirname, '..', '..', 'client', 'src', 'data', 'moonRules.local.json');
+if (existsSync(MOON_RULES_FILE)) {
+  try {
+    registerMoonRules(JSON.parse(readFileSync(MOON_RULES_FILE, 'utf8')) as MoonRulesFile);
+  } catch (e) {
+    console.warn(`Không đọc được ${MOON_RULES_FILE}:`, (e as Error).message);
   }
 }
 // Local feats with mechanics (passives such as AC / resistances must agree with the client).

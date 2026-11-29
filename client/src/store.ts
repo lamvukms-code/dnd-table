@@ -89,7 +89,10 @@ import {
   scaleDice,
   upcastDamagePart,
   casterTypeOf,
+  blindsightCovers,
+  moonMechanicsFor,
 } from '@dnd-table/shared';
+import { moonSubjectOf } from './moonClient.js';
 import { PROTOCOL_VERSION, applyPatch } from '@dnd-table/shared';
 import {
   getLocalKey,
@@ -624,9 +627,12 @@ export const useStore = create<StoreState>((set, get) => {
               )
             : undefined;
         const tgtTok = room?.tokens.find((t) => t.id === targetTokenId);
-        const cm = conditionAttackMode(tokenConditions(atkTok), tokenConditions(tgtTok), {
+        const dist = atkTok && tgtTok ? gridFeet(atkTok, tgtTok) : undefined;
+        // blindsight (a moon's blinded monsters): within its range a blinded creature isn't treated as blinded
+        const condsSeen = (t: Token | undefined) => (blindsightCovers(t, dist) ? tokenConditions(t).filter((c) => c !== 'blinded') : tokenConditions(t));
+        const cm = conditionAttackMode(condsSeen(atkTok), condsSeen(tgtTok), {
           range: attackRange,
-          distanceFeet: atkTok && tgtTok ? gridFeet(atkTok, tgtTok) : undefined,
+          distanceFeet: dist,
         });
         const reasons = [...cm.reasons];
         let mode = cm.mode;
@@ -667,7 +673,7 @@ export const useStore = create<StoreState>((set, get) => {
         }
         // Monster mechanics (Pack Tactics, Blood Frenzy, vs grappled / deafened…): advantage when they hold.
         if (atkTok?.statblock && !atkSheet && tgtTok && room) {
-          const mechs = monsterMechanics(atkTok.statblock);
+          const mechs = [...monsterMechanics(atkTok.statblock), ...moonMechanicsFor(room.moon?.key, moonSubjectOf(atkTok, room))];
           if (mechs.length) {
             const playerSide = (t: Token) => !!t.controllerId || room.sheets.some((s) => s.tokenId === t.id);
             const able = (t: Token) =>

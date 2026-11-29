@@ -177,6 +177,12 @@ import {
   failCondition,
   statblockDamageParts,
   attackRangeOf,
+  moonEffectsFor,
+  moonMechanicsFor,
+  moonDamageBonus,
+  moonSpeed,
+  withoutMoonEffects,
+  type MoonSubject,
 } from '@dnd-table/shared';
 
 /** Prompt options need an id the DM's pick can name (imported stat-block actions often have none). */
@@ -314,6 +320,7 @@ export class Room {
   }
 
   private touch(): void {
+    this.runBursts();
     this.processDowns();
     for (const t of this.state.tokens) if (t.stance && !t.effects?.some((e) => e.id === t.stance!.effectId)) this.stanceOff(t, 'hết thời hạn');
     this.syncLinkedAc();
@@ -501,6 +508,13 @@ export class Room {
   /** Damage lands on temp HP first, then HP. Sheet-linked tokens are handled on the sheet. */
   private applyDamage(token: Token, amount: number, opts?: { godsBane?: boolean; crit?: boolean; types?: string[] }): { applied: number; absorbed: number } {
     if (amount > 0 && opts?.types?.length) token.tookSinceTurn = [...new Set([...(token.tookSinceTurn ?? []), ...opts.types.map((x) => x.toLowerCase())])];
+    // a burst on the first hit of some damage type (a tar-coated monster under its moon): spent, then it goes off
+    const burstFx = amount > 0 ? token.effects?.find((e) => e.burstOnDamage && opts?.types?.some((x) => e.burstOnDamage!.types.includes(x.toLowerCase()))) : undefined;
+    if (burstFx) {
+      const b = burstFx.burstOnDamage!;
+      token.effects = (token.effects ?? []).map((e) => (e === burstFx ? { ...e, burstOnDamage: undefined, note: `${e.note ?? ''} (đã nổ)`.trim() } : e));
+      this.pendingBursts.push({ token, b, name: burstFx.name });
+    }
     if (token.godsBaneBlade) return { applied: 0, absorbed: 0 }; // the blade cannot be damaged
     const sheet = this.linkedSheet(token);
     const hpBefore = sheet ? sheet.currentHp : token.currentHp;
@@ -652,10 +666,13 @@ export class Room {
   private deathSaveTick(token: Token): void {
     const sheet = this.linkedSheet(token);
     if (!sheet || !rollsDeathSaves(sheet.currentHp, sheet.deathSaves)) return;
-    const adv = !!token.effects?.some((e) => e.deathSaveAdvantage) || passiveHas(sheet, 'deathSaveAdvantage');
+    const advSrc = !!token.effects?.some((e) => e.deathSaveAdvantage) || passiveHas(sheet, 'deathSaveAdvantage');
+    const disSrc = !!token.effects?.some((e) => e.deathSaveDisadvantage);
+    const adv = advSrc && !disSrc;
+    const dis = disSrc && !advSrc;
     const a1 = 1 + Math.floor(Math.random() * 20);
     const a2 = 1 + Math.floor(Math.random() * 20);
-    const d20 = adv ? Math.max(a1, a2) : a1;
+    const d20 = adv ? Math.max(a1, a2) : dis ? Math.min(a1, a2) : a1;
     const r = rollDeathSave(sheet.deathSaves, d20);
     sheet.deathSaves = r.ds;
     const what =
@@ -1388,6 +1405,17 @@ export class Room {
 
   private aoeRolls = new Map<string, ReturnType<Room['rollDamageParts']>>();
 
+  /** Bursts triggered by damage, run once that damage has landed (chains: each creature bursts once). */
+  private pendingBursts: { token: Token; b: NonNullable<ActiveEffect['burstOnDamage']>; name: string }[] = [];
+  private runBursts(): void {
+    for (let guard = 0; this.pendingBursts.length && guard < 50; guard++) {
+      const { token, b, name } = this.pendingBursts.shift()!;
+      this.systemLog(`💥 ${token.label} · ${name.replace(/^🌕\s*/, '')}: nổ!`);
+      for (const v of [token, ...this.tokensNear(token, b.radiusFt)])
+        this.mechDamage(v, [b.damage], `💥 ${token.label} nổ`, { save: b.save, forced: v === token && b.selfDisadvantage ? 'disadvantage' : undefined });
+    }
+  }
+
   private rollDamageParts(
     parts: DamagePart[],
     crit: boolean,
@@ -1453,8 +1481,9 @@ export class Room {
     const sheet = this.state.sheets.find((s) => s.tokenId === token.id);
     const base = mergeDefenses(token.defenses, sheet ? derivedDefenses(sheet) : undefined);
     const fromEffects = [...new Set((token.effects ?? []).flatMap((e) => e.resist ?? []))];
-    if (fromEffects.length === 0) return base;
-    return mergeDefenses(base, { ...emptyDefenses(), resistances: fromEffects });
+    const immuneFx = [...new Set((token.effects ?? []).flatMap((e) => e.immune ?? []))];
+    if (fromEffects.length === 0 && immuneFx.length === 0) return base;
+    return mergeDefenses(base, { ...emptyDefenses(), resistances: fromEffects, immunities: immuneFx });
   }
 
   /** Saving-throw bonus for a token in one ability (linked sheet, else stat block, else 0). */
@@ -1873,7 +1902,9 @@ export class Room {
     const walk = walkSpeed(sheet ? computeSpeed(sheet).speed : undefined, token.statblock?.speed, conds, this.tokenExhaustion(token));
     // Slow mastery: −10 ft (does not stack: the biggest penalty counts)
     const slow = Math.max(0, ...(token.effects ?? []).map((e) => e.speedPenalty ?? 0));
-    return Math.max(0, walk - slow);
+    // the moon: halved by a moon effect, or in dim light / darkness under some moons
+    const moonWalk = moonSpeed(walk, this.state.moon?.key, token.effects, lightAt(this.state, token));
+    return Math.max(0, moonWalk - slow);
   }
 
   /** After an initiative change: anchor the active token's position for the move tracker. */
@@ -2038,6 +2069,43 @@ export class Room {
     });
   }
 
+  /** What the moon rules need to know about a token (its sheet, else its stat block). */
+  private moonSubject(t: Token | undefined): MoonSubject {
+    const sheet = t ? this.linkedSheet(t) : undefined;
+    const sb = sheet ? null : (t?.statblock ?? null);
+    // older tokens carry no CR: take it from the bestiary entry they were spawned from
+    const cr = sb && (sb.cr ?? this.state.bestiary.find((b) => b.id === sb.fromId || b.name === sb.name)?.cr);
+    return { sheet: sheet ?? null, statblock: sb ? { ...sb, cr: cr ?? undefined } : null };
+  }
+
+  /** The moon's effects (and temp HP) on one token. */
+  private moonOnToken(t: Token, key: string): string[] {
+    const subj = this.moonSubject(t);
+    // what it already resists (token, stat block, sheet): a moon's resistance then becomes an immunity
+    const resistant = [...(this.effectiveDefenses(t)?.resistances ?? []), ...(t.statblock?.defenses?.resistances ?? [])].map((x) => x.toLowerCase());
+    const { effects, tempHp } = moonEffectsFor(key, subj, resistant, () => nanoid(8));
+    if (effects.length) t.effects = [...withoutMoonEffects(t.effects), ...effects];
+    if (tempHp > 0 && !subj.sheet) t.tempHp = Math.max(t.tempHp ?? 0, tempHp);
+    return effects.map((e) => e.name);
+  }
+
+  /** The moon changed: its old effects go from every token, the new moon's go on. */
+  private applyMoon(): void {
+    const key = this.state.moon?.key;
+    let n = 0;
+    const names = new Set<string>();
+    for (const scene of this.state.scenes) {
+      for (const t of scene.tokens) {
+        if (t.effects?.some((e) => e.moon)) t.effects = withoutMoonEffects(t.effects);
+        if (!key) continue;
+        const got = this.moonOnToken(t, key);
+        if (got.length) n++;
+        got.forEach((g) => names.add(g));
+      }
+    }
+    if (key && n) this.systemLog(`🌕 Hiệu ứng trăng áp lên ${n} token: ${[...names].join(' · ')}`);
+  }
+
   private mechCache = new WeakMap<object, MonsterMechanic[]>();
   /** A monster token's mechanics (stat block wording + the local file). Characters have none. */
   private mechOf(t: Token | undefined): MonsterMechanic[] {
@@ -2047,7 +2115,9 @@ export class Room {
       m = monsterMechanics(t.statblock);
       this.mechCache.set(t.statblock, m);
     }
-    return t.stance?.mechanics?.length ? [...m, ...(t.stance.mechanics as MonsterMechanic[])] : m;
+    const moon = this.state.moon ? moonMechanicsFor(this.state.moon.key, this.moonSubject(t)) : [];
+    const stance = (t.stance?.mechanics as MonsterMechanic[] | undefined) ?? [];
+    return moon.length || stance.length ? [...m, ...stance, ...moon] : m;
   }
 
   /** Bump the number of damage dice in "2d8+8" by `n`. */
@@ -2397,11 +2467,11 @@ export class Room {
   private offeringReactions = false;
 
   /** Roll damage dice of one or more parts against `t` (its defences), apply, log. Returns damage dealt. */
-  private mechDamage(t: Token, parts: { dice: string; type: string }[], label: string, opts?: { save?: { ability: Ability; dc: number }; halfOnSave?: boolean; magical?: boolean }): number {
+  private mechDamage(t: Token, parts: { dice: string; type: string }[], label: string, opts?: { save?: { ability: Ability; dc: number }; halfOnSave?: boolean; magical?: boolean; forced?: RollMode }): number {
     let saveNote = '';
     let pass = false;
     if (opts?.save) {
-      const s = this.rollTokenSave(t, opts.save.ability, opts.save.dc, false, undefined, undefined, opts.magical);
+      const s = this.rollTokenSave(t, opts.save.ability, opts.save.dc, false, undefined, opts.forced, opts.magical);
       pass = s.pass;
       saveNote = ` · ${opts.save.ability.toUpperCase()} cứu ${s.total}${s.modeNote} vs DC ${opts.save.dc} ${pass ? '✔' : '✘'}`;
     }
@@ -3212,6 +3282,7 @@ export class Room {
           label: m ? `🌕 Eldritch Moon mọc: ${m.name}` : `🌑 ${prev?.name ?? 'Trăng'} đã lặn`,
           result: externalRollResult('', { total: 0, faces: [] }),
         });
+        this.applyMoon(); // after the line above, so the log reads: moon rises, then what it does
         this.touch();
         break;
       }
@@ -3572,6 +3643,7 @@ export class Room {
           for (const x of mechanicsOfKind(atkMechs, 'hitExtraDamage'))
             if (!x.meleeOnly || action.attackRange === 'melee') dmgParts.push({ dice: x.dice, type: x.type, label: x.from });
         if (effectiveCrit && atkMechs.length) dmgParts.push(...critExtraParts(atkMechs, action.attackRange === 'melee', dmgParts[0]?.type ?? ''));
+        if (res.hit && this.state.moon) dmgParts.push(...moonDamageBonus(this.state.moon.key, dmgParts, this.moonSubject(attackerTok)));
         let damageResult: RollResult | undefined;
         let outcome: MultiDamageOutcome | undefined;
         if (res.hit) {
@@ -4005,6 +4077,7 @@ export class Room {
           controllerId: isDm ? action.token.controllerId : actor.id,
         });
         this.state.tokens.push(token);
+        if (this.state.moon) this.moonOnToken(token, this.state.moon.key);
         this.librarySave(token, actor.id, isDm && !token.controllerId);
         this.touch();
         break;
@@ -4487,6 +4560,13 @@ export class Room {
         });
         // Damage: full on a failed save, half on a success if `damageHalfOnSave`
         // (level 1+ AoE); 2024 cantrips deal nothing on a success.
+        if (this.state.moon && action.damageOnFail?.length && !action.damageOnFail.some((p) => p.label === '🌕 trăng')) {
+          const src = action.sourceTokenId
+            ? this.state.tokens.find((t) => t.id === action.sourceTokenId)
+            : this.state.tokens.find((t) => t.id === this.state.sheets.find((x) => x.id === action.sourceSheetId)?.tokenId);
+          const extra = moonDamageBonus(this.state.moon.key, action.damageOnFail, this.moonSubject(src));
+          if (extra.length) action.damageOnFail = [...action.damageOnFail, ...extra];
+        }
         const takesDamage = action.damageOnFail?.length && (!pass ? true : !!action.damageHalfOnSave);
         if (takesDamage) {
           // AoE: damage is rolled ONCE and shared by every creature in the area.

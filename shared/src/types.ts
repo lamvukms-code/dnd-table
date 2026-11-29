@@ -666,6 +666,19 @@ export interface ActiveEffect {
   noOpportunityAttacks?: boolean;
   /** Hidden by the Hide action: the Stealth total a searcher's Perception has to beat; ends when the bearer attacks. */
   hiddenStealth?: number;
+  /** Put here by the moon in the sky (its key): removed when that moon sets. */
+  moon?: string;
+  /** Damage types the bearer is immune to while it lasts. */
+  immune?: string[];
+  /** With a blinded condition: still perceives within this range (no blinded penalties there). */
+  blindsightFt?: number;
+  /** The bearer rolls death saving throws with disadvantage. */
+  deathSaveDisadvantage?: boolean;
+  /** The bearer's walking speed is halved. */
+  speedHalf?: boolean;
+  /** The first time the bearer takes one of these damage types it bursts: a save for every creature
+   *  within the radius (itself included, maybe at disadvantage); the flag is then spent. */
+  burstOnDamage?: { types: string[]; radiusFt: number; save: { ability: Ability; dc: number }; damage: { dice: string; type: string }; selfDisadvantage?: boolean };
 }
 
 /** What a token is currently concentrating on (one at a time). */
@@ -1002,6 +1015,7 @@ export interface TokenStatblock {
   defenses?: Defenses;
   notes?: string;
   fromId?: string; // bestiary entry it was spawned from
+  cr?: string; // challenge rating (copied at spawn; older tokens: look up `fromId` in the bestiary)
   artUrl?: string; // full illustration (copied from the bestiary entry)
 }
 

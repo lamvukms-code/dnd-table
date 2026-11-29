@@ -1,5 +1,5 @@
 import type { BackgroundDef, BestiaryGroupDef, CustomClassDef, HeirloomDef, Statblock } from '@dnd-table/shared';
-import { DEFAULT_BESTIARY_GROUPS, registerCustomClass, registerCustomWeapons, type CustomWeaponDef } from '@dnd-table/shared';
+import { DEFAULT_BESTIARY_GROUPS, registerCustomClass, registerCustomWeapons, registerMoonRules, type CustomWeaponDef, type MoonRulesFile } from '@dnd-table/shared';
 
 /**
  * Campaign reference data — all OPTIONAL, all git-ignored `client/src/data/*.local.json`.
@@ -110,6 +110,9 @@ for (const c of CUSTOM_CLASSES) registerCustomClass(c);
 
 /** The campaign's own weapons (props + Weapon Mastery, e.g. the setting's firearms). */
 registerCustomWeapons(arrayFrom<CustomWeaponDef>(import.meta.glob('./data/weapons.local.json', { eager: true })));
+
+/** What the moon in the sky does to creatures (buffs on monsters, extra actions, DM reminders). */
+registerMoonRules(objectFrom<unknown>(import.meta.glob('./data/moonRules.local.json', { eager: true })) as MoonRulesFile);
 export const CUSTOM_CLASS_NAMES: string[] = CUSTOM_CLASSES.map((c) => c.name);
 /** Custom classes players may pick (the DM's `enemyOnly` ones are left out). */
 export const PLAYER_CUSTOM_CLASS_NAMES: string[] = CUSTOM_CLASSES.filter((c) => !c.enemyOnly).map((c) => c.name);

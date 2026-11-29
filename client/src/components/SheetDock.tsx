@@ -97,6 +97,7 @@ import {
   masterySlots,
   MASTERY_VI,
   weaponByKind,
+  moonCheckMode,
 } from '@dnd-table/shared';
 import { flashError, useStore } from '../store.js';
 import { TurnActions } from './sheet/TurnActions.js';
@@ -2811,7 +2812,10 @@ function SkillsTab({ draft, commit }: EditorCtx) {
     const gb = pendingRollBonus(myToken, 'check');
     // Poisoned / Frightened: disadvantage on ability checks
     const cond = conditionRollMode(tokenConditions(myToken), 'check');
-    const mode = combineRollModes(rollMode, cond.mode);
+    // the moon in the sky (Stealth advantage, Perception disadvantage…)
+    const moonMode = moonCheckMode(useStore.getState().room?.moon?.key, sk, { sheet: draft });
+    if (moonMode) cond.reasons.push(moonMode.why);
+    const mode = combineRollModes(combineRollModes(rollMode, cond.mode), moonMode?.mode ?? 'normal');
     const modeTag = (mode === 'advantage' ? ' (lợi thế)' : mode === 'disadvantage' ? ' (bất lợi)' : '') + (cond.reasons.length ? ` · ${cond.reasons.join(', ')}` : '');
     let notation = d20Check(bonus, mode);
     let extra = '';

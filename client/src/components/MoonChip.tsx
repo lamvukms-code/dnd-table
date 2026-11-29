@@ -1,6 +1,7 @@
 import { Fragment, memo, useEffect, useRef, useState } from 'react';
 import { useStore } from '../store.js';
 import { MOONS, moonByKey, rollMoon, type MoonDef } from '../moons.js';
+import { moonRules } from '@dnd-table/shared';
 
 /** `**bold**` → <b>; nothing else is interpreted (the text is plain, from local data). */
 function Rich({ text }: { text: string }) {
@@ -46,8 +47,33 @@ function MoonCard({ moon, isDm }: { moon: MoonDef; isDm: boolean }) {
               </li>
             ))}
         </ul>
+        {isDm && <MoonReminders moonKey={moon.key} moonName={moon.name} />}
         {moon.pages && <p className="hint">Sách tr. {moon.pages}</p>}
       </div>
+    </div>
+  );
+}
+
+/** DM: what the app applies by itself under this moon, and what to remember (with quick rolls). */
+function MoonReminders({ moonKey, moonName }: { moonKey: string; moonName: string }) {
+  const rollDice = useStore((s) => s.rollDice);
+  const set = moonRules(moonKey);
+  if (!set?.reminders?.length) return null;
+  return (
+    <div className="moon-remind">
+      <h4>🔒 Nhắc DM</h4>
+      <ul>
+        {set.reminders.map((r, i) => (
+          <li key={i} className={r.text.startsWith('Đã tự áp') ? 'auto' : undefined}>
+            <Rich text={r.text} />
+            {r.roll && (
+              <button className="link" title={`Tung ${r.roll} (riêng DM)`} onClick={() => void rollDice(`${moonName} · ${r.label ?? r.roll}`, r.roll!, { private: true })}>
+                🎲 {r.label ?? r.roll}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

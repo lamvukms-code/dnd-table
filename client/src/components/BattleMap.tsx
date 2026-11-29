@@ -73,9 +73,12 @@ import {
   economyKindOf,
   exhaustionPenalty,
   classLine,
+  moonActionsFor,
+  moonSpeed,
 } from '@dnd-table/shared';
 import { STREAM_MODE, useStore } from '../store.js';
 import { MoonRiseLayer } from './MoonRiseLayer.js';
+import { moonSubjectOf } from '../moonClient.js';
 import { ImageField } from './ImageField.js';
 import { TokenMaker } from './TokenMaker.js';
 import { statblockFromToken } from '../statblock.js';
@@ -118,7 +121,10 @@ const NO_ZONES: MapZone[] = [];
 function tokenWalkSpeed(token: Token, sheets: CharacterSheet[]): number {
   const sheet = sheets.find((s) => s.tokenId === token.id);
   const conds = tokenIsGrappled(token) ? [...tokenConditions(token), 'grappled' as const] : tokenConditions(token);
-  return walkSpeed(sheet ? computeSpeed(sheet).speed : undefined, token.statblock?.speed, conds, (sheet ? sheet.exhaustion : token.exhaustion) ?? 0);
+  const walk = walkSpeed(sheet ? computeSpeed(sheet).speed : undefined, token.statblock?.speed, conds, (sheet ? sheet.exhaustion : token.exhaustion) ?? 0);
+  // the moon: halved by a moon effect, or in dim light / darkness under some moons
+  const room = useStore.getState().room;
+  return moonSpeed(walk, room?.moon?.key, token.effects, room ? lightAt(room, token) : undefined);
 }
 const SIZE_CELLS: Record<TokenSize, number> = {
   tiny: 0.5,
@@ -1783,6 +1789,9 @@ function TokenInspector({
   }, [spellPickerOpen]);
 
   const sb = token.statblock;
+  // the moon in the sky gives some monsters extra actions (shown after their own)
+  const moonRoom = useStore((s) => s.room);
+  const moonActs = sb && !linkedSheet ? moonActionsFor(moonRoom?.moon?.key, moonSubjectOf(token, moonRoom)) : [];
   const canSeeStatblock = sb && (isDm || token.controllerId === meId);
   // features the app runs by itself (monster mechanics) get a ⚙ badge
   const autoFeatures = automatedFeatures(linkedSheet ? [] : monsterMechanics(sb));
@@ -2509,7 +2518,7 @@ function TokenInspector({
                 ))}
             </select>
           </label>
-          {sb.actions.map((a) => {
+          {[...sb.actions, ...moonActs].map((a) => {
             const parts = statblockDamageParts(a, sb);
             const isAttack = typeof a.attackBonus === 'number' && parts.length > 0;
             const base = `${sb.name} · ${a.name}`;
