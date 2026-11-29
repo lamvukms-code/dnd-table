@@ -1,12 +1,37 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { IconD20 } from './Icons.js';
-import { d20Check, type RollLogEntry } from '@dnd-table/shared';
+import { d20Check, moonRules, partyMadnessDc, type RollLogEntry } from '@dnd-table/shared';
 import { useStore } from '../store.js';
 import { DddiceAccount } from './DddiceAccount.js';
 
 const QUICK = [20, 12, 10, 8, 6, 4, 100];
 const OPEN_KEY = 'dnd-table.diceOpen';
 const TOAST_MS = 4000;
+
+/**
+ * DM, under a moon whose madness follows a failed ability check: mark a character's check as failed
+ * (the app doesn't know the DC) → that character saves against the moon's madness.
+ */
+function FailedCheckButton({ e }: { e: RollLogEntry }) {
+  const isDm = useStore((s) => s.isDm());
+  const room = useStore((s) => s.room);
+  const send = useStore((s) => s.send);
+  const rule = moonRules(room?.moon?.key)?.madness?.onFailedCheck;
+  if (!isDm || !rule || !room || e.attack || e.damage || !/d20/.test(e.result.notation)) return null;
+  if (/ save\b|cứu|initiative|nghỉ dài|madness|đánh|attack/i.test(e.label)) return null;
+  const sheet = room.sheets.find((s) => s.tokenId && e.label.startsWith(`${s.name} · `));
+  const tok = sheet && room.tokens.find((t) => t.id === sheet.tokenId);
+  if (!sheet || !tok) return null;
+  return (
+    <button
+      className="link rl-fail"
+      title={`${room.moon?.name}: check này trượt → ${sheet.name} save madness (Madness DC ${partyMadnessDc(room.sheets)})`}
+      onClick={() => send({ t: 'madnessSave', targetTokenIds: [tok.id], dc: partyMadnessDc(room.sheets), tier: rule.tier, label: `${room.moon?.name} · trượt check` })}
+    >
+      ✘ trượt
+    </button>
+  );
+}
 
 /** A log line with nothing rolled (a system notice such as a moon rising): no total to show. */
 const noRoll = (e: RollLogEntry) => !e.result.notation && !e.result.total && !e.attack && !e.damage;
@@ -187,6 +212,7 @@ function DiceWindowImpl() {
                 <span className="rl-actor">{e.actorName}</span>
                 <span className="rl-label">{e.label}</span>
                 {e.private && <span className="rl-priv">riêng</span>}
+                <FailedCheckButton e={e} />
               </div>
               <div className="rl-body">
                 {!noRoll(e) && <span className="rl-total">{e.result.total}</span>}

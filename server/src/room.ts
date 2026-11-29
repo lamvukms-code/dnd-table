@@ -190,6 +190,8 @@ import {
   moonRules,
   moonWhoMatches,
   partyMadnessDc,
+  moonMadnessEffects,
+  effectSaveMods,
   type MoonSubject,
 } from '@dnd-table/shared';
 
@@ -330,6 +332,11 @@ export class Room {
   private touch(): void {
     this.runBursts();
     this.runMoonMadness();
+    for (const t of this.state.tokens) {
+      if (!t.effects?.some((e) => e.madnessId)) continue;
+      const live = new Set((this.linkedSheet(t)?.madness ?? []).map((m) => m.id));
+      t.effects = t.effects.filter((e) => !e.madnessId || live.has(e.madnessId));
+    }
     this.processDowns();
     for (const t of this.state.tokens) if (t.stance && !t.effects?.some((e) => e.id === t.stance!.effectId)) this.stanceOff(t, 'hết thời hạn');
     this.syncLinkedAc();
@@ -515,7 +522,7 @@ export class Room {
   }
 
   /** Damage lands on temp HP first, then HP. Sheet-linked tokens are handled on the sheet. */
-  private applyDamage(token: Token, amount: number, opts?: { godsBane?: boolean; crit?: boolean; types?: string[] }): { applied: number; absorbed: number } {
+  private applyDamage(token: Token, amount: number, opts?: { godsBane?: boolean; crit?: boolean; types?: string[]; byType?: Record<string, number> }): { applied: number; absorbed: number } {
     if (amount > 0 && opts?.types?.length) token.tookSinceTurn = [...new Set([...(token.tookSinceTurn ?? []), ...opts.types.map((x) => x.toLowerCase())])];
     // a moon: a character taking enough damage of one type in one turn saves against madness
     const turnRule = moonRules(this.state.moon?.key)?.madness?.onTurnDamage;
@@ -524,7 +531,9 @@ export class Room {
       const active = this.state.initiative.entries.find((e) => e.isActive);
       const key = `${this.state.initiative.round}:${active?.id ?? 'out'}`;
       const prev = token.moonTurnDamage?.key === key ? token.moonTurnDamage : { key, amount: 0, done: false };
-      const next = { key, amount: prev.amount + amount, done: prev.done };
+      // only that type's share when the caller knows it (an attack with fire and slashing parts)
+      const ofType = opts?.byType ? Math.min(amount, opts.byType[turnRule.type] ?? 0) : amount;
+      const next = { key, amount: prev.amount + ofType, done: prev.done };
       if (!next.done && next.amount >= (tSheet.level || 1)) {
         next.done = true;
         this.pendingTurnMadness.push({ tokenId: token.id, tier: turnRule.tier, why: `${next.amount} ${turnRule.type} trong 1 lượt (≥ level ${tSheet.level})` });
@@ -1237,6 +1246,13 @@ export class Room {
   }
 
   /** Roll a madness effect of `tier` onto `sheet` (stun is handled by the caller). */
+  /** Final damage by type from a resolved roll, optionally scaled (half on a save…). */
+  private byType(out: { parts: { type: string; final: number }[] }, scale = 1): Record<string, number> {
+    const m: Record<string, number> = {};
+    for (const p of out.parts) m[p.type.toLowerCase()] = (m[p.type.toLowerCase()] ?? 0) + Math.floor(p.final * scale);
+    return m;
+  }
+
   /** The party's Madness DC (by average character level, from the moon rules' table). */
   private madnessDc(): number {
     return partyMadnessDc(this.state.sheets);
@@ -1339,6 +1355,15 @@ export class Room {
       label: `${sheet.name}: madness ${MADNESS_TIER_VI[tier]} — ${eff.theme}: ${eff.text}${dur ? ` (${fmtDuration(dur)})` : ''}`,
       result: externalRollResult('1d100', { total: d100, faces: [d100] }),
     });
+    const mTok = this.state.tokens.find((t) => t.id === sheet.tokenId);
+    if (mTok && this.state.moon) {
+      const mfx = moonMadnessEffects(this.state.moon.key, tier, entry.id, () => nanoid(8), this.state.initiative.running ? this.state.initiative.round : undefined);
+      if (mfx.effects.length) {
+        mTok.effects = [...(mTok.effects ?? []), ...mfx.effects];
+        this.systemLog(`🌀 ${sheet.name} (madness dưới ${this.state.moon.name}): ${[...new Set(mfx.effects.map((e) => e.name.replace(/^🌀\s*/, '')))].join(' · ')}`);
+      }
+      for (const d of mfx.damage) this.mechDamage(mTok, [{ dice: d.dice, type: d.type }], `🌀 ${sheet.name} · ${d.why}`);
+    }
     const gain = moonRules(this.state.moon?.key)?.madness?.onGain;
     const gTok = this.state.tokens.find((t) => t.id === sheet.tokenId);
     if (gain && gTok) {
@@ -1656,7 +1681,8 @@ export class Room {
     const adv = forced === 'advantage' || effectSaveAdvantage(token.effects, ability) || !!mechAdv || vsAdv;
     // Sunlight Weakness & co. (light where it stands) and Aversion-style effects: disadvantage on its saves
     const lightDis = activeLightRules(this.mechOf(token), lightAt(this.state, token)).save;
-    const fxDis = token.effects?.some((e) => e.rollDisadvantage?.includes('save'));
+    const sm = effectSaveMods(token.effects, ability);
+    const fxDis = token.effects?.some((e) => e.rollDisadvantage?.includes('save')) || sm.disadvantage;
     // conditions: Restrained → DEX saves at disadvantage; Paralyzed / Stunned / Unconscious / Petrified → STR & DEX fail
     const condRoll = conditionRollMode(tokenConditions(token), 'save', ability);
     const dis = forced === 'disadvantage' || lightDis.length > 0 || !!fxDis || condRoll.mode === 'disadvantage';
@@ -1675,7 +1701,7 @@ export class Room {
     // bane from the moon while it stands in moonlight: a die off the save
     const pen = moonRollPenalty(token.effects, this.moonLightAt(token), 'save');
     const penRoll = pen ? (() => { try { return rollNotation(pen.dice).total; } catch { return 0; } })() : 0;
-    const total = Math.max(d20 + bonus - penRoll, floor);
+    const total = Math.max(d20 + bonus + sm.amount - penRoll, floor);
     const pass = condRoll.autoFail ? false : d20 === 20 ? true : d20 === 1 ? false : total >= dc;
     const note = `${modeNote}${pen ? ` (${pen.why} = −${penRoll})` : ''}`;
     const onFail = moonRules(this.state.moon?.key)?.madness?.onFailedSave;
@@ -2356,6 +2382,7 @@ export class Room {
   /** Can this monster use this reaction now (reaction unspent, alive, able, uses left)? */
   private canReact(t: Token, m: { actionId?: string }): boolean {
     if (t.turnUsed?.reaction || !this.alive(t)) return false;
+    if (t.effects?.some((e) => e.noReactions)) return false;
     if (tokenConditions(t).some((c) => ['incapacitated', 'paralyzed', 'stunned', 'unconscious', 'petrified'].includes(c))) return false;
     const a = m.actionId ? t.statblock?.actions.find((x) => x.id === m.actionId) : undefined;
     const lim = a ? actionLimit(a) : null;
@@ -3921,7 +3948,7 @@ export class Room {
         if (damageResult && outcome) {
           const hadTemp = this.tempOf(target);
           const retEff = target.effects?.find((e) => e.retaliate); // captured before the temp HP (and effect) are used up
-          const took = this.applyDamage(target, outcome.totalFinal, { godsBane: !!this.godsBane() && withGodsBane, crit: effectiveCrit, types: partTypes(dmgParts) });
+          const took = this.applyDamage(target, outcome.totalFinal, { godsBane: !!this.godsBane() && withGodsBane, crit: effectiveCrit, types: partTypes(dmgParts), byType: this.byType(outcome) });
           const applied = took.applied;
           // a creature held inside the target hurting it from within: enough in one turn and it's spat out
           if (attackerTok?.effects?.some((e) => e.engulfedBy === target.id)) {
@@ -4755,7 +4782,7 @@ export class Room {
           const base = interpose ? 0 : evade ? (pass ? 0 : Math.floor(out.totalFinal / 2)) : pass ? Math.floor(out.totalFinal / 2) : out.totalFinal;
           if (evade) this.pendingBaneLogs.push(`${target.label}: Evasion — ${pass ? 'không nhận sát thương' : 'chỉ nhận nửa'}`);
           const dealt = this.baneReduce(target, action.sourceTokenId, base);
-          const took = this.applyDamage(target, dealt, { types: partTypes(action.damageOnFail ?? []) });
+          const took = this.applyDamage(target, dealt, { types: partTypes(action.damageOnFail ?? []), byType: this.byType(out, out.totalFinal ? dealt / out.totalFinal : 0) });
           const applied = took.applied;
           if (applied + took.absorbed > 0) this.markDealtDamage(action.sourceTokenId);
           this.pushRoll({

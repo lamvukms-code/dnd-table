@@ -104,6 +104,7 @@ import {
   moonInitiativeDisadvantage,
   lightAt,
   moonRules,
+  effectSaveMods,
 } from '@dnd-table/shared';
 import { flashError, useStore } from '../store.js';
 import { TurnActions } from './sheet/TurnActions.js';
@@ -881,7 +882,8 @@ function BasicTab({ draft, commit }: EditorCtx) {
       kind === 'save' && ab && (effectSaveAdvantage(linkedToken?.effects, ab) || featAdv) ? (rollMode === 'disadvantage' ? 'normal' : 'advantage') : rollMode;
     // conditions on the character: Poisoned / Frightened checks, Restrained DEX saves (disadvantage), Stunned & co. STR/DEX saves (fail)
     const cond = kind === 'other' ? null : conditionRollMode(tokenConditions(linkedToken ?? undefined), kind, ab);
-    const effMode: RollMode = cond ? combineRollModes(baseMode, cond.mode) : baseMode;
+    const fxSave = kind === 'save' && ab ? effectSaveMods(linkedToken?.effects, ab) : { amount: 0, disadvantage: false };
+    const effMode: RollMode = combineRollModes(cond ? combineRollModes(baseMode, cond.mode) : baseMode, fxSave.disadvantage ? 'disadvantage' : 'normal');
     const condTag = cond?.autoFail ? ` · TỰ TRƯỢT (${cond.autoFail})` : cond?.reasons.length ? ` · ${cond.reasons.join(', ')}` : '';
     // Indomitable Might: a STR check / save total below the STR score uses the score
     const floor = ab && kind !== 'other' ? passiveCheckFloor(draft, ab, { save: kind === 'save' }) : undefined;
@@ -901,7 +903,7 @@ function BasicTab({ draft, commit }: EditorCtx) {
           )
         : null;
     // plain ability checks don't go through skillBonus/saveBonus, so add Exhaustion here
-    let notation = d20Check(mod + jack + (aura?.bonus ?? 0) + (kind === 'check' ? exhaustionPenalty(draft.exhaustion) : 0), effMode);
+    let notation = d20Check(mod + jack + (aura?.bonus ?? 0) + fxSave.amount + (kind === 'check' ? exhaustionPenalty(draft.exhaustion) : 0), effMode);
     // the moon: a die off saves (bane while standing in moonlight)
     const moonRoom = useStore.getState().room;
     const bane = kind === 'save' && moonRoom ? moonRollPenalty(linkedToken?.effects, moonLight(moonRoom.moon?.key, lightAt(moonRoom, linkedToken ?? undefined)), 'save') : null;
@@ -2848,7 +2850,9 @@ function SkillsTab({ draft, commit }: EditorCtx) {
     if (moonMode) cond.reasons.push(moonMode.why);
     const moonBonus = moonCheckBonus(useStore.getState().room?.moon?.key, sk, { sheet: draft });
     if (moonBonus) cond.reasons.push(moonBonus.why);
-    const mode = combineRollModes(combineRollModes(rollMode, cond.mode), moonMode?.mode ?? 'normal');
+    const skillDis = (myToken?.effects ?? []).filter((e) => e.checkDisadvantage?.includes(sk.toLowerCase()));
+    skillDis.forEach((e) => cond.reasons.push(`${e.name}: bất lợi`));
+    const mode = combineRollModes(combineRollModes(combineRollModes(rollMode, cond.mode), moonMode?.mode ?? 'normal'), skillDis.length ? 'disadvantage' : 'normal');
     const modeTag = (mode === 'advantage' ? ' (lợi thế)' : mode === 'disadvantage' ? ' (bất lợi)' : '') + (cond.reasons.length ? ` · ${cond.reasons.join(', ')}` : '');
     let notation = d20Check(bonus + (moonBonus?.amount ?? 0), mode);
     let extra = '';

@@ -683,6 +683,16 @@ export interface ActiveEffect {
   rollPenalty?: { dice: string; scopes: ('attack' | 'save')[]; light?: SceneLight };
   /** Advantage on saves against these conditions. */
   saveAdvantageVs?: ConditionType[];
+  /** Tied to this madness entry on the bearer's sheet: it goes when the madness ends. */
+  madnessId?: string;
+  /** A flat change to saves with these abilities (e.g. −2 DEX saves). */
+  saveMod?: { abilities: Ability[]; amount: number };
+  /** Disadvantage on saves with these abilities. */
+  saveDisadvantage?: Ability[];
+  /** The bearer can't take reactions. */
+  noReactions?: boolean;
+  /** Disadvantage on checks with these skills. */
+  checkDisadvantage?: string[];
 }
 
 /** What a token is currently concentrating on (one at a time). */

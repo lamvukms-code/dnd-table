@@ -116,6 +116,10 @@ export interface MoonRuleSet {
     onGain?: { ability: Ability; autoPassIfResists?: string; exhaustion: number };
     /** Said in the log when a character passes a save against madness (an ink cloud…). */
     onPassText?: string;
+    /** A failed ability check (the DM marks it on the roll) → save (WIS) against this madness. */
+    onFailedCheck?: { tier: MadnessTierKey };
+    /** What a madness gained under this moon does, by tier (`all` = every tier), for as long as it lasts. */
+    effects?: Partial<Record<MadnessTierKey | 'all', MadnessEffectTemplate[]>>;
   };
   /** Long rest under this moon: a save or no benefits; `askShelter` = only without a roof. */
   longRestSave?: { ability: Ability; dc: number; askShelter?: boolean };
@@ -125,6 +129,33 @@ export interface MoonRuleSet {
 }
 
 export type MadnessTierKey = 'short' | 'long' | 'indefinite';
+
+/** One effect a moon's madness puts on the character (as an ActiveEffect tied to the madness). */
+export interface MadnessEffectTemplate {
+  name: string;
+  note?: string;
+  conditions?: ConditionType[];
+  /** A die off attacks / saves (−1d4…). */
+  rollPenalty?: { dice: string; scopes: ('attack' | 'save')[] };
+  /** Damage at the start of each of its turns. */
+  turnDamage?: { dice: string; type: string };
+  /** Extra damage on its weapon hits (`melee` only). */
+  attackRiders?: { dice: string; type: string; label: string; melee?: boolean }[];
+  speedHalf?: boolean;
+  /** Speed 0 (until `rounds` runs out). */
+  speedZero?: boolean;
+  acBonus?: number;
+  saveMod?: { abilities: Ability[]; amount: number };
+  saveDisadvantage?: Ability[];
+  saveAdvantage?: Ability[];
+  rollDisadvantage?: ('attack' | 'check' | 'save')[];
+  noReactions?: boolean;
+  checkDisadvantage?: string[];
+  /** Lasts only this many rounds (in combat), not the whole madness. */
+  rounds?: number;
+  /** Damage once, when the madness is gained. */
+  damageOnGain?: { dice: string; type: string };
+}
 
 export interface MoonRulesFile {
   /** Madness DC by average party level: the first row whose `maxLevel` covers it. */
@@ -379,4 +410,51 @@ export function partyMadnessDc(sheets: Pick<CharacterSheet, 'level' | 'kind' | '
   const pcs = sheets.filter((s) => (s.kind ?? 'pc') === 'pc' && !s.hiddenFromPlayers);
   if (!pcs.length) return madnessDcFor(1);
   return madnessDcFor(Math.round(pcs.reduce((a, s) => a + (s.level || 1), 0) / pcs.length));
+}
+
+/** The effects a madness of this tier gained under this moon puts on the character (tied to `madnessId`). */
+export function moonMadnessEffects(
+  moonKey: string | undefined | null,
+  tier: MadnessTierKey,
+  madnessId: string,
+  newId: () => string,
+  round?: number,
+): { effects: ActiveEffect[]; damage: { dice: string; type: string; why: string }[] } {
+  const set = moonRules(moonKey)?.madness?.effects;
+  const list = [...(set?.all ?? []), ...(set?.[tier] ?? [])];
+  const effects: ActiveEffect[] = [];
+  const damage: { dice: string; type: string; why: string }[] = [];
+  for (const t of list) {
+    const base: ActiveEffect = { id: newId(), name: `🌀 ${t.name}`, note: t.note, madnessId };
+    if (t.rounds && round != null) base.expiresRound = round + t.rounds;
+    if (t.rollPenalty) base.rollPenalty = { dice: t.rollPenalty.dice, scopes: t.rollPenalty.scopes };
+    if (t.turnDamage) base.turnDamage = t.turnDamage;
+    if (t.attackRiders) base.attackRiders = t.attackRiders;
+    if (t.speedHalf) base.speedHalf = true;
+    if (t.speedZero) base.speedPenalty = 999;
+    if (t.acBonus) base.acBonus = t.acBonus;
+    if (t.saveMod) base.saveMod = t.saveMod;
+    if (t.saveDisadvantage) base.saveDisadvantage = t.saveDisadvantage;
+    if (t.saveAdvantage) base.saveAdvantage = t.saveAdvantage;
+    if (t.rollDisadvantage) base.rollDisadvantage = t.rollDisadvantage;
+    if (t.noReactions) base.noReactions = true;
+    if (t.checkDisadvantage) base.checkDisadvantage = t.checkDisadvantage.map((x) => x.toLowerCase());
+    const conds = t.conditions ?? [];
+    // one effect per condition (an effect carries one condition); the first keeps the other fields
+    if (!conds.length) effects.push(base);
+    conds.forEach((c, i) => effects.push(i === 0 ? { ...base, condition: c } : { id: newId(), name: base.name, note: base.note, madnessId, condition: c, expiresRound: base.expiresRound }));
+    if (t.damageOnGain) damage.push({ ...t.damageOnGain, why: t.name });
+  }
+  return { effects, damage };
+}
+
+/** Save modifiers from the bearer's effects for one ability: a flat amount and disadvantage. */
+export function effectSaveMods(effects: ActiveEffect[] | undefined, ability: Ability): { amount: number; disadvantage: boolean } {
+  let amount = 0;
+  let disadvantage = false;
+  for (const e of effects ?? []) {
+    if (e.saveMod?.abilities.includes(ability)) amount += e.saveMod.amount;
+    if (e.saveDisadvantage?.includes(ability)) disadvantage = true;
+  }
+  return { amount, disadvantage };
 }
