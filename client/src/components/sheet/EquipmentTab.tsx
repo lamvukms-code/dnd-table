@@ -11,7 +11,8 @@ import {
   consumeInventoryItem,
   currencyInGp,
   equipInventoryItem,
-  equipmentPresetFromDef,
+  inventoryItemsFromPreset,
+  trickPartActive,
   findCantrip,
   spellFromCantrip,
   type ArmorCategory,
@@ -87,8 +88,11 @@ export function EquipmentTab({ draft, commit }: EditorCtx) {
   // suit of armor / one shield at a time (see `equipInventoryItem`).
   const setItem = (id: string, patch: Partial<InventoryItem>) =>
     commit({ ...draft, inventory: equipInventoryItem(draft.inventory, id, patch) });
-  const removeItem = (id: string) =>
-    commit({ ...draft, inventory: draft.inventory.filter((it) => it.id !== id) });
+  // a trick weapon goes as a whole (every part of both forms)
+  const removeItem = (id: string) => {
+    const group = draft.inventory.find((it) => it.id === id)?.trick?.group;
+    commit({ ...draft, inventory: draft.inventory.filter((it) => it.id !== id && (!group || it.trick?.group !== group)) });
+  };
   const addItem = (type: ItemType) =>
     commit({ ...draft, inventory: [...draft.inventory, blankItem(type)] });
 
@@ -159,7 +163,7 @@ export function EquipmentTab({ draft, commit }: EditorCtx) {
           </button>
         ))}
         <EquipmentPicker
-          onAdd={(item) => commit({ ...draft, inventory: [...draft.inventory, item] })}
+          onAdd={(items) => commit({ ...draft, inventory: [...draft.inventory, ...items] })}
         />
         <select
           className="magic-picker"
@@ -181,17 +185,22 @@ export function EquipmentTab({ draft, commit }: EditorCtx) {
       <p className="hint">Chỉ mặc được 1 giáp và 1 khiên cùng lúc — mặc món khác sẽ tự cởi món cũ.</p>
 
       <div className="inventory-list">
-        {draft.inventory.map((it) => (
-          <details key={it.id} className={`inv-item ${it.equipped ? 'equipped' : ''}`}>
+        {draft.inventory.map((it) => {
+          // a trick weapon part of the form not in hand: can't be equipped until the weapon switches
+          const asleep = !trickPartActive(draft, it);
+          return (
+          <details key={it.id} className={`inv-item ${it.equipped && !asleep ? 'equipped' : ''} ${asleep ? 'trick-off' : ''}`}>
             <summary>
               <input
                 type="checkbox"
-                checked={it.equipped}
-                title="Trang bị"
+                checked={it.equipped && !asleep}
+                disabled={asleep}
+                title={asleep ? `Dạng ${it.trick!.formLabel}: đổi dạng vũ khí (nút ⇄ ở tab Hành động) mới dùng được` : 'Trang bị'}
                 onClick={(e) => e.stopPropagation()}
                 onChange={(e) => setItem(it.id, { equipped: e.target.checked })}
               />
               <span className="inv-name">{it.name}</span>
+              {it.trick && <span className="inv-meta">{asleep ? '⏸' : '▶'} dạng {it.trick.formLabel}</span>}
               <span className="inv-meta">
                 {ITEM_TYPE_LABEL[it.type]}
                 {it.quantity > 1 || it.type === 'consumable' ? ` ×${it.quantity}` : ''}
@@ -497,7 +506,8 @@ export function EquipmentTab({ draft, commit }: EditorCtx) {
               </button>
             </div>
           </details>
-        ))}
+          );
+        })}
         {draft.inventory.length === 0 && <p className="empty">Túi đồ trống.</p>}
       </div>
     </div>
@@ -510,7 +520,7 @@ export function EquipmentTab({ draft, commit }: EditorCtx) {
  * EMPTY — populating it with the SRD 5.2.1 weapons/armor/gear tables is a separate, later task — so until then
  * this quietly does nothing but the plain "+ Vũ khí / + Giáp / …" buttons keep working as before.
  */
-function EquipmentPicker({ onAdd }: { onAdd: (item: InventoryItem) => void }) {
+function EquipmentPicker({ onAdd }: { onAdd: (items: InventoryItem[]) => void }) {
   const [defs, setDefs] = useState<EquipmentPreset[] | null>(null);
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
@@ -523,7 +533,7 @@ function EquipmentPicker({ onAdd }: { onAdd: (item: InventoryItem) => void }) {
   const list = (defs ?? []).filter((d) => !term || d.name.toLowerCase().includes(term));
 
   function pick(d: EquipmentPreset) {
-    onAdd(equipmentPresetFromDef(d, nanoIdish));
+    onAdd(inventoryItemsFromPreset(d, nanoIdish));
     setQ('');
     setOpen(false);
   }

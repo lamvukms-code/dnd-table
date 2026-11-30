@@ -1,3 +1,4 @@
+import { itemInHand } from './trickWeapons.js';
 import type { CharacterSheet, InventoryItem } from './types.js';
 import { classLevelOf, hasFeat } from './rules.js';
 
@@ -205,15 +206,15 @@ export function hasStyle(sheet: CharacterSheet | undefined, s: FightingStyle): b
  */
 export function flexibleDualWeapons(sheet: CharacterSheet): InventoryItem[] {
   if (sheet.jaeger?.fightingStyle !== 'flexible') return [];
-  const oneHanded = sheet.inventory.filter((it) => it.type === 'weapon' && it.equipped && !hasProp(weaponInfo(it), 'two-handed'));
+  const oneHanded = sheet.inventory.filter((it) => it.type === 'weapon' && itemInHand(sheet, it) && !hasProp(weaponInfo(it), 'two-handed'));
   return oneHanded.length >= 2 ? oneHanded : [];
 }
 
 /** Equipped melee weapons that are Light (two of them → the off-hand attack). */
 export function lightMeleeWeapons(sheet: CharacterSheet): InventoryItem[] {
-  return sheet.inventory.filter((it) => it.type === 'weapon' && it.equipped && hasProp(weaponInfo(it), 'light') && !hasProp(weaponInfo(it), 'ammunition'));
+  return sheet.inventory.filter((it) => it.type === 'weapon' && itemInHand(sheet, it) && hasProp(weaponInfo(it), 'light') && !hasProp(weaponInfo(it), 'ammunition'));
 }
 
 export function shieldEquipped(sheet: CharacterSheet): boolean {
-  return sheet.inventory.some((it) => it.type === 'shield' && it.equipped);
+  return sheet.inventory.some((it) => it.type === 'shield' && itemInHand(sheet, it));
 }

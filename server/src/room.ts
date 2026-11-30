@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { nanoid } from 'nanoid';
-import { addShopPurchase, formatCp, payFromPurse, shopPriceCp } from '@dnd-table/shared';
+import { addShopPurchase, formatCp, lockFeaturePicks, payFromPurse, shopPriceCp } from '@dnd-table/shared';
 import {
   abilityMod,
   createRoomState,
@@ -5122,6 +5122,8 @@ export class Room {
           incoming.ownerId = existing ? existing.ownerId : actor.id;
           incoming.kind = existing?.kind;
           incoming.hiddenFromPlayers = existing?.hiddenFromPlayers;
+          // learned options (pick-N features) stay learned: a player can add picks, only the DM removes them
+          if (existing) incoming.featurePicks = lockFeaturePicks(existing.featurePicks, incoming.featurePicks);
         } else if (!existing) incoming.ownerId = incoming.ownerId || actor.id;
         // A token can back exactly one sheet, and NPC (stat-blocked) tokens can't
         // be linked to a character sheet — copy the token instead.

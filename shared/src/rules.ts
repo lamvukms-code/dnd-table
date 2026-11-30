@@ -1,3 +1,4 @@
+import { itemInHand } from './trickWeapons.js';
 import { sorcererLongRest } from './sorcerer.js';
 import type {
   Ability,
@@ -368,7 +369,7 @@ function weaponAbilityUsed(sheet: CharacterSheet, it: InventoryItem): Ability {
 export function derivedActions(sheet: CharacterSheet): SheetAction[] {
   // in a Wild Shape beast form the beast's own attacks replace weapon attacks
   if (sheet.wildShape) return [];
-  const weapons = sheet.inventory.filter((it) => it.type === 'weapon' && it.equipped);
+  const weapons = sheet.inventory.filter((it) => it.type === 'weapon' && itemInHand(sheet, it));
   const lights = lightMeleeWeapons(sheet);
   // weapons in hand for melee (a bow slung on the back doesn't stop Dueling)
   const meleeWielded = weapons.filter((w) => (w.attackRange ?? inferAttackRange(w.rangeText)) === 'melee');
@@ -491,7 +492,7 @@ export function derivedActions(sheet: CharacterSheet): SheetAction[] {
 export function unarmedAction(sheet: CharacterSheet): SheetAction {
   const strMod = abilityMod(sheet.abilities.str);
   // Unarmed Fighting style: 1d6 + STR, 1d8 with no weapon or shield in hand
-  const emptyHands = !sheet.inventory.some((it) => (it.type === 'weapon' || it.type === 'shield') && it.equipped);
+  const emptyHands = !sheet.inventory.some((it) => (it.type === 'weapon' || it.type === 'shield') && itemInHand(sheet, it));
   const feat =
     passiveUnarmedDie(sheet) ??
     (hasStyle(sheet, 'unarmed-fighting')
@@ -1697,7 +1698,7 @@ export function computeArmorClass(sheet: CharacterSheet): AcResult {
   const dexMod = abilityMod(sheet.abilities.dex);
   if (sheet.acOverride != null) return { ac: sheet.acOverride, source: 'ghi đè' };
 
-  const shield = sheet.inventory.find((it) => it.type === 'shield' && it.equipped);
+  const shield = sheet.inventory.find((it) => it.type === 'shield' && itemInHand(sheet, it));
   const shieldBonus = shield ? shield.armorBase ?? 2 : 0;
 
   const armor = sheet.inventory.find((it) => it.type === 'armor' && it.equipped);

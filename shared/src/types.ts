@@ -248,6 +248,36 @@ export interface EquipmentPreset {
   healFormula?: string;
   scrollSpellName?: string;
   consumableNote?: string;
+  /** Trick weapon: two forms, each one or more parts (see trickWeapons.ts). */
+  trick?: { forms: [TrickForm, TrickForm]; note?: string };
+}
+/** One form of a trick weapon (untransformed / transformed). */
+export interface TrickForm {
+  label: string;
+  parts: TrickPart[];
+  /** What this form does beyond its stats (shown on the first part's notes). */
+  note?: string;
+}
+/** One piece of a trick weapon form: a weapon (or a shield) with its own stats. */
+export interface TrickPart {
+  name: string;
+  /** 'gear': a form with nothing to attack with (a gauntlet, a hand) — kept so the form has a row. */
+  type?: 'weapon' | 'shield' | 'gear';
+  weaponAbility?: WeaponAbility;
+  damage?: string;
+  damageType?: string;
+  rangeText?: string;
+  attackRange?: AttackRange;
+  firearm?: FirearmProps;
+  armorBase?: number;
+  /** This part's own magic bonus (unset = the weapon's). */
+  attackBonusMisc?: number;
+  damageBonusMisc?: number;
+  /** Extra damage on a hit with this part (an electrified blade's +1d6 lightning). */
+  weaponExtraDamage?: DamagePart[];
+  /** SRD weapon kind for properties + mastery ("longsword"); unset = found from the part name. */
+  weaponKind?: string;
+  notes?: string;
 }
 export type ArmorCategory = 'light' | 'medium' | 'heavy';
 /** How a weapon's attack/damage ability is chosen. */
@@ -314,6 +344,8 @@ export interface InventoryItem {
   scrollSpellName?: string;
   /** 'custom': shown when used (no roll performed). */
   consumableNote?: string;
+  /** A part of a trick weapon (see trickWeapons.ts): usable only while its group is in this form. */
+  trick?: { group: string; form: 0 | 1; formLabel: string; weaponName: string };
 }
 
 export interface CharacterSheet {
@@ -393,6 +425,8 @@ export interface CharacterSheet {
   featureChoices?: Record<string, string>;
   /** Options learned for features that teach only some of their list, by feature id: button labels. */
   featurePicks?: Record<string, string[]>;
+  /** Trick weapons: the form each one is in (group id → 0 untransformed / 1 transformed; unset = 0). */
+  trickForms?: Record<string, 0 | 1>;
   /** What the sheet is for the table: a player character (default), a companion the DM runs
    *  alongside the party, or an NPC. DM-set; drives grouping in the DM's sheet list. */
   kind?: SheetKind;

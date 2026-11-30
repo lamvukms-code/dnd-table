@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { loadEquipmentCatalog } from '../equipmentCatalog.js';
-import { equipmentPresetFromDef, type EquipmentPreset, type ItemType } from '@dnd-table/shared';
+import { inventoryItemsFromPreset, type EquipmentPreset, type ItemType } from '@dnd-table/shared';
 import { useStore } from '../store.js';
 import { nanoIdish } from '../util.js';
 
@@ -147,8 +147,8 @@ function SendToSheet({ def }: { def: EquipmentPreset }) {
   function push() {
     const sheet = sheets.find((s) => s.id === target);
     if (!sheet) return;
-    const item = equipmentPresetFromDef(def, nanoIdish);
-    send({ t: 'upsertSheet', sheet: { ...sheet, inventory: [...sheet.inventory, item] }, base: sheet });
+    const items = inventoryItemsFromPreset(def, nanoIdish);
+    send({ t: 'upsertSheet', sheet: { ...sheet, inventory: [...sheet.inventory, ...items] }, base: sheet });
     setSent(`Đã thêm vào túi đồ của ${sheet.name}.`);
     setTimeout(() => setSent(null), 3000);
   }

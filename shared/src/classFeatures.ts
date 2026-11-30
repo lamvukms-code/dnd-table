@@ -1057,3 +1057,21 @@ export function subclassUsesMax(
   if (c && !/^(mod|dc)$/.test(c[1])) return Math.max(1, Number(resolveFeatureFormula(c[2], sheet, c[1])) || 0);
   return Math.max(1, Number(resolveFeatureFormula(spec, sheet)) || 0);
 }
+
+/**
+ * A player's save can learn new options but never unlearn one (only the DM can): every option the
+ * character already knew stays, in the same order (first in the list = kept when the count shrinks),
+ * and the newly ticked ones follow.
+ */
+export function lockFeaturePicks(
+  before: Record<string, string[]> | undefined,
+  after: Record<string, string[]> | undefined,
+): Record<string, string[]> | undefined {
+  if (!before) return after;
+  const out: Record<string, string[]> = { ...(after ?? {}) };
+  for (const [id, known] of Object.entries(before)) {
+    const added = (after?.[id] ?? []).filter((l) => !known.includes(l));
+    out[id] = [...known, ...added];
+  }
+  return out;
+}

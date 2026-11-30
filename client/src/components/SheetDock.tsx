@@ -105,6 +105,8 @@ import {
   lightAt,
   moonRules,
   effectSaveMods,
+  switchTrickForm,
+  trickGroups,
 } from '@dnd-table/shared';
 import { flashError, useStore } from '../store.js';
 import { TurnActions } from './sheet/TurnActions.js';
@@ -1408,6 +1410,7 @@ function BasicTab({ draft, commit }: EditorCtx) {
         })()}
 
         <FeatureRiderBar sheet={draft} commit={commit} />
+        <TrickWeaponBar sheet={draft} commit={commit} spendBonus={() => spendEconomy(draft.tokenId || undefined, 'bonus')} />
         <EconomyBar token={linkedToken} sheet={draft} />
         <TurnActions sheet={draft} token={linkedToken} targetId={targetId} rollMode={rollMode} />
 
@@ -2698,26 +2701,65 @@ function WeaponMasteryChoose({ draft, commit }: EditorCtx) {
   );
 }
 
-/** A feature that teaches only some of its options: tick which ones the character knows. */
+/** Trick weapons on the sheet: the form each one is in, and the switch (a Bonus Action in combat). */
+function TrickWeaponBar({ sheet, commit, spendBonus }: { sheet: CharacterSheet; commit: (s: CharacterSheet) => void; spendBonus: () => boolean }) {
+  const groups = trickGroups(sheet);
+  if (groups.length === 0) return null;
+  return (
+    <div className="trick-bar">
+      {groups.map((g) => {
+        const other = g.form === 0 ? 1 : 0;
+        return (
+          <span key={g.group} className={`trick-chip ${g.equipped ? 'on' : ''}`} title={g.equipped ? '' : 'Chưa cầm (tích Trang bị ở tab Đồ)'}>
+            <b>{g.name}</b>: {g.labels[g.form]}
+            <button
+              className="tiny"
+              title={`Đổi sang dạng ${g.labels[other]} (Bonus Action khi đang combat). Chỉ dùng được đòn của dạng đang cầm.`}
+              onClick={() => {
+                if (!spendBonus()) return;
+                commit(switchTrickForm(sheet, g.group));
+              }}
+            >
+              ⇄ {g.labels[other]}
+            </button>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * A feature that teaches only some of its options: tick which ones the character knows. A learned
+ * option stays learned (the server keeps it too); only the DM can untick one to fix a mistake.
+ */
 function FeaturePicker({ f, draft, commit }: EditorCtx & { f: SubclassFeatureDef }) {
+  const isDm = useStore((s) => s.isDm());
   const max = pickCount(f, draft);
   const picked = (draft.featurePicks?.[f.id] ?? []).filter((l) => f.pickOptions!.some((a) => a.label === l));
   const known = picked.slice(0, max);
   const toggle = (label: string) => {
-    const next = known.includes(label) ? known.filter((l) => l !== label) : [...known, label];
+    const learned = known.includes(label);
+    if (learned && !isDm) return;
+    if (!learned && !isDm && !window.confirm(`Học "${label}" cho ${f.name}?
+Đã chọn thì không bỏ được (chỉ DM đổi lại).`)) return;
+    const next = learned ? known.filter((l) => l !== label) : [...known, label];
     commit({ ...draft, featurePicks: { ...(draft.featurePicks ?? {}), [f.id]: next } });
   };
   return (
     <span className={`cf-picks ${known.length < max ? 'need' : ''}`}>
       <em>
         Đã chọn {known.length}/{max}
-        {known.length < max ? ' — chọn thêm' : ''}:
+        {known.length < max ? ' — chọn thêm' : ''}
+        {isDm ? '' : ' (chọn rồi là cố định)'}:
       </em>
       {f.pickOptions!.map((a) => {
         const on = known.includes(a.label);
+        const locked = on && !isDm;
         return (
-          <label key={a.label} className={`chk ${on ? 'on' : ''}`}>
-            <input type="checkbox" checked={on} disabled={!on && known.length >= max} onChange={() => toggle(a.label)} /> {a.label}
+          <label key={a.label} className={`chk ${on ? 'on' : ''}`} title={locked ? 'Đã học — chỉ DM bỏ được' : ''}>
+            <input type="checkbox" checked={on} disabled={locked || (!on && known.length >= max)} onChange={() => toggle(a.label)} /> {a.label}
+            {locked ? ' 🔒' : ''}
           </label>
         );
       })}

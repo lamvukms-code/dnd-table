@@ -2129,6 +2129,13 @@ label.mt-btn { border: 1px solid var(--line); background: var(--panel-2); }
 .cf-picks label { display: inline-flex; flex-direction: row; align-items: center; gap: 4px; font-size: 0.9em; white-space: nowrap; }
 .cf-picks input { width: auto; margin: 0; flex: none; }
 
+/* trick weapons */
+.trick-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+.trick-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 0.88em; padding: 3px 4px 3px 8px; border: 1px solid #5a4a30; border-radius: 6px; opacity: 0.65; }
+.trick-chip.on { opacity: 1; border-color: #c9a45c; }
+.trick-chip button.tiny { padding: 1px 6px; font-size: 0.9em; }
+.inv-item.trick-off { opacity: 0.55; }
+
 /* dynamic fog & sight */
 .fog-layer { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 40; filter: blur(3px); }
 .fog-layer.preview { opacity: 0.7; }
