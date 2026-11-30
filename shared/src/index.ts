@@ -46,3 +46,5 @@ export * from './vision.js';
 export * from './fxClassify.js';
 export * from './fightingStyle.js';
 export * from './moonRules.js';
+export * from './worldInfluence.js';
+export * from './worldInfluence.js';

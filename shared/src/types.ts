@@ -3,6 +3,7 @@ import type { MadnessEntry } from './madness.js';
 import type { FirearmProps } from './firearms.js';
 import type { RollResult } from './dice.js';
 import type { JaegerState } from './jaeger.js';
+import type { WorldInfluenceState } from './worldInfluence.js';
 
 export type Ability = 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha';
 export const ABILITIES: Ability[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
@@ -1477,6 +1478,8 @@ export interface RoomState {
   homebrew: HomebrewEntry[];
   /** Homebrew God's Bane party artifact (see `godsBane.ts`). Unset / `enabled: false` = every hook is a no-op. */
   godsBane?: GodsBaneState;
+  /** DM-only world influence tracker (factions sharing a fixed pool, see `worldInfluence.ts`). */
+  worldInfluence?: WorldInfluenceState;
   /** The table's soundboard (DM-uploaded clips anyone may be allowed to play for everyone). */
   soundboard?: SoundboardState;
   /** The setting moon currently in the sky (DM-set). Keys/names come from the local moon data. */

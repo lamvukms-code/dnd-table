@@ -548,6 +548,7 @@ function playerView(): RoomState {
     bestiary: [],
     zones: [],
     homebrew: [],
+    worldInfluence: undefined, // the DM's world politics — never sent to players
     participants: publicParticipants(),
     dmPrompt: null,
     tokens: redact(st.tokens),

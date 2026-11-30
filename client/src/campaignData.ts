@@ -1,4 +1,4 @@
-import type { BackgroundDef, BestiaryGroupDef, CustomClassDef, HeirloomDef, Statblock } from '@dnd-table/shared';
+import type { BackgroundDef, BestiaryGroupDef, CustomClassDef, HeirloomDef, Statblock, WorldInfluenceState } from '@dnd-table/shared';
 import { DEFAULT_BESTIARY_GROUPS, registerCustomClass, registerCustomWeapons, registerMoonRules, type CustomWeaponDef, type MoonRulesFile } from '@dnd-table/shared';
 
 /**
@@ -43,6 +43,11 @@ export const NPC_CATALOG: Statblock[] = arrayFrom(import.meta.glob('./data/npcs.
 export const NPC_CHAPTER_LABELS: Record<string, string> = objectFrom(
   import.meta.glob('./data/npcChapters.local.json', { eager: true }),
 );
+
+/** Starting factions + relations for the DM's world influence tracker (shape: Partial<WorldInfluenceState>). */
+export const WORLD_FACTIONS_SEED: Partial<WorldInfluenceState> = objectFrom<unknown>(
+  import.meta.glob('./data/factions.local.json', { eager: true }),
+) as Partial<WorldInfluenceState>;
 
 /** Level-gated heirloom/legacy items (unlock logic lives in shared `heirloom` helpers). */
 export const HEIRLOOMS: HeirloomDef[] = arrayFrom(import.meta.glob('./data/heirlooms.local.json', { eager: true }));

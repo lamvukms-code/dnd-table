@@ -31,6 +31,7 @@ const NpcPanel = lazy(() => import('./components/NpcPanel.js').then((m) => ({ de
 const ReferencePanel = lazy(() => import('./components/ReferencePanel.js').then((m) => ({ default: m.ReferencePanel })));
 const MapLibrary = lazy(() => import('./components/MapLibrary.js').then((m) => ({ default: m.MapLibrary })));
 const HomebrewPanel = lazy(() => import('./components/HomebrewPanel.js').then((m) => ({ default: m.HomebrewPanel })));
+const WorldInfluencePanel = lazy(() => import('./components/WorldInfluencePanel.js').then((m) => ({ default: m.WorldInfluencePanel })));
 const HeirloomPanel = lazy(() => import('./components/HeirloomPanel.js').then((m) => ({ default: m.HeirloomPanel })));
 const ShopPanel = lazy(() => import('./components/ShopPanel.js').then((m) => ({ default: m.ShopPanel })));
 const EquipmentSrdPanel = lazy(() => import('./components/EquipmentSrdPanel.js').then((m) => ({ default: m.EquipmentSrdPanel })));
@@ -54,6 +55,7 @@ export function App() {
   const bestiaryFocus = useStore((s) => s.bestiaryFocus);
   const openBestiary = useStore((s) => s.openBestiary);
   const [npcOpen, setNpcOpen] = useState(false);
+  const [worldOpen, setWorldOpen] = useState(false);
   const [refOpen, setRefOpen] = useState(false);
   const [mapsOpen, setMapsOpen] = useState(false);
   const [homebrewOpen, setHomebrewOpen] = useState(false);
@@ -212,6 +214,7 @@ export function App() {
     })),
     { label: "🗡 God's Bane", title: "Bảo vật nhóm (homebrew): bật/tắt, thức tỉnh, token kiếm, N, Cleaving Causality, người tuyên thệ", onClick: () => setGodsBaneOpen(true) },
     ...(NPC_CATALOG.length > 0 ? [{ label: '🧑 NPC', title: 'NPC của campaign', onClick: () => setNpcOpen(true) }] : []),
+    { label: '🌐 Ảnh hưởng thế giới', title: 'World influence: cán cân 1000 điểm giữa các thế lực, sự kiện và phản ứng (chỉ DM)', onClick: () => setWorldOpen(true) },
     ...(!levelUp
       ? [
           {
@@ -369,6 +372,7 @@ export function App() {
         />
       )}
       {npcOpen && isDm && <NpcPanel onClose={() => setNpcOpen(false)} />}
+      {worldOpen && isDm && <WorldInfluencePanel onClose={() => setWorldOpen(false)} />}
       {mapsOpen && isDm && <MapLibrary onClose={() => setMapsOpen(false)} />}
       {homebrewOpen && <HomebrewPanel onClose={() => setHomebrewOpen(false)} />}
       {heirloomOpen && <HeirloomPanel onClose={() => setHeirloomOpen(false)} />}

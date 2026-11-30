@@ -1,4 +1,5 @@
 import type { MadnessTier } from './madness.js';
+import type { FactionStance, InfluenceChange, InfluenceEventKind, WorldFaction, WorldInfluenceState } from './worldInfluence.js';
 import type {
   Ability,
   ActiveEffect,
@@ -304,6 +305,16 @@ export type ClientAction =
   | { t: 'bestiaryReplaceAll'; entries: Statblock[] }
   | { t: 'homebrewUpsert'; entry: HomebrewEntry }
   | { t: 'homebrewRemove'; id: string }
+  // world influence (DM only, see worldInfluence.ts)
+  /** Replace the whole tracker (seed from campaign data / import). Points are re-balanced to the total. */
+  | { t: 'worldInfluenceReplace'; state: Partial<WorldInfluenceState> }
+  /** Add a faction (its `points` are taken from the others) or edit one's name/colour/flags (points kept). */
+  | { t: 'worldFactionUpsert'; faction: WorldFaction }
+  | { t: 'worldFactionRemove'; id: string }
+  | { t: 'worldRelationSet'; a: string; b: string; stance: FactionStance }
+  | { t: 'worldInfluenceApply'; label: string; kind: InfluenceEventKind; changes: InfluenceChange[]; react?: boolean }
+  | { t: 'worldInfluenceUndo' }
+  | { t: 'worldInfluenceSettings'; reactionPct: number }
   // shops: the DM edits / restocks, players buy from open ones (see shop.ts)
   | { t: 'shopUpsert'; shop: Shop }
   | { t: 'shopRemove'; id: string }

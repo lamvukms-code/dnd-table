@@ -3,6 +3,15 @@ import { dirname } from 'node:path';
 import { nanoid } from 'nanoid';
 import { addShopPurchase, formatCp, lockFeaturePicks, payFromPurse, shopPriceCp } from '@dnd-table/shared';
 import {
+  addFaction,
+  applyInfluence,
+  emptyWorldInfluence,
+  normalizeWorldInfluence,
+  relationKey,
+  removeFaction,
+  undoInfluence,
+} from '@dnd-table/shared';
+import {
   abilityMod,
   createRoomState,
   createToken,
@@ -256,6 +265,7 @@ export class Room {
           migrated.sheets = migrated.sheets.map(normalizeSheet);
           migrated.homebrew ??= []; // added after schema 6 — no version bump needed, just default it in
           migrated.godsBane = normalizeGodsBane(migrated.godsBane); // optional homebrew block, absent = off
+          if (migrated.worldInfluence) migrated.worldInfluence = normalizeWorldInfluence(migrated.worldInfluence);
           for (const scene of migrated.scenes ?? []) {
             scene.zones ??= []; // added after schema 6 — default before aliasing, so `state.zones` isn't left undefined
             scene.tokens.forEach((t) => {
@@ -5239,6 +5249,46 @@ export class Room {
       case 'homebrewRemove': {
         if (!isDm) return 'Chỉ DM được sửa homebrew';
         this.state.homebrew = this.state.homebrew.filter((h) => h.id !== action.id);
+        this.touch();
+        break;
+      }
+
+      case 'worldInfluenceReplace':
+      case 'worldFactionUpsert':
+      case 'worldFactionRemove':
+      case 'worldRelationSet':
+      case 'worldInfluenceApply':
+      case 'worldInfluenceUndo':
+      case 'worldInfluenceSettings': {
+        if (!isDm) return 'Chỉ DM quản lý ảnh hưởng thế giới';
+        const w = this.state.worldInfluence ?? emptyWorldInfluence();
+        let next = w;
+        if (action.t === 'worldInfluenceReplace') next = normalizeWorldInfluence(action.state);
+        else if (action.t === 'worldFactionUpsert') {
+          const f = action.faction;
+          if (!f?.id || !f.name?.trim()) return 'Thế lực cần tên';
+          const cur = w.factions.find((x) => x.id === f.id);
+          const clean = normalizeWorldInfluence({ factions: [{ ...f, points: 1 }] }).factions[0];
+          const patronOk = f.patronId && f.patronId !== f.id && w.factions.some((x) => x.id === f.patronId);
+          const meta = { name: clean.name, color: clean.color, eldritch: clean.eldritch, patronId: patronOk ? f.patronId : undefined, note: clean.note };
+          next = cur
+            ? { ...w, factions: w.factions.map((x) => (x.id === f.id ? { ...x, ...meta } : x)) }
+            : addFaction(w, { id: f.id, points: f.points, ...meta });
+        } else if (action.t === 'worldFactionRemove') next = removeFaction(w, action.id);
+        else if (action.t === 'worldRelationSet') {
+          const { a, b } = action;
+          if (a === b || !w.factions.some((f) => f.id === a) || !w.factions.some((f) => f.id === b)) return 'Không tìm thấy thế lực';
+          const s = Math.max(-2, Math.min(2, Math.round(action.stance))) as -2 | -1 | 0 | 1 | 2;
+          const relations = { ...w.relations };
+          if (s) relations[relationKey(a, b)] = s;
+          else delete relations[relationKey(a, b)];
+          next = { ...w, relations };
+        } else if (action.t === 'worldInfluenceApply') {
+          if (!action.changes?.some((c) => c.delta)) return 'Chưa có thay đổi nào';
+          next = applyInfluence(w, { label: String(action.label ?? '').slice(0, 200), kind: action.kind, changes: action.changes, react: action.react }, { id: nanoid(8), ts: Date.now() });
+        } else if (action.t === 'worldInfluenceUndo') next = undoInfluence(w);
+        else next = { ...w, reactionPct: Math.max(0, Math.min(100, Math.round(action.reactionPct) || 0)) };
+        this.state.worldInfluence = next;
         this.touch();
         break;
       }

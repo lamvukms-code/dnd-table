@@ -1,0 +1,11 @@
+{
+  "factions": [
+    { "id": "elder", "name": "The Sleeper Below", "color": "#16a085", "points": 250, "eldritch": true, "note": "An eldritch power; its cults count toward the eldritch gauge." },
+    { "id": "cult", "name": "Cult of the Sleeper", "color": "#1abc9c", "points": 100, "patronId": "elder" },
+    { "id": "temple", "name": "City Temple", "color": "#ecf0f1", "points": 300 },
+    { "id": "crown", "name": "The Crown", "color": "#95a5a6", "points": 200 },
+    { "id": "rebels", "name": "Rebels", "color": "#c0392b", "points": 150 }
+  ],
+  "relations": { "cult|elder": 2, "rebels|temple": -2, "crown|rebels": -2, "crown|temple": 1, "elder|temple": -1 },
+  "reactionPct": 20
+}
