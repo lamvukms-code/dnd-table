@@ -4344,6 +4344,17 @@ export class Room {
           delete patch.armorClass;
           delete patch.godsBaneBlade;
         }
+        // A stat block put on a token renames it after the creature (numbered like a spawn) — unless the
+        // label already is that creature ("Goblin 2" re-synced from the Bestiary keeps its number).
+        if (patch.statblock?.name && patch.label === undefined) {
+          const base = (n: string) => n.replace(/\s+\d+$/, '').trim().toLowerCase();
+          if (base(token.label) !== base(patch.statblock.name)) {
+            const old = token.label;
+            token.label = ''; // don't count this token as a namesake
+            patch.label = this.nextMonsterLabel(patch.statblock.name);
+            token.label = old;
+          }
+        }
         Object.assign(token, patch);
         if (typeof patch.currentHp === 'number' && patch.currentHp > 0 && !linked) token.downedUndying = undefined;
         if (linked) {
@@ -5141,6 +5152,13 @@ export class Room {
           ? this.state.sheets.map((s) => (s.id === incoming.id ? incoming : s))
           : [...this.state.sheets, incoming];
         this.mirrorSheetToToken(incoming);
+        // The token takes the character's name when it's linked, and follows a rename it still matches.
+        const linkedTk = incoming.tokenId ? this.tokenAnywhere(incoming.tokenId) : undefined;
+        const newName = incoming.name?.trim();
+        if (linkedTk && newName) {
+          if (incoming.tokenId !== existing?.tokenId) linkedTk.label = newName;
+          else if (existing && existing.name !== incoming.name && linkedTk.label === existing.name.trim()) linkedTk.label = newName;
+        }
         this.syncWildShapeSize(existing, incoming);
         this.syncDowned(incoming);
         this.touch();
