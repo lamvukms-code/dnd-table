@@ -199,6 +199,8 @@ interface StoreState {
   dddiceKey: string | null;
   dddiceConnected: boolean;
   join: (identity: Identity) => void;
+  /** Change my display name in the room (kept for the next reconnect too). */
+  rename: (name: string) => void;
   send: (action: ClientAction) => void;
   setDddiceKey: (key: string | null) => void;
   setDddiceConnected: (connected: boolean) => void;
@@ -462,6 +464,15 @@ export const useStore = create<StoreState>((set, get) => {
     castingSpell: null,
     castingMonsterSpell: null,
     levelUpPending: [],
+
+    rename: (raw) => {
+      const name = raw.replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (!name) return;
+      // the stored identity is what a reconnect joins with — keep it in step or the old name comes back
+      if (!STREAM_MODE) localStorage.setItem(IDENTITY_KEY, JSON.stringify({ name }));
+      set({ identity: { name } });
+      get().send({ t: 'setName', name });
+    },
 
     join: (identity) => {
       if (!STREAM_MODE) localStorage.setItem(IDENTITY_KEY, JSON.stringify(identity));
@@ -1574,4 +1585,15 @@ if (STREAM_MODE) {
 export function flashError(message: string): void {
   useStore.setState({ error: null });
   setTimeout(() => useStore.setState({ error: message }), 0);
+}
+
+/** Ask for a new display name (a plain prompt — works the same on phones) and apply it. */
+export function askRename(current: string): void {
+  const next = window.prompt('Tên hiển thị mới (tối đa 40 ký tự):', current);
+  if (next === null) return;
+  if (!next.trim()) {
+    window.alert('Tên không được để trống');
+    return;
+  }
+  if (next.trim() !== current) useStore.getState().rename(next);
 }

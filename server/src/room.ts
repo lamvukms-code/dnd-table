@@ -113,6 +113,9 @@ import {
   normalizeGodsBane,
   peoplesWillDamage,
   type BaneTag,
+  brutalStrikeDc,
+  brutalStrikeEligible,
+  brutalStrikeTriggers,
   type ConditionType,
   type GodsBaneState,
   type Ability,
@@ -596,6 +599,11 @@ export class Room {
       r = damageWithTempHp(token.currentHp, token.tempHp ?? 0, amount);
       token.currentHp = r.hp;
       token.tempHp = r.temp;
+      // house rule brutal strike: one hit for more than half its max HP → death save or die
+      if (brutalStrikeEligible(token, false) && brutalStrikeTriggers(r.applied, token.maxHp ?? 0, r.hp)) {
+        r = { ...r, hp: this.brutalStrikeSave(token, amount) ? r.hp : 0 };
+        token.currentHp = r.hp;
+      }
     } else {
       return { applied: 0, absorbed: 0 };
     }
@@ -702,6 +710,22 @@ export class Room {
       sheet.deathSaves ??= freshDeathSaves();
       this.setDowned(tk, true);
     }
+  }
+
+  /** Brutal strike (house rule): flat d20 vs DC max(10, half the damage). True = it survives. */
+  private brutalStrikeSave(token: Token, damage: number): boolean {
+    const dc = brutalStrikeDc(damage);
+    const d20 = 1 + Math.floor(Math.random() * 20);
+    const ok = d20 >= dc;
+    this.pushRoll({
+      id: nanoid(8),
+      ts: Date.now(),
+      actorId: 'system',
+      actorName: 'Hệ thống',
+      label: `💥 Brutal strike — ${token.label} mất ${damage} (> ½ HP tối đa): death save ${d20} vs DC ${dc} — ${ok ? 'trụ được' : '☠ CHẾT'}`,
+      result: externalRollResult('1d20', { total: d20, faces: [d20] }),
+    });
+    return ok;
   }
 
   /** Start of a downed character's turn: the death saving throw. */

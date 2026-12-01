@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { IconDmScreen, IconMap, IconScroll, IconSkull, IconTome } from './components/Icons.js';
-import { useStore } from './store.js';
+import { askRename, useStore } from './store.js';
 import { getSfxVolume, playForRollLogEntry, setSfxVolume } from './sound.js';
 import { JoinScreen } from './components/JoinScreen.js';
 import { BattleMap } from './components/BattleMap.js';
@@ -253,6 +253,7 @@ export function App() {
                 }
                 items={[
                   { label: '⚙ Cài đặt', onClick: () => setSettingsOpen(true) },
+                  { label: '✏ Đổi tên hiển thị', title: 'Tên mọi người trong phòng nhìn thấy', onClick: () => askRename(me.name) },
                   { label: sfxOn ? '🔇 Tắt âm thanh' : '🔊 Bật âm thanh', title: 'Mức âm lượng chỉnh trong Cài đặt', onClick: toggleSfx },
                   ...(hasBuilder
                     ? [{ label: '🧙 Tạo nhân vật (trang riêng)', title: 'Mở trang tạo nhân vật ở tab mới', onClick: openCharacterBuilder }]

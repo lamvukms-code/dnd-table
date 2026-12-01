@@ -944,7 +944,12 @@ wss.on('connection', (ws, req) => {
     actor.lastSeen = Date.now();
 
     if (action.t === 'setName') {
-      actor.name = (action.name || actor.name).slice(0, 40);
+      const name = String(action.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (!name) {
+        send(ws, { t: 'error', message: 'Tên hiển thị không được để trống' });
+        return;
+      }
+      actor.name = name;
       room.state.rev++;
       broadcastState();
       scheduleSave();

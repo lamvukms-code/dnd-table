@@ -100,7 +100,7 @@ import { LIGHT_ICON } from './LightChip.js';
 import { FogCanvas, FogTools, TokenSightFields, WallLayer, useVision, type FogTool } from './FogLayer.js';
 import { VfxLayer } from './VfxLayer.js';
 import { DiceLayer } from './DiceLayer.js';
-import { tokenSeen } from '@dnd-table/shared';
+import { brutalStrikeEligible, isBossToken, tokenSeen } from '@dnd-table/shared';
 
 /** The imported map pack's own file id, e.g. "gl_3_1_the_keep_20x24" — derived from
  *  `backgroundUrl` (`/maps/battlemaps/<id>.webp`, see MapLibrary.tsx) so a known zone layout can
@@ -2226,6 +2226,19 @@ function TokenInspector({
                 <option value="total">Che hoàn toàn</option>
               </select>
             </label>
+            {isDm && token.statblock && !linkedSheet && (
+              <label
+                className="chk"
+                title="Brutal strike: 1 đòn mất hơn ½ HP tối đa → quái thường tung death save (DC 10 hoặc ½ sát thương, lấy cao hơn), trượt là chết. Boss miễn. Mặc định quái có legendary action hoặc ngoại thần (God's Bane) là boss."
+              >
+                <input
+                  type="checkbox"
+                  checked={isBossToken(token)}
+                  onChange={(e) => patch({ boss: e.target.checked })}
+                />
+                👑 Boss {brutalStrikeEligible(token, false) ? '' : '(miễn brutal strike)'}
+              </label>
+            )}
           </div>
           {isDm && <GodsBaneTokenBox token={token} />}
           <EffectsPanel token={token} />

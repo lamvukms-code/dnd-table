@@ -1119,6 +1119,9 @@ export interface Token {
   /** God's Bane target tag (DM-set; spawned from `Statblock.baneTag`; null = cleared by the DM). Never
    *  meaningful on a PC token. */
   baneTag?: BaneTag | null;
+  /** House rule brutal strike: DM override of "is this a boss" (true = boss, immune; false = a small monster
+   *  even if legendary). Unset = automatic: legendary creatures and outer gods are bosses. */
+  boss?: boolean;
   /** God's Bane: divinity layers stripped so far (+1 per God's Bane attack on a `greatOne`). DM bookkeeping. */
   baneLayers?: number;
   /** God's Bane: immortality broken — hit by the blade, this creature can die for good until the DM resets it. */

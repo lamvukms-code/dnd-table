@@ -45,7 +45,7 @@ export function tokenForPlayers(t: Token): Token | null {
   };
   if (t.revealStats) {
     // DM chose to show AC / HP — the numbers stay, the statblock and defenses still do not.
-    return { ...t, statblock: stub, defenses: undefined, legendaryActionsRemaining: undefined };
+    return { ...t, statblock: stub, defenses: undefined, legendaryActionsRemaining: undefined, boss: undefined };
   }
   const {
     currentHp,
@@ -54,12 +54,14 @@ export function tokenForPlayers(t: Token): Token | null {
     armorClass: _armorClass,
     defenses: _defenses,
     legendaryActionsRemaining: _legendary,
+    boss: _boss,
     ...rest
   } = t;
   void _tempHp;
   void _armorClass;
   void _defenses;
   void _legendary;
+  void _boss;
   return { ...rest, healthTier: healthTierOf(currentHp, maxHp), statblock: stub };
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useStore } from '../store.js';
+import { askRename, useStore } from '../store.js';
 import { getSfxVolume, setSfxVolume } from '../sound.js';
 import { getDiceVolume, setDiceVolume, setVfxEnabled, vfxEnabled } from '../sfx.js';
 import { nativeDiceEnabled, setNativeDiceEnabled } from '../dice3d/hold.js';
@@ -92,6 +92,11 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                   {p.name}
                   {p.id === meId ? ' (bạn)' : ''}
                 </span>
+                {p.id === meId && (
+                  <button className="link" title="Đổi tên mọi người trong phòng nhìn thấy" onClick={() => askRename(p.name)}>
+                    ✏ đổi tên
+                  </button>
+                )}
                 <span className={`badge ${p.role === 'dm' ? 'ok' : 'off'}`}>
                   {p.role === 'dm' ? 'DM' : 'Người chơi'}
                 </span>
