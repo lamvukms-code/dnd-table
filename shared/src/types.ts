@@ -4,6 +4,7 @@ import type { FirearmProps } from './firearms.js';
 import type { RollResult } from './dice.js';
 import type { JaegerState } from './jaeger.js';
 import type { WorldInfluenceState } from './worldInfluence.js';
+import type { HordeState } from './hordeSwarm.js';
 
 export type Ability = 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha';
 export const ABILITIES: Ability[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
@@ -1494,6 +1495,8 @@ export interface RoomState {
   godsBane?: GodsBaneState;
   /** DM-only world influence tracker (factions sharing a fixed pool, see `worldInfluence.ts`). */
   worldInfluence?: WorldInfluenceState;
+  /** DM-only horde swarm tracker: settlements' supplies vs one horde score, resolved each long rest (see `hordeSwarm.ts`). */
+  horde?: HordeState;
   /** The table's soundboard (DM-uploaded clips anyone may be allowed to play for everyone). */
   soundboard?: SoundboardState;
   /** The setting moon currently in the sky (DM-set). Keys/names come from the local moon data. */

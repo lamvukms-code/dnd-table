@@ -1,0 +1,9 @@
+{
+  "horde": 4,
+  "decay": 1,
+  "settlements": [
+    { "id": "temple", "name": "Temple of the Dawn", "supplies": 12, "note": "Sick and wounded; eats faster.", "decay": 2 },
+    { "id": "roofs", "name": "Rooftop Quarter", "supplies": 8 },
+    { "id": "barracks", "name": "Old Barracks", "supplies": 15 }
+  ]
+}

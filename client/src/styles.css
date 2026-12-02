@@ -2291,3 +2291,26 @@ label.mt-btn { border: 1px solid var(--line); background: var(--panel-2); }
 .wi-event .hint, .wi-top .hint { font-size: 11px; color: var(--muted); margin: 0; }
 .wi-log { display: flex; flex-direction: column; gap: 4px; max-height: 34vh; overflow: auto; }
 .wi-log-item { border-bottom: 1px solid var(--line); padding: 4px 0; font-size: 12px; }
+
+/* Horde swarm (DM) — reuses the world influence layout classes */
+.modal.horde-panel { width: min(1040px, 96vw); }
+.hd-score { font-size: 15px; }
+.hd-adjust { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+.hd-adjust input[type='number'] { width: 60px; }
+.hd-adjust input:not([type='number']) { flex: 1; min-width: 160px; }
+.hd-list { display: flex; flex-direction: column; gap: 2px; max-height: 44vh; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 4px; }
+.hd-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 40px 64px 64px; grid-auto-flow: row; gap: 2px 8px; align-items: center; padding: 4px; border-radius: 5px; border: 1px solid transparent; }
+.hd-row.on { border-color: var(--accent); background: var(--panel-2); }
+.hd-row.lost { opacity: 0.5; }
+.hd-row.danger .hd-sup { color: var(--miss); }
+.hd-row input[type='number'] { width: 60px; }
+.hd-name { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.hd-sup { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hd-bar { grid-column: 1 / 6; height: 4px; background: var(--panel-2); border-radius: 2px; overflow: hidden; }
+.hd-bar span { display: block; height: 100%; background: var(--hit); }
+.hd-row.danger .hd-bar span { background: var(--miss); }
+.hd-night { display: flex; flex-direction: column; gap: 2px; margin-top: 3px; }
+.hd-out { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; font-size: 12px; }
+.hd-out .hint { grid-column: 1 / 3; font-size: 11px; color: var(--muted); }
+.hd-out.beaten span:nth-child(2), .hd-out.fell span:nth-child(2) { color: var(--miss); }
+.hd-out.defended span:nth-child(2), .hd-out.held span:nth-child(2) { color: var(--hit); }

@@ -11,6 +11,7 @@ import {
   removeFaction,
   undoInfluence,
 } from '@dnd-table/shared';
+import { adjustHorde, adjustSupplies, emptyHorde, normalizeHorde, normalizeSettlement, resolveHordeNight, undoHorde } from '@dnd-table/shared';
 import {
   abilityMod,
   createRoomState,
@@ -269,6 +270,7 @@ export class Room {
           migrated.homebrew ??= []; // added after schema 6 — no version bump needed, just default it in
           migrated.godsBane = normalizeGodsBane(migrated.godsBane); // optional homebrew block, absent = off
           if (migrated.worldInfluence) migrated.worldInfluence = normalizeWorldInfluence(migrated.worldInfluence);
+          if (migrated.horde) migrated.horde = normalizeHorde(migrated.horde);
           for (const scene of migrated.scenes ?? []) {
             scene.zones ??= []; // added after schema 6 — default before aliasing, so `state.zones` isn't left undefined
             scene.tokens.forEach((t) => {
@@ -5337,6 +5339,39 @@ export class Room {
         } else if (action.t === 'worldInfluenceUndo') next = undoInfluence(w);
         else next = { ...w, reactionPct: Math.max(0, Math.min(100, Math.round(action.reactionPct) || 0)) };
         this.state.worldInfluence = next;
+        this.touch();
+        break;
+      }
+
+      case 'hordeReplace':
+      case 'hordeSettlementUpsert':
+      case 'hordeSettlementRemove':
+      case 'hordeNight':
+      case 'hordeAdjust':
+      case 'hordeSupplies':
+      case 'hordeSettings':
+      case 'hordeUndo': {
+        if (!isDm) return 'Chỉ DM quản lý horde';
+        const h = this.state.horde ?? emptyHorde();
+        const meta = { id: nanoid(8), ts: Date.now() };
+        let next = h;
+        if (action.t === 'hordeReplace') next = normalizeHorde(action.state);
+        else if (action.t === 'hordeSettlementUpsert') {
+          const s = action.settlement;
+          if (!s?.id || !s.name?.trim()) return 'Khu định cư cần tên';
+          const cur = h.settlements.find((x) => x.id === s.id);
+          const clean = normalizeSettlement(cur ? { ...cur, name: s.name, decay: s.decay, note: s.note } : s);
+          next = { ...h, settlements: cur ? h.settlements.map((x) => (x.id === s.id ? clean : x)) : [...h.settlements, clean] };
+        } else if (action.t === 'hordeSettlementRemove') next = { ...h, settlements: h.settlements.filter((x) => x.id !== action.id) };
+        else if (action.t === 'hordeNight') {
+          if (!h.settlements.some((s) => !s.lost)) return 'Không còn khu định cư nào đứng vững';
+          next = resolveHordeNight(h, { defended: action.defended, label: String(action.label ?? '').slice(0, 200) }, meta);
+        } else if (action.t === 'hordeAdjust') next = adjustHorde(h, action.delta, String(action.label ?? '').slice(0, 200), meta);
+        else if (action.t === 'hordeSupplies') next = adjustSupplies(h, action.changes ?? [], String(action.label ?? '').slice(0, 200), meta);
+        else if (action.t === 'hordeSettings') next = { ...h, decay: Math.max(0, Math.round(Number(action.decay) || 0)) };
+        else next = undoHorde(h);
+        if (next === h && action.t !== 'hordeReplace') return 'Không có gì thay đổi';
+        this.state.horde = next;
         this.touch();
         break;
       }

@@ -1,5 +1,6 @@
 import type { MadnessTier } from './madness.js';
 import type { FactionStance, InfluenceChange, InfluenceEventKind, WorldFaction, WorldInfluenceState } from './worldInfluence.js';
+import type { HordeSettlement, HordeState } from './hordeSwarm.js';
 import type {
   Ability,
   ActiveEffect,
@@ -315,6 +316,17 @@ export type ClientAction =
   | { t: 'worldInfluenceApply'; label: string; kind: InfluenceEventKind; changes: InfluenceChange[]; react?: boolean }
   | { t: 'worldInfluenceUndo' }
   | { t: 'worldInfluenceSettings'; reactionPct: number }
+  // horde swarm (DM only, see hordeSwarm.ts)
+  | { t: 'hordeReplace'; state: Partial<HordeState> }
+  /** Add or edit a settlement's name / decay / note (supplies only when adding; use hordeSupplies after). */
+  | { t: 'hordeSettlementUpsert'; settlement: HordeSettlement }
+  | { t: 'hordeSettlementRemove'; id: string }
+  /** One night of the swarm (one per party long rest); `defended` = settlements the party fights for. */
+  | { t: 'hordeNight'; defended: string[]; label?: string }
+  | { t: 'hordeAdjust'; delta: number; label?: string }
+  | { t: 'hordeSupplies'; changes: { settlementId: string; delta: number }[]; label?: string }
+  | { t: 'hordeSettings'; decay: number }
+  | { t: 'hordeUndo' }
   // shops: the DM edits / restocks, players buy from open ones (see shop.ts)
   | { t: 'shopUpsert'; shop: Shop }
   | { t: 'shopRemove'; id: string }

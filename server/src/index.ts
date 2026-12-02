@@ -548,6 +548,7 @@ function playerView(): RoomState {
     bestiary: [],
     zones: [],
     homebrew: [],
+    horde: undefined, // the DM's horde tracker — never sent to players
     worldInfluence: undefined, // the DM's world politics — never sent to players
     participants: publicParticipants(),
     dmPrompt: null,
