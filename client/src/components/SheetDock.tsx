@@ -137,6 +137,8 @@ import { passiveFreeCast } from '@dnd-table/shared';
 import { auraSaveBonusFor, classLevelOf, combineRollModes, conditionRollMode, edgeFeet, tokenConditions, passiveCheckFloor, passiveHas, passiveSaveAdvantage, tokenSpan } from '@dnd-table/shared';
 import { canCastAsRitual, isSpellbookSpell, scribeSpell, sorcererLevel, spellbookCounts, wizardLevel } from '@dnd-table/shared';
 import { afterShots, canFire, coverDexSaveBonus, exhaustionPenalty, expendJaegerMomentum, attackKindOf, featFeatureDefs, featureAttackMod, jaegerLevel } from '@dnd-table/shared';
+import { useTrickArt } from '../trickArt.js';
+import { TrickMorph } from './TrickMorph.js';
 
 const ABILITY_LABEL: Record<Ability, string> = {
   str: 'STR',
@@ -2704,20 +2706,34 @@ function WeaponMasteryChoose({ draft, commit }: EditorCtx) {
 /** Trick weapons on the sheet: the form each one is in, and the switch (a Bonus Action in combat). */
 function TrickWeaponBar({ sheet, commit, spendBonus }: { sheet: CharacterSheet; commit: (s: CharacterSheet) => void; spendBonus: () => boolean }) {
   const groups = trickGroups(sheet);
+  // the weapon just switched here glows once; the label itself flips on any form change (keyed below)
+  const [glow, setGlow] = useState<{ group: string; n: number } | null>(null);
+  const artOf = useTrickArt();
   if (groups.length === 0) return null;
   return (
     <div className="trick-bar">
       {groups.map((g) => {
         const other = g.form === 0 ? 1 : 0;
         return (
-          <span key={g.group} className={`trick-chip ${g.equipped ? 'on' : ''}`} title={g.equipped ? '' : 'Chưa cầm (tích Trang bị ở tab Đồ)'}>
-            <b>{g.name}</b>: {g.labels[g.form]}
+          <span
+            key={glow?.group === g.group ? `${g.group}:${glow.n}` : g.group}
+            className={`trick-chip ${g.equipped ? 'on' : ''} ${glow?.group === g.group ? 'switched' : ''}`}
+            title={g.equipped ? '' : 'Chưa cầm (tích Trang bị ở tab Đồ)'}
+          >
+            {artOf(g.name) && (
+              <TrickMorph from={artOf(g.name)![g.form === 0 ? 1 : 0]} to={artOf(g.name)![g.form]} play={glow?.group === g.group} size={40} />
+            )}
+            <b>{g.name}</b>:{' '}
+            <span key={g.form} className={glow?.group === g.group ? 'trick-form' : undefined}>
+              {g.labels[g.form]}
+            </span>
             <button
               className="tiny"
               title={`Đổi sang dạng ${g.labels[other]} (Bonus Action khi đang combat). Chỉ dùng được đòn của dạng đang cầm.`}
               onClick={() => {
                 if (!spendBonus()) return;
                 commit(switchTrickForm(sheet, g.group));
+                setGlow((x) => ({ group: g.group, n: (x?.n ?? 0) + 1 }));
               }}
             >
               ⇄ {g.labels[other]}

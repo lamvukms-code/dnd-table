@@ -215,6 +215,17 @@ function playLaunch(t: number, e: FxEvent) {
 function playImpact(t: number, e: FxEvent) {
   const big = !!e.crit || (e.amount ?? 0) >= 20;
   switch (e.cue) {
+    case 'trick':
+      // a mechanism: a whir, a latch, a metal ring as the blade locks into its other form
+      noiseBurst(t, 0.28, 0.12, { type: 'bandpass', f0: 600, f1: 2400, q: 3 });
+      noiseBurst(t + 0.3, 0.05, 0.45, { type: 'highpass', f0: 2500 });
+      thump(t + 0.3, 180, 0.35, 0.08);
+      noiseBurst(t + 0.42, 0.04, 0.4, { type: 'highpass', f0: 3200 });
+      thump(t + 0.42, 120, 0.4, 0.1);
+      tone(t + 0.44, 0.7, 0.07, 1760, 1720, 'triangle');
+      tone(t + 0.44, 0.6, 0.05, 2637, 2600, 'sine');
+      clip(t + 0.3, /blade_0|chop/, 0.35);
+      return;
     case 'heal':
       if (!clip(t, /lk_heal_/, 0.8)) [523, 659, 784, 1047].forEach((f, i) => tone(t + i * 0.08, 0.6, 0.12, f, f, 'sine'));
       return;

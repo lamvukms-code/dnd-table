@@ -1,11 +1,11 @@
-import type { RollLogEntry } from './types.js';
+import type { RollLogEntry, TrickSwitchFx } from './types.js';
 
 /**
  * Sound / visual effect classification for the table: what an attack, spell or heal in the roll log
  * looks and sounds like (bite, claw, slam, slash, pierce, arrow, thrown, punch, spell element, heal).
  */
 
-export type Cue = 'bite' | 'claw' | 'slam' | 'slash' | 'pierce' | 'arrow' | 'thrown' | 'punch' | 'spell' | 'heal';
+export type Cue = 'bite' | 'claw' | 'slam' | 'slash' | 'pierce' | 'arrow' | 'thrown' | 'punch' | 'spell' | 'heal' | 'trick';
 export const ELEMENTS = ['fire', 'cold', 'lightning', 'thunder', 'acid', 'poison', 'necrotic', 'radiant', 'force', 'psychic'] as const;
 export type Element = (typeof ELEMENTS)[number];
 
@@ -21,6 +21,8 @@ export interface FxEvent {
   to?: string;
   amount?: number;
   heal?: boolean;
+  /** A trick weapon changing form on the wielder's token. */
+  trick?: TrickSwitchFx;
 }
 
 // --- classification ---------------------------------------------------------------------------
@@ -66,6 +68,10 @@ export function classify(fx: NonNullable<RollLogEntry['fx']>): { cue: Cue; eleme
 /** The effect events one new log entry stands for (none for plain rolls). */
 export function eventsFor(entry: RollLogEntry): FxEvent[] {
   if (!entry.fx) return [];
+  if (entry.fx.trick) {
+    const on = entry.fx.to ?? entry.fx.from;
+    return [{ id: `${entry.id}:t`, cue: 'trick', phase: 'impact', from: on, to: on, trick: entry.fx.trick }];
+  }
   const { cue, element } = classify(entry.fx);
   const base = { cue, element, from: entry.fx.from, to: entry.fx.to };
   if (entry.attack) return [{ ...base, id: `${entry.id}:l`, phase: 'launch', hit: entry.attack.hit, crit: entry.attack.crit }];

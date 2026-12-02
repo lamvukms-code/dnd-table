@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { inventoryItemsFromPreset, type CharacterSheet, type EquipmentPreset, type Participant } from '@dnd-table/shared';
+import { eventsFor, inventoryItemsFromPreset, type CharacterSheet, type EquipmentPreset, type Participant } from '@dnd-table/shared';
 import { blankSheetForTests } from '../../shared/src/visibility.testutil.js';
+import { createToken } from './factory.js';
 import { Room } from './room.js';
 
 const dm = { id: 'dm', name: 'DM', role: 'dm', connected: true } as Participant;
@@ -39,5 +40,30 @@ describe('player saves: learned options and trick weapon forms (server)', () => 
     save(room, pl, { inventory: items, trickForms: { [items[0].trick!.group]: 1 } });
     const inv = room.state.sheets[0].inventory;
     expect(inv.filter((i) => i.equipped).map((i) => i.name)).toEqual(['Fold: Spear']);
+  });
+
+  it('switching form logs a line and an effect on the wielder token; a no-op save or a hidden sheet stays quiet', () => {
+    const room = setup();
+    const tk = createToken({ label: 'Hero', x: 0, y: 0, controllerId: 'p' });
+    room.state.tokens.push(tk);
+    const preset: EquipmentPreset = {
+      id: 't', name: 'Fold', type: 'weapon',
+      trick: { forms: [{ label: 'Ngắn', parts: [{ name: 'Dagger', damage: '1d4' }] }, { label: 'Dài', parts: [{ name: 'Spear', damage: '1d6' }] }] },
+    };
+    let n = 0;
+    const items = inventoryItemsFromPreset(preset, () => `x${++n}`).map((i) => ({ ...i, equipped: true }));
+    const group = items[0].trick!.group;
+    save(room, pl, { inventory: items, trickForms: { [group]: 0 }, tokenId: tk.id });
+    const before = room.state.rollLog.length;
+    save(room, pl, { trickForms: { [group]: 0 } }); // nothing changed
+    expect(room.state.rollLog.length).toBe(before);
+    save(room, pl, { trickForms: { [group]: 1 } });
+    const line = room.state.rollLog.at(-1)!;
+    expect(line.label).toBe('⇄ Hero đổi Fold: Ngắn → Dài');
+    expect(eventsFor(line)).toEqual([{ id: `${line.id}:t`, cue: 'trick', phase: 'impact', from: tk.id, to: tk.id, trick: { weapon: 'Fold', from: 'Ngắn', to: 'Dài', fromForm: 0, toForm: 1 } }]);
+    room.state.sheets[0].hiddenFromPlayers = true;
+    const n2 = room.state.rollLog.length;
+    save(room, pl, { trickForms: { [group]: 0 } });
+    expect(room.state.rollLog.length).toBe(n2);
   });
 });

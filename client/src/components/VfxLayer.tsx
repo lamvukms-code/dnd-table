@@ -3,6 +3,8 @@ import type { Token, TokenSize } from '@dnd-table/shared';
 import { useStore } from '../store.js';
 import { eventsFor, fxDelay, playFx, vfxEnabled, type Element, type FxEvent } from '../sfx.js';
 import { diceHold } from '../dice3d/hold.js';
+import { loadTrickArt, trickArtOf } from '../trickArt.js';
+import { TrickMorph } from './TrickMorph.js';
 
 /**
  * Visual effects on the battle map for each attack / spell / heal in the roll log: a projectile
@@ -44,6 +46,8 @@ export function VfxLayer({ cell, tokens, visible }: { cell: number; tokens: Toke
   tokensRef.current = tokens;
   const visRef = useRef(visible);
   visRef.current = visible;
+  // trick weapon pictures, so a form change on the map can show the weapon itself
+  useEffect(() => void loadTrickArt(), []);
 
   useEffect(() => {
     if (!log) return;
@@ -74,7 +78,7 @@ export function VfxLayer({ cell, tokens, visible }: { cell: number; tokens: Toke
         const wait = Math.max(hold, fxDelay() - 0.22) * 1000;
         window.setTimeout(() => {
           setItems((xs) => [...xs.slice(-24), item]);
-          window.setTimeout(() => setItems((xs) => xs.filter((x) => x.key !== item.key)), 1300);
+          window.setTimeout(() => setItems((xs) => xs.filter((x) => x.key !== item.key)), e.cue === 'trick' ? 1900 : 1300);
         }, wait);
       }
     }
@@ -94,6 +98,30 @@ function VfxItem({ v }: { v: Vfx }) {
   const color = e.element ? ELEMENT_COLOR[e.element] : e.heal ? '#7dffb0' : '#fff';
   const ranged = e.cue === 'arrow' || e.cue === 'thrown' || e.cue === 'spell';
   // launch: a projectile toward the target for shots / spells, a swipe for melee; a miss says so
+  // a trick weapon changing form: a spinning gear-ring of sparks and the new form's name
+  if (e.cue === 'trick' && e.trick) {
+    const art = trickArtOf(e.trick.weapon);
+    const t = e.trick;
+    return (
+      <>
+        {art && t.toForm !== undefined && (
+          <div className="vfx-trick-art" style={{ left: v.x, top: v.y }}>
+            <TrickMorph from={t.fromForm !== undefined ? art[t.fromForm] : undefined} to={art[t.toForm]} play size={Math.max(90, v.size * 1.6)} />
+          </div>
+        )}
+        <div className="vfx-trick" style={{ left: v.x, top: v.y, width: v.size * 1.7, height: v.size * 1.7 }}>
+          <span className="ring a" />
+          <span className="ring b" />
+          {Array.from({ length: 10 }, (_, i) => (
+            <i key={i} style={{ '--a': `${(i / 10) * 360 + Math.random() * 15}deg` } as React.CSSProperties} />
+          ))}
+        </div>
+        <div className="vfx-text trick" style={{ left: v.x, top: v.y - v.size / 2 }}>
+          ⇄ {e.trick.to}
+        </div>
+      </>
+    );
+  }
   if (e.phase === 'launch') {
     return (
       <>

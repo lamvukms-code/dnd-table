@@ -1369,6 +1369,17 @@ export interface RollFx {
   heal?: boolean;
   /** One area spell: every target shares this id. */
   aoe?: string;
+  /** A trick weapon changing form (from/to = the form labels); `from`/`to` above are the wielder's token. */
+  trick?: TrickSwitchFx;
+}
+
+export interface TrickSwitchFx {
+  weapon: string;
+  from: string;
+  to: string;
+  /** Which form it left and took (0 = untransformed): picks the form pictures. */
+  fromForm?: 0 | 1;
+  toForm?: 0 | 1;
 }
 
 /** A roll resolved outside the server (e.g. by the dddice 3D engine). */
