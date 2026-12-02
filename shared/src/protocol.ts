@@ -1,6 +1,7 @@
 import type { MadnessTier } from './madness.js';
 import type { FactionStance, InfluenceChange, InfluenceEventKind, WorldFaction, WorldInfluenceState } from './worldInfluence.js';
 import type { HordeSettlement, HordeState } from './hordeSwarm.js';
+import type { TravelMode, TravelState } from './travel.js';
 import type {
   Ability,
   ActiveEffect,
@@ -327,6 +328,19 @@ export type ClientAction =
   | { t: 'hordeSupplies'; changes: { settlementId: string; delta: number }[]; label?: string }
   | { t: 'hordeSettings'; decay: number }
   | { t: 'hordeUndo' }
+  // travel & cinematics (DM only, see travel.ts)
+  /** Replace the places / encounter tables / map (the DM's editor). */
+  | { t: 'travelSet'; state: TravelState }
+  /** Start a journey to a place; time passes `hours`. `fromId` defaults to where the party is. */
+  | { t: 'travelStart'; toId: string; fromId?: string; hours: number; mode: TravelMode }
+  /** Roll for a random encounter on the road (a table id, else the destination's table). */
+  | { t: 'travelEncounter'; tableId?: string }
+  /** Carry on after an encounter stop. */
+  | { t: 'travelResume' }
+  /** End the animation now; `arrive` = the party reached the destination (switches to its scene). */
+  | { t: 'cinematicEnd'; arrive?: boolean }
+  /** The rest animation for everyone (the party rest itself is applied as before). */
+  | { t: 'restCinematic'; rest: 'short' | 'long' }
   // shops: the DM edits / restocks, players buy from open ones (see shop.ts)
   | { t: 'shopUpsert'; shop: Shop }
   | { t: 'shopRemove'; id: string }

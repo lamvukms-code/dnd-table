@@ -2314,3 +2314,28 @@ label.mt-btn { border: 1px solid var(--line); background: var(--panel-2); }
 .hd-out .hint { grid-column: 1 / 3; font-size: 11px; color: var(--muted); }
 .hd-out.beaten span:nth-child(2), .hd-out.fell span:nth-child(2) { color: var(--miss); }
 .hd-out.defended span:nth-child(2), .hd-out.held span:nth-child(2) { color: var(--hit); }
+/* travel panel (TravelPanel, DM) */
+.modal.travel-panel { width: min(1100px, 96vw); }
+.tp-tabs { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.tp-tabs button.on { outline: 2px solid var(--accent, #c2401e); }
+.tp-spacer { flex: 1; }
+.tp-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: end; }
+.tp-form label, .tp-row label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.tp-form .hint { grid-column: 1 / -1; margin: 0; }
+.tp-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+label.tp-row { flex-direction: row; }
+label.tp-row > input, label.tp-row > select { flex: 1; min-width: 0; }
+.tp-num { width: 64px; }
+.tp-map { position: relative; line-height: 0; border-radius: 6px; overflow: hidden; cursor: crosshair; }
+.tp-map img { width: 100%; display: block; }
+.tp-pin { position: absolute; transform: translate(-50%, -50%); width: 14px; height: 14px; padding: 0; border-radius: 50%; border: 2px solid #2a1a10; background: #f3e7c9; cursor: pointer; line-height: 1; }
+.tp-pin span { position: absolute; left: 50%; bottom: 120%; transform: translateX(-50%); white-space: nowrap; font-size: 11px; color: #fff6e0; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; }
+.tp-pin.on { background: #c2401e; width: 18px; height: 18px; }
+.tp-pin.here { box-shadow: 0 0 0 3px rgba(80, 200, 120, 0.8); }
+.tp-list { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow: auto; }
+.tp-item { text-align: left; padding: 3px 6px; border-radius: 4px; }
+.tp-item.on { background: rgba(194, 64, 30, 0.25); }
+.tp-edit { display: flex; flex-direction: column; gap: 6px; }
+.tp-entry { display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid rgba(128, 128, 128, 0.3); border-radius: 6px; }
+.tp-entry textarea { width: 100%; resize: vertical; font: inherit; font-size: 13px; }
+.tp-tables .tp-list { max-height: 60vh; }

@@ -32,6 +32,7 @@ const ReferencePanel = lazy(() => import('./components/ReferencePanel.js').then(
 const MapLibrary = lazy(() => import('./components/MapLibrary.js').then((m) => ({ default: m.MapLibrary })));
 const HomebrewPanel = lazy(() => import('./components/HomebrewPanel.js').then((m) => ({ default: m.HomebrewPanel })));
 const HordePanel = lazy(() => import('./components/HordePanel.js').then((m) => ({ default: m.HordePanel })));
+const TravelPanel = lazy(() => import('./components/TravelPanel.js').then((m) => ({ default: m.TravelPanel })));
 const WorldInfluencePanel = lazy(() => import('./components/WorldInfluencePanel.js').then((m) => ({ default: m.WorldInfluencePanel })));
 const HeirloomPanel = lazy(() => import('./components/HeirloomPanel.js').then((m) => ({ default: m.HeirloomPanel })));
 const ShopPanel = lazy(() => import('./components/ShopPanel.js').then((m) => ({ default: m.ShopPanel })));
@@ -58,6 +59,7 @@ export function App() {
   const [npcOpen, setNpcOpen] = useState(false);
   const [worldOpen, setWorldOpen] = useState(false);
   const [hordeOpen, setHordeOpen] = useState(false);
+  const [travelOpen, setTravelOpen] = useState(false);
   const [refOpen, setRefOpen] = useState(false);
   const [mapsOpen, setMapsOpen] = useState(false);
   const [homebrewOpen, setHomebrewOpen] = useState(false);
@@ -157,6 +159,7 @@ export function App() {
       onClick: openStreamWindow,
     },
     { label: '🗺 Bản đồ & cảnh', title: 'Thư viện bản đồ theo chương', onClick: () => setMapsOpen(true) },
+    { label: '🧭 Di chuyển', title: 'Cho cả nhóm đi tới một địa điểm (hoạt ảnh trên bản đồ thành phố, roll random encounter dọc đường); ghim địa điểm, sửa bảng encounter', onClick: () => setTravelOpen(true) },
     { label: '👹 Quái (Bestiary)', onClick: () => setBestiaryOpen(true) },
     ...(['short', 'long'] as const).map((kind) => ({
       label: kind === 'short' ? '☕ Nghỉ ngắn cả nhóm' : '🌙 Nghỉ dài cả nhóm',
@@ -188,6 +191,7 @@ export function App() {
           send({ t: 'upsertSheet', sheet: next, base: s });
         }
         send({ t: 'passTime', seconds: kind === 'short' ? 3600 : 8 * 3600 });
+        send({ t: 'restCinematic', rest: kind });
         // horde swarm: a party long rest is a night of the swarm — open the tracker to resolve it
         if (kind === 'long' && st?.horde?.settlements.some((x) => !x.lost)) setHordeOpen(true);
       },
@@ -380,6 +384,7 @@ export function App() {
       {npcOpen && isDm && <NpcPanel onClose={() => setNpcOpen(false)} />}
       {worldOpen && isDm && <WorldInfluencePanel onClose={() => setWorldOpen(false)} />}
       {hordeOpen && isDm && <HordePanel onClose={() => setHordeOpen(false)} />}
+      {travelOpen && isDm && <TravelPanel onClose={() => setTravelOpen(false)} />}
       {mapsOpen && isDm && <MapLibrary onClose={() => setMapsOpen(false)} />}
       {homebrewOpen && <HomebrewPanel onClose={() => setHomebrewOpen(false)} />}
       {heirloomOpen && <HeirloomPanel onClose={() => setHeirloomOpen(false)} />}

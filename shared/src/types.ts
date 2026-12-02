@@ -5,6 +5,7 @@ import type { RollResult } from './dice.js';
 import type { JaegerState } from './jaeger.js';
 import type { WorldInfluenceState } from './worldInfluence.js';
 import type { HordeState } from './hordeSwarm.js';
+import type { Cinematic, TravelState } from './travel.js';
 
 export type Ability = 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha';
 export const ABILITIES: Ability[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
@@ -1497,6 +1498,10 @@ export interface RoomState {
   worldInfluence?: WorldInfluenceState;
   /** DM-only horde swarm tracker: settlements' supplies vs one horde score, resolved each long rest (see `hordeSwarm.ts`). */
   horde?: HordeState;
+  /** DM-only places (pinned on a travel map) and random-encounter tables (see `travel.ts`). */
+  travel?: TravelState;
+  /** A full-screen animation everyone sees: a party rest or a journey (see `travel.ts`). */
+  cinematic?: Cinematic | null;
   /** The table's soundboard (DM-uploaded clips anyone may be allowed to play for everyone). */
   soundboard?: SoundboardState;
   /** The setting moon currently in the sky (DM-set). Keys/names come from the local moon data. */

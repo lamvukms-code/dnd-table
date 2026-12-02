@@ -550,6 +550,9 @@ function playerView(): RoomState {
     homebrew: [],
     horde: undefined, // the DM's horde tracker — never sent to players
     worldInfluence: undefined, // the DM's world politics — never sent to players
+    travel: undefined, // the DM's places and encounter tables
+    // players see the party stopped on the road, not what stopped it
+    cinematic: st.cinematic?.kind === 'travel' && st.cinematic.encounter ? { ...st.cinematic, encounter: { ...st.cinematic.encounter, detail: undefined } } : st.cinematic,
     participants: publicParticipants(),
     dmPrompt: null,
     tokens: redact(st.tokens),

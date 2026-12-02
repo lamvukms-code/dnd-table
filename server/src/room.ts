@@ -12,6 +12,8 @@ import {
   undoInfluence,
 } from '@dnd-table/shared';
 import { adjustHorde, adjustSupplies, emptyHorde, normalizeHorde, normalizeSettlement, resolveHordeNight, undoHorde } from '@dnd-table/shared';
+import { DEFAULT_TRAVEL_MAP, REST_CINEMATIC_MS, TRAVEL_MODE_VI, normalizeTravel, rollEncounter, travelDurationMs, travelProgress } from '@dnd-table/shared';
+import type { Cinematic, TravelLocation, TravelMode } from '@dnd-table/shared';
 import {
   abilityMod,
   createRoomState,
@@ -271,6 +273,8 @@ export class Room {
           migrated.godsBane = normalizeGodsBane(migrated.godsBane); // optional homebrew block, absent = off
           if (migrated.worldInfluence) migrated.worldInfluence = normalizeWorldInfluence(migrated.worldInfluence);
           if (migrated.horde) migrated.horde = normalizeHorde(migrated.horde);
+          if (migrated.travel) migrated.travel = normalizeTravel(migrated.travel);
+          migrated.cinematic = null; // an animation never outlives a restart
           for (const scene of migrated.scenes ?? []) {
             scene.zones ??= []; // added after schema 6 — default before aliasing, so `state.zones` isn't left undefined
             scene.tokens.forEach((t) => {
@@ -5372,6 +5376,115 @@ export class Room {
         else next = undoHorde(h);
         if (next === h && action.t !== 'hordeReplace') return 'Không có gì thay đổi';
         this.state.horde = next;
+        this.touch();
+        break;
+      }
+
+      case 'travelSet': {
+        if (!isDm) return 'Chỉ DM quản lý địa điểm';
+        this.state.travel = normalizeTravel(action.state);
+        this.touch();
+        break;
+      }
+
+      case 'travelStart': {
+        if (!isDm) return 'Chỉ DM cho cả nhóm di chuyển';
+        const tr = this.state.travel ?? normalizeTravel({});
+        const to = tr.locations.find((l) => l.id === action.toId);
+        if (!to) return 'Không tìm thấy điểm đến';
+        const fromId = action.fromId ?? tr.currentId;
+        const from = fromId && fromId !== to.id ? tr.locations.find((l) => l.id === fromId) : undefined;
+        const hours = Math.max(0, Math.min(24 * 30, Number(action.hours) || 0));
+        const mode: TravelMode = (['walk', 'carriage', 'boat', 'other'] as const).includes(action.mode) ? action.mode : 'walk';
+        const pin = (l: TravelLocation) => ({ name: l.name, ...(l.x !== undefined && l.y !== undefined ? { x: l.x, y: l.y } : {}) });
+        const onMap = !!from && from.x !== undefined && to.x !== undefined;
+        this.state.cinematic = {
+          id: nanoid(8),
+          kind: 'travel',
+          seq: 0,
+          startedAt: Date.now(),
+          durationMs: travelDurationMs(hours),
+          base: 0,
+          from: from ? pin(from) : null,
+          to: pin(to),
+          onMap,
+          mapUrl: onMap ? tr.mapUrl || DEFAULT_TRAVEL_MAP : undefined,
+          hours,
+          mode,
+          toId: to.id,
+          arriveSceneId: to.sceneId && this.state.scenes.some((s) => s.id === to.sceneId) ? to.sceneId : undefined,
+        };
+        if (hours > 0) this.passTime(Math.round(hours * 3600));
+        this.systemLog(`🧭 Cả nhóm lên đường${from ? ` từ ${from.name}` : ''} tới ${to.name} (${TRAVEL_MODE_VI[mode]}${hours > 0 ? `, ${fmtDuration(hours * 3600)}` : ''})`);
+        this.touch();
+        break;
+      }
+
+      case 'travelEncounter': {
+        if (!isDm) return 'Chỉ DM roll encounter';
+        const c = this.state.cinematic;
+        if (!c || c.kind !== 'travel') return 'Không có chuyến đi nào đang diễn ra';
+        if (c.pausedAt !== undefined) return 'Cả nhóm đang dừng vì một encounter';
+        const tr = this.state.travel ?? normalizeTravel({});
+        const tableId = action.tableId ?? tr.locations.find((l) => l.id === c.toId)?.tableId;
+        const table = tr.tables.find((t) => t.id === tableId);
+        if (!table) return 'Chưa chọn bảng encounter';
+        // a 1-sided table die always shows 1 (the dice parser only takes d2..d1000)
+        const res = rollEncounter(table, (n) => (n <= 1 ? 1 : rollNotation(`1d${Math.min(1000, Math.round(n))}`).total), (n) => {
+          try {
+            return rollNotation(n).total;
+          } catch {
+            return Number.parseInt(n, 10) || 1;
+          }
+        });
+        const at = travelProgress(c, Date.now());
+        const rolls = [res.chanceRoll !== undefined ? `d100 ${res.chanceRoll}/${table.chance}` : '', res.roll !== undefined ? `d${table.die} ${res.roll}` : ''].filter(Boolean).join(', ');
+        const who = { id: actor.id, name: actor.name };
+        if (!res.hit) {
+          this.pushRoll({ id: nanoid(8), ts: Date.now(), actorId: who.id, actorName: who.name, label: `🎲 Encounter (${table.name}): không có gì${rolls ? ` — ${rolls}` : ''}`, result: externalRollResult('', { total: 0, faces: [] }), private: true });
+          c.encounter = { at, hit: false, publicText: '' };
+        } else {
+          const mons = (res.monsters ?? []).map((m) => `${m.count}× ${m.name}`).join(', ');
+          this.pushRoll({ id: nanoid(8), ts: Date.now(), actorId: who.id, actorName: who.name, label: `🎲 Encounter (${table.name}) ${rolls}: ${res.text}${mons ? ` [${mons}]` : ''}`, result: externalRollResult('', { total: 0, faces: [] }), private: true });
+          c.pausedAt = at;
+          c.encounter = { at, hit: true, publicText: '⚠ Bị chặn đường!', detail: res };
+          this.systemLog(`⚠ Cả nhóm bị chặn đường trên đường tới ${c.to.name}!`);
+        }
+        this.touch();
+        break;
+      }
+
+      case 'travelResume': {
+        if (!isDm) return 'Chỉ DM cho đi tiếp';
+        const c = this.state.cinematic;
+        if (!c || c.kind !== 'travel' || c.pausedAt === undefined) return 'Không có gì để đi tiếp';
+        this.state.cinematic = { ...c, seq: c.seq + 1, base: c.pausedAt, startedAt: Date.now(), pausedAt: undefined, encounter: undefined };
+        this.systemLog(`🧭 Cả nhóm tiếp tục lên đường tới ${c.to.name}`);
+        this.touch();
+        break;
+      }
+
+      case 'cinematicEnd': {
+        if (!isDm) return 'Chỉ DM kết thúc hoạt ảnh';
+        const c = this.state.cinematic;
+        if (!c) return null;
+        this.state.cinematic = null;
+        if (c.kind === 'travel' && action.arrive) {
+          if (c.toId && this.state.travel) this.state.travel = { ...this.state.travel, currentId: c.toId };
+          if (c.arriveSceneId && this.state.scenes.some((s) => s.id === c.arriveSceneId)) {
+            this.state.activeSceneId = c.arriveSceneId;
+            syncSceneAliases(this.state);
+          }
+          this.systemLog(`📍 Cả nhóm đã tới ${c.to.name}`);
+        }
+        this.touch();
+        break;
+      }
+
+      case 'restCinematic': {
+        if (!isDm) return 'Chỉ DM cho cả nhóm nghỉ';
+        const rest = action.rest === 'long' ? 'long' : 'short';
+        this.state.cinematic = { id: nanoid(8), kind: 'rest', rest, startedAt: Date.now(), durationMs: REST_CINEMATIC_MS[rest] } satisfies Cinematic;
         this.touch();
         break;
       }

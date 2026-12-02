@@ -68,6 +68,7 @@ a missing file = empty list, and its topbar button hides itself.
 | `npcChapters.local.json` | `{ "<chapter tag>": "Pretty name" }` | NPC panel chapter filter |
 | `heirlooms.local.json` | `HeirloomDef[]` | **🏺 Bảo vật** panel (level-gated properties) |
 | `hordes.local.json` | `Partial<HordeState>` (see `hordes.example.json`) | **🧟 Horde swarm**: "Nạp mẫu campaign" seeds settlements + horde score |
+| `travel.local.json` | `Partial<TravelState>` (see `travel.example.json`) | **🧭 Di chuyển**: "Nạp dữ liệu campaign" seeds places (pins on `/art/travel/…` map, x/y 0..1) + random-encounter tables |
 | `factions.local.json` | `Partial<WorldInfluenceState>` (see `factions.example.json`) | **🌐 Ảnh hưởng thế giới**: "Nạp mẫu campaign" seeds factions + relations |
 | `zones.local.json` | `{ code, name, readAloud?, dmNotes?, chapter? }[]` | zone tool search/auto-fill |
 | `bestiaryGroups.local.json` | `BestiaryGroupDef[]` (`{ key, label, tags?, sources?, open? }`, in display order) | Bestiary panel + drag-to-map palette groups |

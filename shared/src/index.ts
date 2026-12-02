@@ -48,4 +48,5 @@ export * from './fightingStyle.js';
 export * from './moonRules.js';
 export * from './worldInfluence.js';
 export * from './hordeSwarm.js';
+export * from './travel.js';
 export * from './brutalStrike.js';

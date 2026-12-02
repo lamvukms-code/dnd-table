@@ -82,6 +82,7 @@ import {
 } from '@dnd-table/shared';
 import { STREAM_MODE, useStore } from '../store.js';
 import { MoonRiseLayer } from './MoonRiseLayer.js';
+import { CinematicLayer } from './CinematicLayer.js';
 import { moonSubjectOf } from '../moonClient.js';
 import { ImageField } from './ImageField.js';
 import { TokenMaker } from './TokenMaker.js';
@@ -981,6 +982,7 @@ function BattleMapImpl() {
         }}
       >
         <MoonRiseLayer />
+        <CinematicLayer />
         <div
           ref={boardRef}
           className="board"

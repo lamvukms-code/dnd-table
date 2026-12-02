@@ -1,4 +1,4 @@
-import type { BackgroundDef, BestiaryGroupDef, CustomClassDef, HeirloomDef, HordeState, Statblock, WorldInfluenceState } from '@dnd-table/shared';
+import type { BackgroundDef, BestiaryGroupDef, CustomClassDef, HeirloomDef, HordeState, Statblock, TravelState, WorldInfluenceState } from '@dnd-table/shared';
 import { DEFAULT_BESTIARY_GROUPS, registerCustomClass, registerCustomWeapons, registerMoonRules, type CustomWeaponDef, type MoonRulesFile } from '@dnd-table/shared';
 
 /**
@@ -51,6 +51,9 @@ export const WORLD_FACTIONS_SEED: Partial<WorldInfluenceState> = objectFrom<unkn
 
 /** Starting settlements + horde score for the DM's horde swarm tracker (shape: Partial<HordeState>). */
 export const HORDE_SEED: Partial<HordeState> = objectFrom<unknown>(import.meta.glob('./data/hordes.local.json', { eager: true })) as Partial<HordeState>;
+
+/** Places (pins on the travel map) and random-encounter tables for the DM's travel panel (shape: Partial<TravelState>). */
+export const TRAVEL_SEED: Partial<TravelState> = objectFrom<unknown>(import.meta.glob('./data/travel.local.json', { eager: true })) as Partial<TravelState>;
 
 /** Level-gated heirloom/legacy items (unlock logic lives in shared `heirloom` helpers). */
 export const HEIRLOOMS: HeirloomDef[] = arrayFrom(import.meta.glob('./data/heirlooms.local.json', { eager: true }));
