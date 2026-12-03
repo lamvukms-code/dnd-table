@@ -113,6 +113,21 @@ function mapIdFromBackgroundUrl(url: string | undefined): string | null {
   return file ? playerMapFileOf(file).replace(/\.\w+$/, '') : null;
 }
 
+/** Which map a zone belongs to: its own `mapId`, or, for a label hotspot imported before zones
+ *  carried one, the zone layout that has its code. Undefined = drawn on every map. */
+function zoneMapId(z: MapZone): string | undefined {
+  if (z.mapId) return z.mapId;
+  if (!z.hotspot || !z.code) return undefined;
+  return Object.keys(ZONE_LAYOUTS).find((k) => ZONE_LAYOUTS[k].rooms.some((r) => r.code === z.code));
+}
+/** Zones to draw on the map whose file id is `mapId`. */
+function zonesForMap(zones: MapZone[], mapId: string | null): MapZone[] {
+  return zones.filter((z) => {
+    const m = zoneMapId(z);
+    return !m || m === mapId;
+  });
+}
+
 const PLAYER_PREVIEW_KEY = 'dnd-table.dmPlayerMapPreview';
 function readPlayerPreview(): boolean {
   try {
@@ -174,7 +189,10 @@ function BattleMapImpl() {
   const map = useStore((s) => s.room?.map)!;
   const tokens = useStore((s) => s.room?.tokens)!;
   const diceTray = useStore((s) => s.room?.diceTray)!;
-  const zones = useStore((s) => s.room?.zones) ?? NO_ZONES;
+  const allZones = useStore((s) => s.room?.zones) ?? NO_ZONES;
+  // Zones laid out for another map (e.g. label hotspots left over after the background changed)
+  // stay in the scene but are not drawn — see MapToolbar's "gỡ ghim" buttons to delete them.
+  const zones = zonesForMap(allZones, mapIdFromBackgroundUrl(map.backgroundUrl));
   const sheets = useStore((s) => s.room?.sheets)!;
   const initiative = useStore((s) => s.room?.initiative)!;
   const godsBaneAwake = useStore((s) => !!s.room?.godsBane?.enabled && !!s.room?.godsBane?.awakened);
@@ -1452,7 +1470,14 @@ function MapToolbar() {
 
   const mapId = mapIdFromBackgroundUrl(map.backgroundUrl);
   const layout = mapId ? ZONE_LAYOUTS[mapId] : undefined;
-  const missingRooms = layout ? layout.rooms.filter((r) => !zones.some((z) => z.code === r.code)) : [];
+  const here = zonesForMap(zones, mapId);
+  const missingRooms = layout ? layout.rooms.filter((r) => !here.some((z) => z.code === r.code)) : [];
+  const hotspotsHere = here.filter((z) => z.hotspot);
+  const otherMapZones = zones.filter((z) => !here.includes(z));
+  function removeZones(list: MapZone[], what: string) {
+    if (!list.length || !window.confirm(`Gỡ ${list.length} ${what}? (Vẽ lại được bằng nút Nạp mã vùng.)`)) return;
+    for (const z of list) send({ t: 'zoneRemove', id: z.id });
+  }
 
   /** One-click fill-in for a map we already have a book-keyed layout for (see
    *  `zoneLayouts.local.json`, see campaignData.ts) — pulls each room's code/coords from the layout and its
@@ -1478,6 +1503,7 @@ function MapToolbar() {
           dmNotes: lib?.dmNotes ?? '',
           source: lib?.source,
           ...(r.hotspot ? { hotspot: true } : {}),
+          mapId: mapId ?? undefined,
         },
       });
     }
@@ -1590,6 +1616,24 @@ function MapToolbar() {
           onClick={importKnownZones}
         >
           📥 Nạp {missingRooms.length} mã vùng có sẵn cho bản đồ này
+        </button>
+      )}
+      {hotspotsHere.length > 0 && (
+        <button
+          className="link"
+          title="Xóa các ghim nhãn (vùng tàng hình đặt trên chữ in) của bản đồ đang mở; vùng anh tự vẽ giữ nguyên"
+          onClick={() => removeZones(hotspotsHere, 'ghim nhãn của bản đồ này')}
+        >
+          🧹 Gỡ {hotspotsHere.length} ghim nhãn
+        </button>
+      )}
+      {otherMapZones.length > 0 && (
+        <button
+          className="link"
+          title="Các vùng/ghim được nạp cho bản đồ khác: đang ẩn (không hiện trên bản đồ này), bấm để xóa hẳn khỏi cảnh"
+          onClick={() => removeZones(otherMapZones, 'vùng/ghim của bản đồ khác (đang ẩn)')}
+        >
+          🧹 Gỡ {otherMapZones.length} ghim của bản đồ cũ
         </button>
       )}
     </div>

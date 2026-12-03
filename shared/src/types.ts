@@ -1277,6 +1277,9 @@ export interface MapZone {
   /** A click target laid over a label already printed on the DM's map image: drawn invisible
    *  (outline on hover) while the DM's labelled map is shown, as a normal zone otherwise. */
   hotspot?: boolean;
+  /** Map file id this zone was laid out for (players' image name without extension, e.g.
+   *  "town_map"). Zones of another map stay in the scene but are not drawn; unset = every map. */
+  mapId?: string;
 }
 
 /**
