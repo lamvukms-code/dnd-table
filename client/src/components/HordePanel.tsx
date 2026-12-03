@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
-import { emptyHorde, nightsLeft, resolveHordeNight, type HordeEvent, type HordeOutcome, type HordeSettlement } from '@dnd-table/shared';
+import { emptyHorde, hordeShares, nightsLeft, resolveHordeNight, type HordeEvent, type HordeOutcome, type HordeSettlement } from '@dnd-table/shared';
 import { useStore } from '../store.js';
 import { nanoIdish } from '../util.js';
 import { HORDE_SEED } from '../campaignData.js';
 
 /**
  * DM-only horde swarm (shared/hordeSwarm.ts): settlements hold out on their supplies against one horde
- * score. Each party long rest = one night: weak settlements lose the difference (it feeds the horde),
+ * score, which it splits between the standing settlements. Each party long rest = one night: a settlement
+ * weaker than its share loses the difference (it feeds the horde),
  * everyone eats, a settlement at 0 falls. Where the party fights that night, the horde surely loses.
  */
 const OUTCOME: Record<HordeOutcome, string> = { defended: '🛡 PC giữ — horde thua', held: '✓ Trụ được', beaten: '✗ Thua', fell: '☠ Thất thủ' };
@@ -25,6 +26,7 @@ export function HordePanel({ onClose }: { onClose: () => void }) {
 
   const standing = h.settlements.filter((s) => !s.lost);
   const nameOf = (id: string) => h.settlements.find((s) => s.id === id)?.name ?? '(đã xóa)';
+  const shares = hordeShares(h);
   const sel = selId ? h.settlements.find((s) => s.id === selId) ?? null : null;
   // what tonight would do, with the same rules the server uses
   const preview = useMemo(
@@ -70,7 +72,7 @@ export function HordePanel({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="wi-top">
-          <span className="hd-score" title="Điểm quân số của horde: đánh mọi khu định cư mỗi đêm với toàn bộ điểm này">
+          <span className="hd-score" title="Điểm quân số của horde: mỗi đêm chia đều cho các khu còn đứng, phần lẻ dồn vào khu yếu nhất">
             🧟 Horde: <strong>{h.horde}</strong>
           </span>
           <label title="Mỗi đêm (mỗi long rest) mỗi khu tiêu bấy nhiêu supplies, trừ khi khu đó có mức riêng">
@@ -108,7 +110,8 @@ export function HordePanel({ onClose }: { onClose: () => void }) {
             <div className="hd-list">
               {h.settlements.map((s) => {
                 const left = nightsLeft(s, h);
-                const danger = !s.lost && h.horde > s.supplies;
+                const share = shares.get(s.id) ?? 0;
+                const danger = !s.lost && share > s.supplies;
                 return (
                   <div key={s.id} className={`hd-row ${s.lost ? 'lost' : ''} ${danger ? 'danger' : ''} ${s.id === selId ? 'on' : ''}`}>
                     <label className="wi-check" title="PC tham chiến ở đây đêm nay: horde chắc chắn thua">
@@ -122,7 +125,10 @@ export function HordePanel({ onClose }: { onClose: () => void }) {
                     <span className="hd-sup" title="Supplies (điểm của khu)">
                       {s.supplies}
                     </span>
-                    <span className="hint" title="Số đêm còn trụ nếu không có gì thay đổi (không tiếp tế, PC không giữ, horde như hiện tại)">
+                    <span className="hint hd-share" title="Phần horde đánh vào khu này đêm nay (horde chia đều cho các khu còn đứng)">
+                      {s.lost ? '' : `⚔${share}`}
+                    </span>
+                    <span className="hint" title="Số đêm còn trụ nếu không có gì thay đổi (không tiếp tế, PC không giữ khu nào; tính cả việc khu khác sập làm phần chia lớn lên)">
                       {s.lost ? 'mất' : left === Infinity ? '∞' : `~${left} đêm`}
                     </span>
                     <input
@@ -138,8 +144,8 @@ export function HordePanel({ onClose }: { onClose: () => void }) {
                         }
                       }}
                     />
-                    <span className="hd-bar" title="Supplies so với điểm horde">
-                      <span style={{ width: `${Math.min(100, (s.supplies / Math.max(1, h.horde, s.supplies)) * 100)}%` }} />
+                    <span className="hd-bar" title="Supplies so với phần horde đánh vào khu này">
+                      <span style={{ width: `${Math.min(100, (s.supplies / Math.max(1, share, s.supplies)) * 100)}%` }} />
                     </span>
                   </div>
                 );
@@ -252,7 +258,7 @@ function NightLines({ e, nameOf }: { e: HordeEvent; nameOf: (id: string) => stri
           <span>{nameOf(r.settlementId)}</span>
           <span>{OUTCOME[r.outcome]}</span>
           <span className="hint">
-            supplies {r.before} vs horde {r.horde}
+            supplies {r.before} vs horde ⚔{r.horde}
             {r.diff ? ` · thua ${r.diff} điểm, horde +${r.diff}` : ''}
             {r.eaten ? ` · tiêu ${r.eaten}` : ''} · còn {r.after}
           </span>

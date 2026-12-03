@@ -2,10 +2,13 @@
  * Horde swarm (DM tool): a soft time limit with no real clock. Every long rest of the party, the horde
  * attacks every settlement the DM tracks. Each side is a single score:
  *  - a settlement's score is its supplies; supplies shrink by `decay` after every night (they are eaten);
- *  - the horde's score is one number for the whole region (it hits every settlement at full strength).
- * If the horde's score beats a settlement's, the settlement loses: the difference is taken from its
- * supplies and added to the horde. A settlement whose supplies reach 0 falls. A settlement the player
- * characters fight for that night always wins (no loss), though it still eats its supplies.
+ *  - the horde's score is one number for the whole region. Each night it splits its strength evenly
+ *    between the settlements still standing (any remainder goes to the weakest), so it never hits
+ *    every settlement at full strength.
+ * If a settlement's share of the horde beats its supplies, the settlement loses: the difference is
+ * taken from its supplies and added to the horde. A settlement whose supplies reach 0 falls. A
+ * settlement the player characters fight for that night always wins (its share is wasted), though it
+ * still eats its supplies.
  * Every change is logged with a snapshot so the latest one can be undone.
  */
 
@@ -29,7 +32,7 @@ export interface HordeNightResult {
   settlementId: string;
   /** Supplies before the night. */
   before: number;
-  /** Horde score it faced. */
+  /** Horde points it faced (its share of the split). */
   horde: number;
   outcome: HordeOutcome;
   /** Points the horde won here (0 unless beaten / fell). */
@@ -100,9 +103,29 @@ const snap = (h: HordeState) => ({ horde: h.horde, settlements: h.settlements.ma
 const push = (h: HordeState, e: HordeEvent): HordeEvent[] => [...h.log, e].slice(-HORDE_LOG_MAX);
 
 /**
+ * How the horde splits `horde` points between the standing settlements: an even share each, and the
+ * remainder one point at a time to the weakest (fewest supplies; ties in list order).
+ */
+export function hordeShares(h: Pick<HordeState, 'horde' | 'settlements'>): Map<string, number> {
+  const standing = h.settlements.filter((s) => !s.lost);
+  const out = new Map<string, number>();
+  if (!standing.length) return out;
+  const base = Math.floor(h.horde / standing.length);
+  let rest = h.horde - base * standing.length;
+  for (const s of standing) out.set(s.id, base);
+  const weakest = standing.map((s, i) => ({ s, i })).sort((a, b) => a.s.supplies - b.s.supplies || a.i - b.i);
+  for (const { s } of weakest) {
+    if (rest <= 0) break;
+    out.set(s.id, base + 1);
+    rest--;
+  }
+  return out;
+}
+
+/**
  * One night of the swarm (call it once per party long rest). `defended` = settlements the player
- * characters fight for tonight: the horde is sure to lose there. Every standing settlement faces the
- * horde score from the start of the night, so the order of settlements never matters.
+ * characters fight for tonight: the horde is sure to lose there (its share there is wasted). The split
+ * is fixed from the start of the night, so the order of settlements never matters.
  */
 export function resolveHordeNight(
   h: HordeState,
@@ -111,6 +134,7 @@ export function resolveHordeNight(
 ): HordeState {
   const defended = new Set(opts.defended ?? []);
   const H = h.horde;
+  const shares = hordeShares(h);
   let gain = 0;
   const results: HordeNightResult[] = [];
   const settlements = h.settlements.map((s) => {
@@ -119,9 +143,10 @@ export function resolveHordeNight(
     let outcome: HordeOutcome;
     let diff = 0;
     let left = before;
+    const share = shares.get(s.id) ?? 0;
     if (defended.has(s.id)) outcome = 'defended';
-    else if (H > before) {
-      diff = H - before;
+    else if (share > before) {
+      diff = share - before;
       left = Math.max(0, before - diff);
       gain += diff;
       outcome = 'beaten';
@@ -130,7 +155,7 @@ export function resolveHordeNight(
     const after = left - eaten;
     // out of supplies = it falls, even after a won night (it starved)
     if (after <= 0) outcome = 'fell';
-    results.push({ settlementId: s.id, before, horde: H, outcome, diff, eaten, after });
+    results.push({ settlementId: s.id, before, horde: share, outcome, diff, eaten, after });
     return { ...s, supplies: after, lost: after <= 0 ? true : undefined };
   });
   const next = { ...h, horde: H + gain, settlements };
@@ -174,19 +199,16 @@ export function undoHorde(h: HordeState): HordeState {
   return { ...h, horde: last.snapshot.horde, settlements: h.settlements.map((s) => (old.has(s.id) ? { ...s, supplies: old.get(s.id)!.supplies, lost: old.get(s.id)!.lost } : s)), log: h.log.slice(0, -1) };
 }
 
-/** Nights until a settlement falls if nothing changes (no fights won by the party, horde as it is now). */
-export function nightsLeft(s: HordeSettlement, h: Pick<HordeState, 'horde' | 'decay'>): number {
+/**
+ * Nights until a settlement falls if nothing changes: the whole region is played forward with no
+ * party defence and no supplies brought in (other settlements falling changes the split).
+ */
+export function nightsLeft(s: HordeSettlement, h: Pick<HordeState, 'horde' | 'decay' | 'settlements'>): number {
   if (s.lost) return 0;
-  let sup = s.supplies;
-  let H = h.horde;
+  let cur: HordeState = { horde: h.horde, decay: h.decay, settlements: h.settlements, log: [] };
   for (let n = 1; n <= 99; n++) {
-    if (H > sup) {
-      const diff = H - sup;
-      sup = Math.max(0, sup - diff);
-      H += diff;
-    }
-    sup -= Math.min(sup, s.decay ?? h.decay);
-    if (sup <= 0) return n;
+    cur = { ...resolveHordeNight(cur, {}, { id: 'sim', ts: 0 }), log: [] };
+    if (cur.settlements.find((x) => x.id === s.id)?.lost) return n;
   }
   return Infinity;
 }

@@ -32,7 +32,7 @@ describe('horde swarm actions (server)', () => {
     r.apply(dm, { t: 'hordeAdjust', delta: 1, label: 'NPC chết' } as never);
     r.apply(dm, { t: 'hordeNight', defended: [] } as never);
     expect(r.state.horde!.settlements.find((s) => s.id === 'b')!.lost).toBe(true);
-    expect(r.state.horde!.horde).toBe(12); // 7 + (7 − 2)
+    expect(r.state.horde!.horde).toBe(9); // split 7: A 3, B (weaker) 4 → B loses 4 − 2 = 2
 
     r.apply(dm, { t: 'hordeUndo' } as never);
     expect(sup()).toEqual({ a: 8, b: 2 });
