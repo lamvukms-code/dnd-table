@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { TRAVEL_MODE_VI, type Cinematic, type EncounterResult, type TravelMode } from '@dnd-table/shared';
 import { useStore } from '../store.js';
 
@@ -22,7 +23,8 @@ const MODE_ICON: Record<TravelMode, string> = { walk: '🚶', carriage: '🐎', 
 function CinematicLayerImpl() {
   const c = useStore((s) => s.room?.cinematic ?? null);
   if (!c) return null;
-  return c.kind === 'rest' ? <RestShow key={c.id} c={c} /> : <TravelShow key={c.id} c={c} />;
+  // on <body>, not inside the map, so the show covers the HUD and the floating sheet / dice panels
+  return createPortal(c.kind === 'rest' ? <RestShow key={c.id} c={c} /> : <TravelShow key={c.id} c={c} />, document.body);
 }
 
 /** Local receipt time of this cinematic (per `key`), and whether it is too old to play. */
