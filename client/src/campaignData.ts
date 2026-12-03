@@ -79,6 +79,10 @@ export interface ZoneLayoutRoom {
   y: number;
   w: number;
   h: number;
+  /** Display name when the zone library has no entry for this code. */
+  name?: string;
+  /** Covers a label printed on the DM's map (see MapZone.hotspot). */
+  hotspot?: boolean;
 }
 export interface ZoneLayout {
   chapter: string;

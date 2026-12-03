@@ -1,3 +1,4 @@
+import { isDmMapFile, playerMapFileOf } from '@dnd-table/shared';
 import type { IncomingMessage } from 'node:http';
 import type { NextFunction, Request, Response } from 'express';
 
@@ -12,6 +13,29 @@ const LOOPBACK = /^(::1|127\.\d+\.\d+\.\d+|::ffff:127\.\d+\.\d+\.\d+)$/;
  * The client's IP. A tunnel / reverse proxy (cloudflared, tailscale serve) connects from this machine,
  * so only then are its forwarding headers trusted; a direct client can't spoof them.
  */
+/**
+ * Map files only the DM may load: a labelled "_gm" / "_marked" copy whose players' image exists
+ * (a lone DM image is all anyone has, so it stays public), and the library index (it lists them).
+ * `path` is relative to /maps, e.g. "/campaign/town_gm.webp".
+ */
+export function isDmOnlyMapPath(path: string, exists: (rel: string) => boolean): boolean {
+  let p = path;
+  try {
+    p = decodeURIComponent(path);
+  } catch {
+    /* malformed: test as is */
+  }
+  p = p.split('?')[0];
+  // Windows serves "x_gm.webp::$DATA" (an NTFS stream) as the file itself: no map has a colon, so
+  // treat any as DM-only. Trailing dots/spaces/slashes are dropped by Windows too.
+  if (p.includes(':')) return true;
+  p = p.replace(/[. /\\]+$/, '');
+  if (/(^|\/)index[^/]*\.json$/i.test(p)) return true;
+  if (!isDmMapFile(p)) return false;
+  const player = playerMapFileOf(p).replace(/^\/+/, '');
+  return !player.includes('..') && exists(player);
+}
+
 export function clientIp(req: IncomingMessage): string {
   const remote = req.socket.remoteAddress ?? '';
   if (!LOOPBACK.test(remote)) return remote;

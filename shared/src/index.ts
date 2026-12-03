@@ -51,3 +51,4 @@ export * from './hordeSwarm.js';
 export * from './travel.js';
 export * from './brutalStrike.js';
 export * from './storyCues.js';
+export * from './dmMap.js';

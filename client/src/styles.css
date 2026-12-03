@@ -1252,6 +1252,9 @@ details summary { cursor: pointer; margin-bottom: 6px; color: var(--muted); }
   z-index: 1;
 }
 .zone-rect:hover { filter: brightness(1.35); }
+/* Label hotspot over the DM's labelled map: invisible until hovered — the printed label is the button. */
+.zone-rect.hotspot { border: 2px dashed transparent; background: transparent; border-radius: 4px; cursor: pointer; }
+.zone-rect.hotspot:hover { border-color: #f2c14e; background: rgba(242, 193, 78, 0.18); filter: none; }
 .zone-chip {
   position: absolute;
   top: -1px;

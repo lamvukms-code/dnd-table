@@ -7,7 +7,7 @@ import compression from 'compression';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import { nanoid } from 'nanoid';
 import { Room } from './room.js';
-import { clientIp, rateLimit, RateLimiter, securityHeaders, TokenBucket } from './security.js';
+import { clientIp, isDmOnlyMapPath, rateLimit, RateLimiter, securityHeaders, TokenBucket } from './security.js';
 import { accessConfigFromEnv, AuthIds, isDmAuth, makeAuthResolver, type TableAuth } from './accessAuth.js';
 import { Recordings, type TracksManifest } from './recordings.js';
 import * as soundboard from './soundboard.js';
@@ -179,6 +179,13 @@ const IMG_EXT: Record<string, string> = {
 };
 
 if (existsSync(MAPS_DIR)) {
+  // the DM's labelled maps (and the index listing them) stay off players' screens
+  app.use('/maps', (req, res, next) => {
+    if (!isDmOnlyMapPath(req.path, (rel) => existsSync(join(MAPS_DIR, rel)))) return next();
+    resolveAuth(req)
+      .then((auth) => (isDmAuth(auth, accessCfg) ? next() : res.status(404).end()))
+      .catch(() => res.status(404).end());
+  });
   app.use(
     '/maps',
     express.static(MAPS_DIR, {
@@ -555,8 +562,9 @@ function playerView(): RoomState {
     cinematic: st.cinematic?.kind === 'travel' && st.cinematic.encounter ? { ...st.cinematic, encounter: { ...st.cinematic.encounter, detail: undefined } } : st.cinematic,
     participants: publicParticipants(),
     dmPrompt: null,
+    map: { ...st.map, dmBackgroundUrl: undefined },
     tokens: redact(st.tokens),
-    scenes: (st.scenes ?? []).map((sc) => ({ ...sc, zones: [], tokens: redact(sc.tokens) })),
+    scenes: (st.scenes ?? []).map((sc) => ({ ...sc, map: { ...sc.map, dmBackgroundUrl: undefined }, zones: [], tokens: redact(sc.tokens) })),
     rollLog: rollLogForPlayers(st.rollLog, visibleIds),
     shops: (st.shops ?? []).filter((sh) => sh.open).map((sh) => ({ ...sh, dmNote: undefined })),
     tokenLibrary: (st.tokenLibrary ?? []).filter((e) => !e.dm),

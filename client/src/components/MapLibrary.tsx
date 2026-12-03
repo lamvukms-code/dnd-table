@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { MapRoof } from '@dnd-table/shared';
+import { pairMapFiles, type MapRoof } from '@dnd-table/shared';
 import { useStore } from '../store.js';
 
 interface MapEntry {
@@ -54,16 +54,23 @@ export function MapLibrary({ onClose }: { onClose: () => void }) {
   }, [maps, q]);
 
   const url = (m: MapEntry) => `/maps/${m.file}`;
-  const patch = (m: MapEntry) => ({
-    name: m.name.replace(/^\d+\.\s*/, ''),
-    backgroundUrl: url(m),
-    cols: m.cols ?? 24,
-    rows: m.rows ?? 16,
-    showGrid: m.grid,
-    // Always sent (an empty list too) so switching to a roofless map clears the previous roofs.
-    roofs: (m.roofs ?? []).map(({ file, ...r }) => ({ ...r, url: `/maps/${file}` })),
-    roofOverride: {},
-  });
+  const patch = (m: MapEntry) => {
+    // Players get the plain image; the pack's labelled "_gm" copy (if any) goes to the DM only
+    // (`''` clears a DM copy left over from the previous map).
+    const pair = pairMapFiles(m.file, (maps ?? []).map((x) => x.file));
+    return {
+      // Players see the scene name too: take it from the players' entry, not "(GM — có nhãn)".
+      name: ((maps ?? []).find((x) => x.file === pair.player) ?? m).name.replace(/^\d+\.\s*/, ''),
+      backgroundUrl: `/maps/${pair.player}`,
+      dmBackgroundUrl: pair.dm ? `/maps/${pair.dm}` : '',
+      cols: m.cols ?? 24,
+      rows: m.rows ?? 16,
+      showGrid: m.grid,
+      // Always sent (an empty list too) so switching to a roofless map clears the previous roofs.
+      roofs: (m.roofs ?? []).map(({ file, ...r }) => ({ ...r, url: `/maps/${file}` })),
+      roofOverride: {},
+    };
+  };
 
   function useHere(m: MapEntry) {
     send({ t: 'updateMap', patch: patch(m) });

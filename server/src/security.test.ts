@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IncomingMessage } from 'node:http';
-import { clientIp, RateLimiter, TokenBucket } from './security.js';
+import { clientIp, isDmOnlyMapPath, RateLimiter, TokenBucket } from './security.js';
 
 const req = (remote: string, headers: Record<string, string> = {}) =>
   ({ socket: { remoteAddress: remote }, headers }) as unknown as IncomingMessage;
@@ -33,5 +33,26 @@ describe('TokenBucket', () => {
     expect([b.take(t0), b.take(t0), b.take(t0), b.take(t0)]).toEqual([true, true, true, false]);
     expect(b.take(t0 + 1000)).toBe(true);
     expect(b.take(t0 + 1000)).toBe(false);
+  });
+});
+
+describe('isDmOnlyMapPath', () => {
+  const have = new Set(['campaign/a.webp', 'campaign/a_gm.webp', 'odd/c_gm.webp']);
+  const exists = (rel: string) => have.has(rel);
+  it('hides a DM copy that has a players image, and the library index', () => {
+    expect(isDmOnlyMapPath('/campaign/a_gm.webp', exists)).toBe(true);
+    expect(isDmOnlyMapPath('/campaign/A_GM.webp'.replace('A_GM', 'a_gm'), exists)).toBe(true);
+    expect(isDmOnlyMapPath('/campaign/a%5Fgm.webp', exists)).toBe(true); // percent-encoded underscore
+    expect(isDmOnlyMapPath('/index.json', exists)).toBe(true);
+    expect(isDmOnlyMapPath('/index-20261127-dd.backup.json', exists)).toBe(true);
+    // Windows path tricks that still open the DM file
+    expect(isDmOnlyMapPath('/campaign/a_gm.webp::$DATA', exists)).toBe(true);
+    expect(isDmOnlyMapPath('/campaign/a_gm.webp. ', exists)).toBe(true);
+    expect(isDmOnlyMapPath('/campaign/a_gm.webp/', exists)).toBe(true);
+  });
+  it('leaves players images and lone DM images public', () => {
+    expect(isDmOnlyMapPath('/campaign/a.webp', exists)).toBe(false);
+    expect(isDmOnlyMapPath('/odd/c_gm.webp', exists)).toBe(false);
+    expect(isDmOnlyMapPath('/campaign/roofs/s1.webp', exists)).toBe(false);
   });
 });

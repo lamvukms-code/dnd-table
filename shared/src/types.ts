@@ -1205,6 +1205,9 @@ export interface TurnUsed {
 export interface BattleMap {
   name: string;
   backgroundUrl?: string;
+  /** The DM's copy of the same map (area labels, secret doors…): shown to the DM instead of
+   *  `backgroundUrl`, never sent to players. Same size/grid as the players' image. */
+  dmBackgroundUrl?: string;
   gridSize: number; // px per cell on the reference image
   cols: number;
   rows: number;
@@ -1271,6 +1274,9 @@ export interface MapZone {
    *  `readAloud` in the popup — shown below it in the normal (non-boxed) style. */
   dmNotes?: string;
   source?: string; // attribution, e.g. "The Crooked Moon — chương 11"
+  /** A click target laid over a label already printed on the DM's map image: drawn invisible
+   *  (outline on hover) while the DM's labelled map is shown, as a normal zone otherwise. */
+  hotspot?: boolean;
 }
 
 /**

@@ -102,7 +102,7 @@ import { LIGHT_ICON } from './LightChip.js';
 import { FogCanvas, FogTools, TokenSightFields, WallLayer, useVision, type FogTool } from './FogLayer.js';
 import { VfxLayer } from './VfxLayer.js';
 import { DiceLayer } from './DiceLayer.js';
-import { brutalStrikeEligible, isBossToken, tokenSeen } from '@dnd-table/shared';
+import { brutalStrikeEligible, dmMapCandidates, isBossToken, playerMapFileOf, tokenSeen } from '@dnd-table/shared';
 
 /** The imported map pack's own file id, e.g. "gl_3_1_the_keep_20x24" — derived from
  *  `backgroundUrl` (`/maps/battlemaps/<id>.webp`, see MapLibrary.tsx) so a known zone layout can
@@ -110,7 +110,16 @@ import { brutalStrikeEligible, isBossToken, tokenSeen } from '@dnd-table/shared'
 function mapIdFromBackgroundUrl(url: string | undefined): string | null {
   if (!url) return null;
   const file = url.split('/').pop();
-  return file ? file.replace(/\.\w+$/, '') : null;
+  return file ? playerMapFileOf(file).replace(/\.\w+$/, '') : null;
+}
+
+const PLAYER_PREVIEW_KEY = 'dnd-table.dmPlayerMapPreview';
+function readPlayerPreview(): boolean {
+  try {
+    return localStorage.getItem(PLAYER_PREVIEW_KEY) === '1';
+  } catch {
+    return false;
+  }
 }
 
 const CELL = 56; // display px per grid cell
@@ -337,6 +346,21 @@ function BattleMapImpl() {
   const [drawRect, setDrawRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const zoneDragStart = useRef<{ x: number; y: number } | null>(null);
   const [zonePopup, setZonePopup] = useState<ZonePopupState>(null);
+  // DM's labelled copy of the map (players never receive `dmBackgroundUrl`). The DM can flip to the
+  // players' image to see what the table sees; label hotspots only make sense over the labelled one.
+  const [playerPreview, setPlayerPreview] = useState(readPlayerPreview);
+  const showDmMap = isDm && !!map.dmBackgroundUrl && !playerPreview;
+  const boardImage = showDmMap ? map.dmBackgroundUrl : map.backgroundUrl;
+  function togglePlayerPreview() {
+    setPlayerPreview((v) => {
+      try {
+        localStorage.setItem(PLAYER_PREVIEW_KEY, v ? '0' : '1');
+      } catch {
+        /* storage blocked: toggle for this tab only */
+      }
+      return !v;
+    });
+  }
   const [zoom, setZoom] = useState(1);
   const zoomRef = useRef(1);
   const pan = useRef({ x: 0, y: 0 });
@@ -878,6 +902,19 @@ function BattleMapImpl() {
             >
               <IconRoomPlan />
             </button>
+            {map.dmBackgroundUrl && (
+              <button
+                className={`mt-btn ${showDmMap ? 'on' : ''}`}
+                onClick={togglePlayerPreview}
+                title={
+                  showDmMap
+                    ? 'Đang xem bản DM có nhãn (người chơi chỉ thấy bản không nhãn) — bấm để xem bản của người chơi'
+                    : 'Đang xem bản của người chơi — bấm để về bản DM có nhãn'
+                }
+              >
+                🏷
+              </button>
+            )}
             <details className="mt-item" {...MT_GROUP}>
               <summary className="mt-btn" title="Bản đồ & cảnh: lưới, ảnh nền, sương mù…">
                 <IconCog />
@@ -991,7 +1028,7 @@ function BattleMapImpl() {
           style={{
             width: map.cols * CELL,
             height: map.rows * CELL,
-            backgroundImage: map.backgroundUrl ? `url(${map.backgroundUrl})` : undefined,
+            backgroundImage: boardImage ? `url(${boardImage})` : undefined,
             backgroundSize: '100% 100%',
             transform: cameraTransform(),
             transformOrigin: '0 0',
@@ -1130,45 +1167,50 @@ function BattleMapImpl() {
             />
           )}
 
-          {zones.map((z) => (
-            <div
-              key={z.id}
-              className="zone-rect"
-              style={{
-                left: z.x * CELL,
-                top: z.y * CELL,
-                width: z.w * CELL,
-                height: z.h * CELL,
-                borderColor: z.color,
-                background: `${z.color}22`,
-                pointerEvents: zoneDraw ? 'none' : 'auto',
-              }}
-              onPointerDown={(e) => {
-                // A zone sits on top of the board and would otherwise swallow the drag-to-pan
-                // gesture whenever it starts over one — let it pan too, same as empty board (see
-                // `panDrag`); `onClick` below only opens the popup when it wasn't actually a drag.
-                if (zoneDraw || castingSpell || castingMonsterSpell || aoe || e.button !== 0) return;
-                e.stopPropagation();
-                startPan(e);
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                if (suppressBoardClick.current) {
-                  suppressBoardClick.current = false;
-                  return;
-                }
-                if (castingSpell || groupMode || aoe) return;
-                setZonePopup({ kind: 'existing', zone: z });
-              }}
-              title={`${z.code ? z.code + ' — ' : ''}${z.name}`}
-            >
-              {(z.code || z.name) && (
-                <span className="zone-chip" style={{ background: z.color }}>
-                  {z.code || z.name}
-                </span>
-              )}
-            </div>
-          ))}
+          {zones.map((z) => {
+            // A label hotspot sits over a name printed on the DM's map: invisible there (the label
+            // is the button), an ordinary zone over the players' image.
+            const hot = !!z.hotspot && showDmMap;
+            return (
+              <div
+                key={z.id}
+                className={`zone-rect${hot ? ' hotspot' : ''}`}
+                style={{
+                  left: z.x * CELL,
+                  top: z.y * CELL,
+                  width: z.w * CELL,
+                  height: z.h * CELL,
+                  borderColor: hot ? undefined : z.color,
+                  background: hot ? undefined : `${z.color}22`,
+                  pointerEvents: zoneDraw ? 'none' : 'auto',
+                }}
+                onPointerDown={(e) => {
+                  // A zone sits on top of the board and would otherwise swallow the drag-to-pan
+                  // gesture whenever it starts over one — let it pan too, same as empty board (see
+                  // `panDrag`); `onClick` below only opens the popup when it wasn't actually a drag.
+                  if (zoneDraw || castingSpell || castingMonsterSpell || aoe || e.button !== 0) return;
+                  e.stopPropagation();
+                  startPan(e);
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (suppressBoardClick.current) {
+                    suppressBoardClick.current = false;
+                    return;
+                  }
+                  if (castingSpell || groupMode || aoe) return;
+                  setZonePopup({ kind: 'existing', zone: z });
+                }}
+                title={`${z.code ? z.code + ' — ' : ''}${z.name}`}
+              >
+                {!hot && (z.code || z.name) && (
+                  <span className="zone-chip" style={{ background: z.color }}>
+                    {z.code || z.name}
+                  </span>
+                )}
+              </div>
+            );
+          })}
 
           {drawRect && (
             <div
@@ -1425,7 +1467,7 @@ function MapToolbar() {
         t: 'zoneUpsert',
         zone: {
           id: nanoIdish(),
-          name: lib?.name ?? r.code,
+          name: lib?.name ?? r.name ?? r.code,
           code: r.code,
           x: r.x,
           y: r.y,
@@ -1435,9 +1477,31 @@ function MapToolbar() {
           readAloud: lib?.readAloud ?? '',
           dmNotes: lib?.dmNotes ?? '',
           source: lib?.source,
+          ...(r.hotspot ? { hotspot: true } : {}),
         },
       });
     }
+  }
+
+  const [dmProbe, setDmProbe] = useState('');
+  /** Look for the pack's labelled copy next to the players' image ("x_gm.webp" / "x_marked.webp"). */
+  async function findDmCopy() {
+    const bg = map.backgroundUrl;
+    if (!bg) return;
+    setDmProbe('Đang tìm…');
+    for (const url of dmMapCandidates(bg)) {
+      try {
+        const r = await fetch(url, { method: 'HEAD', credentials: 'same-origin' });
+        if (r.ok && (r.headers.get('content-type') ?? '').startsWith('image/')) {
+          send({ t: 'updateMap', patch: { dmBackgroundUrl: url } });
+          setDmProbe('');
+          return;
+        }
+      } catch {
+        /* try the next name */
+      }
+    }
+    setDmProbe('Không thấy bản có nhãn (_gm / _marked) cạnh ảnh nền này');
   }
 
   // Auto grid: keep rows in step with the background's aspect ratio.
@@ -1463,6 +1527,17 @@ function MapToolbar() {
           loadAspect(url);
         }}
       />
+      <ImageField
+        label="Nền DM (có nhãn, người chơi không thấy)"
+        value={map.dmBackgroundUrl}
+        onChange={(url) => send({ t: 'updateMap', patch: { dmBackgroundUrl: url ?? '' } })}
+      />
+      {!map.dmBackgroundUrl && map.backgroundUrl && dmMapCandidates(map.backgroundUrl).length > 0 && (
+        <button className="link" title="Tìm bản _gm / _marked cùng tên với ảnh nền" onClick={findDmCopy}>
+          🏷 Dùng bản GM có nhãn
+        </button>
+      )}
+      {dmProbe && <span className="muted">{dmProbe}</span>}
       <label>
         Ô ngang
         <input
