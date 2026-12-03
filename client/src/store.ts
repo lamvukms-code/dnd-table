@@ -104,6 +104,7 @@ import {
 import { nativeDiceEnabled } from './dice3d/hold.js';
 import { shareStructure } from './share.js';
 import { playOneShot, stopOneShots } from './soundboard.js';
+import { playStory, stopStory } from './storySound.js';
 
 const PID_KEY = 'dnd-table.participantId';
 const SECRET_KEY = 'dnd-table.secret';
@@ -359,8 +360,13 @@ export const useStore = create<StoreState>((set, get) => {
         // the recording window doesn't play it: the DM's own tab does, and the recorder hears that
         const clip = STREAM_MODE ? undefined : get().room?.soundboard?.sounds.find((x) => x.id === event.id);
         if (clip) playOneShot(clip);
+      } else if (event.t === 'storyFx') {
+        if (!STREAM_MODE) playStory(event.cue);
       } else if (event.t === 'sfxStop') {
-        if (!STREAM_MODE) stopOneShots();
+        if (!STREAM_MODE) {
+          stopOneShots();
+          stopStory();
+        }
       } else if (event.t === 'welcome') {
         // the server runs a newer build than this tab: load it (once, so a mismatch can't loop)
         if (event.protocol > PROTOCOL_VERSION) {

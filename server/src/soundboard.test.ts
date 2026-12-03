@@ -56,6 +56,20 @@ describe('soundboard', () => {
     expect(s.soundboard!.sounds.map((x) => x.id)).toEqual(['rain', 'boom']);
   });
 
+  it('storytelling cues: DM only, known ids only, go out as their own event, spam dropped', () => {
+    const s = room();
+    expect(applySoundboard(s, dm, { t: 'storyFx', cue: 'bell-toll' }, 1000)).toEqual({ story: 'bell-toll' });
+    expect(applySoundboard(s, dm, { t: 'storyFx', cue: 'thunder' }, 1050)).toEqual({}); // within 150ms
+    expect(applySoundboard(s, dm, { t: 'storyFx', cue: 'thunder' }, 1200)).toEqual({ story: 'thunder' });
+    expect(applySoundboard(s, dm, { t: 'storyFx', cue: 'rickroll' }, 2000).error).toBeTruthy();
+    // players can't, even when allowed to press the board's clips
+    applySoundboard(s, dm, { t: 'sbSettings', playersCanPlay: true });
+    expect(applySoundboard(s, player, { t: 'storyFx', cue: 'bell-toll' }, 3000).error).toBeTruthy();
+    expect(applySoundboard(s, player, { t: 'sbPlay', id: 'boom' }, 3000).play).toBeTruthy(); // control
+    // nothing is saved for a cue
+    expect(s.soundboard!.looping ?? []).toEqual([]);
+  });
+
   it('only real audio files are accepted', () => {
     expect(audioExt('audio/mpeg', 'x.bin')).toBe('mp3');
     expect(audioExt('', 'Tavern.OPUS')).toBe('ogg');

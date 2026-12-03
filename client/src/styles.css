@@ -2340,3 +2340,9 @@ label.tp-row > input, label.tp-row > select { flex: 1; min-width: 0; }
 .tp-entry { display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid rgba(128, 128, 128, 0.3); border-radius: 6px; }
 .tp-entry textarea { width: 100%; resize: vertical; font: inherit; font-size: 13px; }
 .tp-tables .tp-list { max-height: 60vh; }
+.sbd-tabs { display: flex; gap: 4px; padding: 6px 10px 0; border-bottom: 1px solid var(--line); }
+.sbd-tabs button { font-size: 12px; padding: 4px 10px; border-radius: 6px 6px 0 0; border-bottom: none; opacity: 0.75; }
+.sbd-tabs button.on { opacity: 1; border-color: var(--accent); color: var(--accent); }
+.sbd-solo { flex-direction: row; align-items: center; gap: 4px; font-size: 12px; margin-left: auto; }
+.sbd-story-group h4 { margin: 8px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.sbd-tile.solo { border-style: dashed; }

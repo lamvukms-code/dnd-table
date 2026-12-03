@@ -1,8 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { IconLyre } from './Icons.js';
-import type { SoundboardSound } from '@dnd-table/shared';
+import { STORY_CUES, STORY_GROUPS, type SoundboardSound } from '@dnd-table/shared';
 import { useStore } from '../store.js';
 import { getBoardVolume, setBoardVolume, uploadSound } from '../soundboard.js';
+import { playStory } from '../storySound.js';
+
+const TAB_KEY = 'dnd-table.soundboardTab';
+function storedTab(): 'clips' | 'story' {
+  try {
+    return localStorage.getItem(TAB_KEY) === 'story' ? 'story' : 'clips';
+  } catch {
+    return 'clips';
+  }
+}
 
 /**
  * 🔊 Soundboard in the top-left action bar, like Discord's but with no cap on clips: press a clip and
@@ -45,6 +55,16 @@ function SoundboardWindow({ onClose }: { onClose: () => void }) {
   const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [tabPick, setTabPick] = useState(storedTab);
+  const tab = isDm ? tabPick : 'clips';
+  const pickTab = (t: 'clips' | 'story') => {
+    setTabPick(t);
+    try {
+      localStorage.setItem(TAB_KEY, t);
+    } catch {
+      /* storage blocked */
+    }
+  };
   const fileRef = useRef<HTMLInputElement>(null);
   const sounds = sb?.sounds ?? [];
   const looping = new Set(sb?.looping ?? []);
@@ -107,6 +127,26 @@ function SoundboardWindow({ onClose }: { onClose: () => void }) {
         </button>
       </div>
 
+      {isDm && (
+        <div className="sbd-tabs" role="tablist">
+          <button role="tab" aria-selected={tab === 'clips'} className={tab === 'clips' ? 'on' : ''} onClick={() => pickTab('clips')}>
+            🔈 Clip của bàn
+          </button>
+          <button
+            role="tab"
+            aria-selected={tab === 'story'}
+            className={tab === 'story' ? 'on' : ''}
+            onClick={() => pickTab('story')}
+            title="Hiệu ứng có sẵn để DM bấm khi kể chuyện, không cần tải file. Chỉ DM thấy tab này."
+          >
+            🎭 Kể chuyện
+          </button>
+        </div>
+      )}
+      {tab === 'story' ? (
+        <StoryBoard />
+      ) : (
+        <>
       <div className="sbd-bar">
         {sounds.length > 8 && <input className="sbd-search" placeholder="Tìm…" value={filter} onChange={(e) => setFilter(e.target.value)} />}
         {canPlay && (
@@ -176,7 +216,45 @@ function SoundboardWindow({ onClose }: { onClose: () => void }) {
           </div>
         )}
       </div>
+        </>
+      )}
     </div>
+  );
+}
+
+/** DM only: the storytelling cues, synthesised on every screen (players hear them, never see this). */
+function StoryBoard() {
+  const send = useStore((s) => s.send);
+  const [solo, setSolo] = useState(false);
+  const press = (id: string) => (solo ? playStory(id) : send({ t: 'storyFx', cue: id }));
+  return (
+    <>
+      <div className="sbd-bar">
+        <button onClick={() => send({ t: 'sbStop' })} title="Dừng mọi âm thanh đang phát cho cả bàn">
+          ⏹ Dừng hết
+        </button>
+        <label className="chk sbd-solo" title="Bật lên thì bấm hiệu ứng chỉ phát trên máy DM, để nghe thử trước">
+          <input type="checkbox" checked={solo} onChange={(e) => setSolo(e.target.checked)} />
+          🎧 Chỉ mình tôi nghe thử
+        </label>
+      </div>
+      <div className="sbd-body">
+        <p className="muted sbd-empty">{solo ? 'Đang nghe thử: chỉ máy DM phát.' : 'Bấm là cả bàn cùng nghe. Người chơi không thấy bảng này.'}</p>
+        {STORY_GROUPS.map((g) => (
+          <section key={g.id} className="sbd-story-group">
+            <h4>{g.name}</h4>
+            <div className="sbd-grid">
+              {STORY_CUES.filter((c) => c.group === g.id).map((c) => (
+                <button key={c.id} className={`sbd-tile ${solo ? 'solo' : ''}`} title={`${c.hint}${solo ? ' (chỉ mình bạn nghe)' : ' — cả bàn cùng nghe'}`} onClick={() => press(c.id)}>
+                  <span className="sbd-emoji">{c.emoji}</span>
+                  <span className="sbd-name">{c.name}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    </>
   );
 }
 

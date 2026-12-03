@@ -19,7 +19,7 @@ type Stop = () => void;
 const noop: Stop = () => {};
 
 let noiseBuf: AudioBuffer | null = null;
-function noise(c: AudioContext): AudioBuffer {
+export function noise(c: AudioContext): AudioBuffer {
   if (!noiseBuf) {
     noiseBuf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const d = noiseBuf.getChannelData(0);
@@ -29,10 +29,10 @@ function noise(c: AudioContext): AudioBuffer {
 }
 
 /** A cue's own output: fades in, and `stop` fades it out and frees it. */
-function bus(c: AudioContext, level = 1) {
+export function bus(c: AudioContext, level = 1, dest?: AudioNode) {
   const g = c.createGain();
   g.gain.value = level;
-  g.connect(sfxOut() ?? c.destination);
+  g.connect(dest ?? sfxOut() ?? c.destination);
   let stopped = false;
   return {
     g,
@@ -53,7 +53,7 @@ function env(g: GainNode, t: number, peak: number, attack: number, decay: number
   g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
 }
-function tone(c: AudioContext, out: AudioNode, t: number, dur: number, peak: number, f0: number, f1 = f0, type: OscillatorType = 'sine', attack = 0.005) {
+export function tone(c: AudioContext, out: AudioNode, t: number, dur: number, peak: number, f0: number, f1 = f0, type: OscillatorType = 'sine', attack = 0.005) {
   const o = c.createOscillator();
   o.type = type;
   o.frequency.setValueAtTime(f0, t);
@@ -64,7 +64,7 @@ function tone(c: AudioContext, out: AudioNode, t: number, dur: number, peak: num
   o.start(t);
   o.stop(t + attack + dur + 0.05);
 }
-function hiss(c: AudioContext, out: AudioNode, t: number, dur: number, peak: number, type: BiquadFilterType, f0: number, f1?: number, q = 1, attack = 0.01) {
+export function hiss(c: AudioContext, out: AudioNode, t: number, dur: number, peak: number, type: BiquadFilterType, f0: number, f1?: number, q = 1, attack = 0.01) {
   const s = c.createBufferSource();
   s.buffer = noise(c);
   s.loop = true;
@@ -110,7 +110,7 @@ function hum(c: AudioContext, out: AudioNode, level: number, type: BiquadFilterT
     }
   };
 }
-function sample(c: AudioContext, out: AudioNode, t: number, re: RegExp, vol: number, rate = 1): boolean {
+export function sample(c: AudioContext, out: AudioNode, t: number, re: RegExp, vol: number, rate = 1): boolean {
   const url = clipUrl(re);
   if (!url) return false;
   void loadClip(url).then((buf) => {

@@ -259,6 +259,8 @@ export type ClientAction =
   /** Soundboard (DM): edit a clip / remove it / let players press the clips. Upload: POST /soundboard/upload. */
   | { t: 'sbUpdate'; id: string; patch: { name?: string; emoji?: string; volume?: number; loop?: boolean } }
   | { t: 'sbRemove'; id: string }
+  /** DM: play one storytelling cue (STORY_CUES id) for the whole table. Stopped by `sbStop` like the clips. */
+  | { t: 'storyFx'; cue: string }
   | { t: 'sbMove'; id: string; to: number }
   | { t: 'sbSettings'; playersCanPlay: boolean }
   /** Standard actions of a turn (the client spends the economy): Dodge, Disengage, Hide (a Stealth roll vs
@@ -380,6 +382,8 @@ export type ServerEvent =
   | { t: 'speaking'; ids: string[] }
   /** Soundboard: play this one-shot clip now (`by` = who pressed it). Looping clips ride in `state.soundboard.looping`. */
   | { t: 'sfx'; id: string; by: string }
+  /** DM's storytelling cue (STORY_CUES id): every screen synthesises it now. */
+  | { t: 'storyFx'; cue: string }
   /** Soundboard: stop every one-shot clip still playing. */
   | { t: 'sfxStop' }
   /** Only what changed since this client's last push (see statePatch.ts). */

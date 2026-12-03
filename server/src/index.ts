@@ -1002,7 +1002,13 @@ wss.on('connection', (ws, req) => {
           /* already gone */
         }
       }
-      const ev: ServerEvent | null = r.play ? { t: 'sfx', id: r.play.id, by: actor.id } : r.stopAll ? { t: 'sfxStop' } : null;
+      const ev: ServerEvent | null = r.play
+        ? { t: 'sfx', id: r.play.id, by: actor.id }
+        : r.story
+          ? { t: 'storyFx', cue: r.story }
+          : r.stopAll
+            ? { t: 'sfxStop' }
+            : null;
       if (ev) {
         const msg = JSON.stringify(ev);
         for (const other of sockets.keys()) if (other.readyState === WebSocket.OPEN) other.send(msg);

@@ -1,3 +1,4 @@
+import { isStoryCue } from '@dnd-table/shared';
 import type { ClientAction, Participant, RoomState, SoundboardSound, SoundboardState } from '@dnd-table/shared';
 
 /**
@@ -12,8 +13,8 @@ export const MAX_BYTES = 25 * 1024 * 1024;
 export const MAX_SOUNDS = 500;
 export const MAX_TOTAL_BYTES = 3 * 1024 * 1024 * 1024;
 
-export type SoundboardAction = Extract<ClientAction, { t: 'sbPlay' | 'sbStop' | 'sbUpdate' | 'sbRemove' | 'sbMove' | 'sbSettings' }>;
-const SB_ACTIONS = new Set<string>(['sbPlay', 'sbStop', 'sbUpdate', 'sbRemove', 'sbMove', 'sbSettings']);
+export type SoundboardAction = Extract<ClientAction, { t: 'sbPlay' | 'sbStop' | 'sbUpdate' | 'sbRemove' | 'sbMove' | 'sbSettings' | 'storyFx' }>;
+const SB_ACTIONS = new Set<string>(['sbPlay', 'sbStop', 'sbUpdate', 'sbRemove', 'sbMove', 'sbSettings', 'storyFx']);
 export const isSoundboardAction = (a: ClientAction): a is SoundboardAction => SB_ACTIONS.has(a.t);
 
 /** File extension by declared type, then by file name — only real audio containers. */
@@ -88,6 +89,8 @@ export interface SoundboardResult {
   changed?: boolean;
   /** Tell everyone to play this one-shot clip now. */
   play?: SoundboardSound;
+  /** Tell everyone to play this storytelling cue now. */
+  story?: string;
   /** Tell everyone to stop their one-shot clips. */
   stopAll?: boolean;
   /** The file of a removed clip (to delete from disk). */
@@ -119,6 +122,15 @@ export function applySoundboard(state: RoomState, actor: Participant, a: Soundbo
         return { changed: true };
       }
       return { play: s };
+    }
+    case 'storyFx': {
+      if (!isDm) return { error: 'Chỉ DM phát được hiệu ứng kể chuyện' };
+      if (!isStoryCue(a.cue)) return { error: 'Không có hiệu ứng này' };
+      let lastPlay = lastPlays.get(sb);
+      if (!lastPlay) lastPlays.set(sb, (lastPlay = new Map()));
+      if (now - (lastPlay.get(actor.id) ?? 0) < 150) return {};
+      lastPlay.set(actor.id, now);
+      return { story: a.cue };
     }
     case 'sbStop': {
       if (!isDm && !sb.playersCanPlay) return { error: 'DM chưa cho người chơi bấm soundboard' };

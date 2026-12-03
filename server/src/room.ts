@@ -5737,6 +5737,7 @@ export class Room {
       case 'sbRemove':
       case 'sbMove':
       case 'sbSettings':
+      case 'storyFx':
         // the soundboard is handled by the socket layer (index.ts → soundboard.ts)
         return null;
 
