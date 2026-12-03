@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TRAVEL_MODE_VI, type Cinematic, type EncounterResult, type TravelMode } from '@dnd-table/shared';
 import { useStore } from '../store.js';
+import { ambushStinger, arriveChime, restSound, travelLoop } from '../cineSound.js';
 
 type Travel = Extract<Cinematic, { kind: 'travel' }>;
 type Rest = Extract<Cinematic, { kind: 'rest' }>;
@@ -41,6 +42,8 @@ function RestShow({ c }: { c: Rest }) {
   const send = useStore((s) => s.send);
   const { stale } = useReceived(c.id, c.startedAt, c.durationMs);
   const [done, setDone] = useState(stale);
+  // campfire / night / dawn for as long as the show runs (not for a show that was already over)
+  useEffect(() => (stale ? undefined : restSound(c.rest, c.durationMs)), [stale, c.rest, c.durationMs]);
   useEffect(() => {
     if (done) return;
     const t = window.setTimeout(() => {
@@ -116,6 +119,18 @@ function TravelShow({ c }: { c: Travel }) {
     return () => window.clearTimeout(t);
   }, [isDm, c.seq, c.pausedAt, c.base, c.durationMs, send]);
 
+  const stopped = c.pausedAt !== undefined && !!c.encounter?.hit;
+  const arrived = p >= 1 && !stopped;
+  const moving = !stale && c.pausedAt === undefined && !arrived;
+  // footsteps / hooves / oars while the party moves; a stinger when stopped; a bell on arrival
+  useEffect(() => (moving ? travelLoop(c.mode) : undefined), [moving, c.mode, c.seq]);
+  useEffect(() => {
+    if (!stale && stopped) ambushStinger();
+  }, [stale, stopped, c.encounter?.at]);
+  useEffect(() => {
+    if (!stale && arrived) arriveChime();
+  }, [stale, arrived]);
+
   if (stale) return null;
 
   const W = c.onMap ? size.w : 1000;
@@ -128,8 +143,6 @@ function TravelShow({ c }: { c: Travel }) {
   const at = routeAt(a, b, ctl, p);
   const d = `M ${a.x} ${a.y} Q ${ctl.x} ${ctl.y} ${b.x} ${b.y}`;
   const r = Math.max(W, H) / 90;
-  const stopped = c.pausedAt !== undefined && c.encounter?.hit;
-  const arrived = p >= 1 && !stopped;
   const label = (x: number, y: number, text: string, cls: string) => (
     <g className={`cine-pin ${cls}`} transform={`translate(${x} ${y})`}>
       <circle r={r * 0.9} />

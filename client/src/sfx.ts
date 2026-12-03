@@ -19,7 +19,7 @@ let noise: AudioBuffer | null = null;
 const files = new Map<string, Promise<AudioBuffer | null>>();
 let queueEnd = 0;
 
-function audio(): AudioContext | null {
+export function audio(): AudioContext | null {
   if (typeof window === 'undefined' || !('AudioContext' in window)) return null;
   if (!ctx) {
     ctx = new AudioContext();
@@ -40,12 +40,16 @@ function audio(): AudioContext | null {
 
 const manifestMods = import.meta.glob('./data/soundManifest.json', { eager: true });
 const manifest = ((Object.values(manifestMods)[0] as { default?: unknown } | undefined)?.default ?? {}) as Record<string, string[]>;
+/** The effects bus (its gain follows the SFX volume); null until `audio()` has run. */
+export function sfxOut(): GainNode | null {
+  return master;
+}
 /** A clip from the server's sound folders by file-name pattern (random among matches). */
-function clipUrl(re: RegExp): string | undefined {
+export function clipUrl(re: RegExp): string | undefined {
   const all = [...(manifest.combat ?? []), ...(manifest.magic ?? []), ...(manifest.monster ?? [])].filter((u) => re.test(u));
   return all.length ? all[Math.floor(Math.random() * all.length)] : undefined;
 }
-function loadClip(url: string): Promise<AudioBuffer | null> {
+export function loadClip(url: string): Promise<AudioBuffer | null> {
   let p = files.get(url);
   if (!p) {
     p = fetch(url)
@@ -63,7 +67,7 @@ function env(g: GainNode, t: number, peak: number, attack: number, decay: number
   g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
 }
-function noiseBurst(t: number, dur: number, peak: number, filter: { type: BiquadFilterType; f0: number; f1?: number; q?: number }) {
+export function noiseBurst(t: number, dur: number, peak: number, filter: { type: BiquadFilterType; f0: number; f1?: number; q?: number }) {
   const c = ctx!;
   const src = c.createBufferSource();
   src.buffer = noise;
@@ -79,7 +83,7 @@ function noiseBurst(t: number, dur: number, peak: number, filter: { type: Biquad
   src.start(t, Math.random());
   src.stop(t + dur + 0.05);
 }
-function tone(t: number, dur: number, peak: number, f0: number, f1: number = f0, type: OscillatorType = 'sine', detune = 0) {
+export function tone(t: number, dur: number, peak: number, f0: number, f1: number = f0, type: OscillatorType = 'sine', detune = 0) {
   const c = ctx!;
   const o = c.createOscillator();
   o.type = type;

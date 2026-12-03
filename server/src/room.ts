@@ -1,6 +1,9 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { nanoid } from 'nanoid';
+
+/** How many recent level-ups the room keeps for the celebration animation. */
+const LEVEL_UP_FX_KEEP = 8;
 import { addShopPurchase, formatCp, lockFeaturePicks, payFromPurse, shopPriceCp, trickGroups } from '@dnd-table/shared';
 import {
   addFaction,
@@ -275,6 +278,7 @@ export class Room {
           if (migrated.horde) migrated.horde = normalizeHorde(migrated.horde);
           if (migrated.travel) migrated.travel = normalizeTravel(migrated.travel);
           migrated.cinematic = null; // an animation never outlives a restart
+          migrated.levelUpFx = [];
           for (const scene of migrated.scenes ?? []) {
             scene.zones ??= []; // added after schema 6 — default before aliasing, so `state.zones` isn't left undefined
             scene.tokens.forEach((t) => {
@@ -3564,6 +3568,10 @@ export class Room {
         const conTxt = `${hp.conMod >= 0 ? '+' : '−'}${Math.abs(hp.conMod)}`;
         const pityTxt = hp.second !== undefined ? ` — ra 1 → roll lại (luật pity): ${hp.second}` : '';
         const toughGain = (leveled.toughBonus ?? 0) - (sheet.toughBonus ?? 0);
+        this.state.levelUpFx = [
+          ...(this.state.levelUpFx ?? []),
+          { id: nanoid(8), ts: Date.now(), sheetId: leveled.id, name: leveled.name, from: before, to: before + 1, className: className || '', hpGain: hp.gain + Math.max(0, toughGain), maxHp: leveled.maxHp },
+        ].slice(-LEVEL_UP_FX_KEEP);
         this.pushRoll({
           id: nanoid(8),
           ts: Date.now(),

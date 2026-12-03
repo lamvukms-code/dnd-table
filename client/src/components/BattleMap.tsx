@@ -83,6 +83,7 @@ import {
 import { STREAM_MODE, useStore } from '../store.js';
 import { MoonRiseLayer } from './MoonRiseLayer.js';
 import { CinematicLayer } from './CinematicLayer.js';
+import { LevelUpLayer } from './LevelUpLayer.js';
 import { moonSubjectOf } from '../moonClient.js';
 import { ImageField } from './ImageField.js';
 import { TokenMaker } from './TokenMaker.js';
@@ -983,6 +984,7 @@ function BattleMapImpl() {
       >
         <MoonRiseLayer />
         <CinematicLayer />
+        <LevelUpLayer />
         <div
           ref={boardRef}
           className="board"

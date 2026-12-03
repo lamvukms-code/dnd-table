@@ -1456,6 +1456,19 @@ export interface SoundboardState {
   looping?: string[];
 }
 
+/** One character's level-up, for the celebration everyone sees (the roll log keeps the full record). */
+export interface LevelUpFx {
+  id: string;
+  ts: number;
+  sheetId: string;
+  name: string;
+  from: number;
+  to: number;
+  className: string;
+  hpGain: number;
+  maxHp: number;
+}
+
 export interface RoomState {
   version: number; // schema version
   /** In-world clock (seconds since the campaign clock started). Combat rounds add 6 s; the DM
@@ -1502,6 +1515,8 @@ export interface RoomState {
   travel?: TravelState;
   /** A full-screen animation everyone sees: a party rest or a journey (see `travel.ts`). */
   cinematic?: Cinematic | null;
+  /** The latest level-ups (newest last, a few kept): every table plays a short celebration for each new one. */
+  levelUpFx?: LevelUpFx[];
   /** The table's soundboard (DM-uploaded clips anyone may be allowed to play for everyone). */
   soundboard?: SoundboardState;
   /** The setting moon currently in the sky (DM-set). Keys/names come from the local moon data. */
