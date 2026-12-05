@@ -60,6 +60,12 @@ export interface SubclassFeatureDef {
    * '<class>:<formula>' (`lvl` = that class's level: "paladin:5*lvl"), or a table by class level
    * ("tbl:fighter:1=2,4=3,10=4").
    */
+  /** No pool of its own: its buttons spend the uses of the feature with this id (a subclass's
+   *  Channel Divinity options → the class's Channel Divinity). */
+  usesFrom?: string;
+  /** Spells this feature keeps prepared (oath / domain spells), by class level: they join the
+   *  sheet's spell list on their own and don't count against the prepared limit. */
+  alwaysPrepared?: Record<number, string[]>;
   uses?: {
     max: number | string;
     /** 'shortOne': a short rest gives back one use, a long rest all of them. */

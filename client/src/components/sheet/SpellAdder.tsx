@@ -45,6 +45,8 @@ function defHint(c: CantripDef): string {
  */
 export function SpellAdder({ draft, onAdd }: { draft: CharacterSheet; onAdd: (sp: Spell) => void }) {
   const [srd, setSrd] = useState<SrdSpellRow[]>([]);
+  // default: only spells of your classes at levels you can cast; "xem tất cả" lifts both
+  const [all, setAll] = useState(false);
   useEffect(() => {
     let live = true;
     void loadSrdList().then((l) => live && setSrd(l));
@@ -55,6 +57,13 @@ export function SpellAdder({ draft, onAdd }: { draft: CharacterSheet; onAdd: (sp
 
   const have = new Set((draft.spells ?? []).map((s) => s.name.toLowerCase()));
   const myClasses = sheetClasses(draft).map((c) => (c.name ?? '').toLowerCase().trim()).filter(Boolean);
+
+  // highest spell level the sheet has a slot for (Pact Magic included)
+  const maxLvl = Math.max(
+    0,
+    ...(draft.spellSlots ?? []).filter((x) => x.max > 0).map((x) => x.level),
+    draft.pactSlots && draft.pactSlots.max > 0 ? draft.pactSlots.level : 0,
+  );
 
   const items = useMemo(() => {
     const { own, others } = spellDefsForSheet(draft, SRD_SPELLS);
@@ -94,9 +103,10 @@ export function SpellAdder({ draft, onAdd }: { draft: CharacterSheet; onAdd: (sp
     const byLevel = (a: PickItem, b: PickItem) => Number(a.tags![0]) - Number(b.tags![0]) || a.name.localeCompare(b.name);
     const mine = [...own.map((d) => auto(d, true)), ...plain.filter((p) => p.mine).map((p) => p.item)].sort(byLevel);
     const rest = [...others.map((d) => auto(d, false)), ...plain.filter((p) => !p.mine).map((p) => p.item)].sort(byLevel);
-    return [...mine, ...rest];
+    if (all) return [...mine, ...rest];
+    return mine.filter((it) => Number(it.tags![0]) <= maxLvl);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft, srd]);
+  }, [draft, srd, all]);
 
   function pick(it: PickItem) {
     if (it.key.startsWith('def:')) {
@@ -117,7 +127,11 @@ export function SpellAdder({ draft, onAdd }: { draft: CharacterSheet; onAdd: (sp
       onPick={pick}
       footer={
         <span className="hint">
-          ⚔ có tự động hóa · • tiện ích · ○ chỉ có tên (tự điền).{' '}
+          {all ? 'Đang hiện mọi phép, mọi cấp. ' : `Chỉ phép của nghề bạn, tới cấp ${maxLvl}. `}
+          <button className="link" onClick={() => setAll((v) => !v)}>
+            {all ? 'Chỉ phép dùng được' : 'Xem tất cả'}
+          </button>
+          <br />⚔ có tự động hóa · • tiện ích · ○ chỉ có tên (tự điền).{' '}
           <button
             className="link"
             onClick={() => onAdd({ id: nanoIdish(), name: 'Phép tự chế', level: 1, prepared: false, castKind: 'utility', concentration: false })}

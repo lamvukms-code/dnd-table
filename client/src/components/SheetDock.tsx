@@ -61,6 +61,7 @@ import {
   skillBonus,
   sneakAttackDice,
   subclassUsesMax,
+  syncAlwaysPrepared,
   applySpecies,
   derivedSpeciesFeatures,
   findSpecies,
@@ -690,6 +691,14 @@ function SheetEditor({ sheet, sub }: { sheet: CharacterSheet; sub: SubTab }) {
   const ctx: EditorCtx = { draft, commit };
 
   const meId = useStore((st) => st.participantId);
+  const dmHere = useStore((st) => st.isDm());
+  // always-prepared spells (Divine Smite, oath / domain spells) follow the class levels by themselves
+  useEffect(() => {
+    if (sheet.ownerId !== meId && !dmHere) return;
+    const next = syncAlwaysPrepared(draft, SUBCLASS_DEFS, nanoIdish);
+    if (next !== draft) commit(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.level, draft.classes, draft.className, draft.subclass, draft.spells]);
   const round = useStore((st) => st.room?.levelUp);
   const pending = useStore((st) => st.levelUpPending);
   const claimLevelUp = useStore((st) => st.claimLevelUp);
@@ -847,7 +856,9 @@ function BasicTab({ draft, commit }: EditorCtx) {
     if (!linkedToken || !initiative?.running) return;
     send({ t: 'setTurnUsed', tokenId: linkedToken.id, patch: { grapplerComboUsed: true } });
   }
-  const [targetId, setTargetId] = useState(draft.tokenId ?? '');
+  // No target until the player picks one — defaulting to their own token made attacks/spells land
+  // on themselves (Vũ 06/12). Self-only buttons (Lay On Hands on self, buffs) aim at the own token.
+  const [targetId, setTargetId] = useState('');
   const [showRolls, setShowRolls] = useState(false);
   const [showSetup, setShowSetup] = useState(false);
   const multiClass = (draft.classes?.length ?? 0) > 0;
@@ -2783,6 +2794,20 @@ function FeaturePicker({ f, draft, commit }: EditorCtx & { f: SubclassFeatureDef
   );
 }
 
+const RECHARGE_VI: Record<string, string> = {
+  short: 'hồi khi nghỉ ngắn',
+  long: 'hồi khi nghỉ dài',
+  shortOne: 'nghỉ ngắn hồi 1, nghỉ dài hồi hết',
+};
+
+/** The feature whose use pool a pool-less feature spends: its `usesFrom` id, or — for a subclass's
+ *  "Channel Divinity" options — the same class's Channel Divinity feature. */
+function sharedPoolOf<F extends { id: string; name: string; class: string; uses?: unknown; usesFrom?: string }>(f: F, all: F[]): F | undefined {
+  if (f.usesFrom) return all.find((x) => x.id === f.usesFrom && x.uses);
+  if (!/^channel divinity/i.test(f.name)) return undefined;
+  return all.find((x) => x !== f && x.uses && x.class === f.class && /^channel divinity/i.test(x.name));
+}
+
 /** Subclass features, from the DM's local subclass data file. Separate from class features. */
 function SubclassFeatures({ draft, commit, targetId }: EditorCtx & { targetId?: string }) {
   // subclass features + local feats that carry buttons / uses (setting feats…)
@@ -2801,8 +2826,11 @@ function SubclassFeatures({ draft, commit, targetId }: EditorCtx & { targetId?: 
       </summary>
       <div className="cf-list">
         {feats.map((f) => {
-          const max = f.uses ? subclassUsesMax(f.uses.max, draft) : 0;
-          const u = Math.min(used[f.id] ?? 0, max);
+          // A subclass's Channel Divinity options have no pool of their own: they spend the class's
+          // Channel Divinity uses (`usesFrom`, or by name for any "Channel Divinity" feature).
+          const pool = f.uses ? f : sharedPoolOf(f, feats);
+          const max = pool?.uses ? subclassUsesMax(pool.uses.max, draft) : 0;
+          const u = pool ? Math.min(used[pool.id] ?? 0, max) : 0;
           return (
             <div key={f.id} className="cf-row">
               <span className="cf-lvl">L{f.level}</span>
@@ -2812,9 +2840,16 @@ function SubclassFeatures({ draft, commit, targetId }: EditorCtx & { targetId?: 
                 {f.uses && (
                   <span className="cf-uses">
                     <FocusPips max={max} used={u} onChange={(n) => setUse(f.id, n)} />
-                    <em>hồi khi nghỉ {f.uses.recharge === 'short' ? 'ngắn' : 'dài'}</em>
+                    <em>{RECHARGE_VI[f.uses.recharge] ?? 'hồi khi nghỉ dài'}</em>
                   </span>
                 )}
+                {!f.uses && pool && f.actions?.length ? (
+                  <span className="cf-uses">
+                    <em>
+                      mỗi lần dùng tốn 1 lượt {pool.name} (còn {Math.max(0, max - u)}/{max})
+                    </em>
+                  </span>
+                ) : null}
                 {f.actions && f.actions.length > 0 && (
                   <FeatureActions
                     sheet={draft}
@@ -2832,16 +2867,16 @@ function SubclassFeatures({ draft, commit, targetId }: EditorCtx & { targetId?: 
                       });
                     }}
                     spendUse={
-                      f.uses
+                      pool
                         ? (n = 1, extra = {}) => {
-                            if (u + n > max && !window.confirm(`${f.name}: không đủ lượt dùng (còn ${Math.max(0, max - u)}). Vẫn dùng?`)) return false;
-                            commit({ ...draft, ...extra, subclassUses: { ...used, [f.id]: Math.min(max, u + n) } });
+                            if (u + n > max && !window.confirm(`${pool.name}: không đủ lượt dùng (còn ${Math.max(0, max - u)}). Vẫn dùng?`)) return false;
+                            commit({ ...draft, ...extra, subclassUses: { ...used, [pool.id]: Math.min(max, u + n) } });
                             return true;
                           }
                         : undefined
                     }
                     patch={(p) => commit({ ...draft, ...p })}
-                    usesLeft={f.uses ? Math.max(0, max - u) : undefined}
+                    usesLeft={pool ? Math.max(0, max - u) : undefined}
                   />
                 )}
               </span>
@@ -3227,10 +3262,16 @@ function SpellRow({
         {sp.level > 0 && (
           <input
             type="checkbox"
-            checked={sp.prepared}
-            title="Đã chuẩn bị"
+            checked={sp.prepared || !!sp.alwaysPrepared}
+            disabled={!!sp.alwaysPrepared}
+            title={sp.alwaysPrepared ? `Luôn chuẩn bị (${sp.alwaysPrepared}), không tính vào giới hạn` : 'Đã chuẩn bị'}
             onChange={(e) => onChange({ prepared: e.target.checked })}
           />
+        )}
+        {sp.alwaysPrepared && (
+          <span className="sr-tag" title={`Luôn chuẩn bị nhờ ${sp.alwaysPrepared}: tự thêm / gỡ theo cấp, không tính vào giới hạn chuẩn bị`}>
+            ★
+          </span>
         )}
         <input
           className="sr-name"

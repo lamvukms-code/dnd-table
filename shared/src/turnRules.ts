@@ -193,7 +193,7 @@ export function spellLimits(sheet: CharacterSheet): SpellLimit[] {
         cantripsMax: t.cantrips[idx],
         preparedMax: t.prepared[idx],
         cantripsUsed: sheet.spells.filter((s) => s.level === 0 && mine(s)).length,
-        preparedUsed: sheet.spells.filter((s) => s.level > 0 && s.prepared && mine(s)).length,
+        preparedUsed: sheet.spells.filter((s) => s.level > 0 && s.prepared && !s.alwaysPrepared && mine(s)).length,
       },
     ];
   });

@@ -1990,6 +1990,9 @@ label.mt-btn { border: 1px solid var(--line); background: var(--panel-2); }
 .fr-chip.auto { padding: 2px 8px; border: 1px dashed var(--line); border-radius: 12px; color: var(--text); }
 .fr-chip.auto em { color: var(--muted); font-style: normal; }
 .fr-chip.off { opacity: 0.55; }
+.smite-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 12px; }
+.smite-chip.on { border-color: var(--accent, #c9a227); }
+.smite-chip select { font-size: 12px; padding: 0 2px; }
 
 /* unified search picker (spells / feats / invocations) */
 .search-picker { border: 1px solid var(--line); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; background: var(--panel-2); }

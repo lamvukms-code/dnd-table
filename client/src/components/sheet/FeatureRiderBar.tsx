@@ -1,5 +1,20 @@
 import { useState } from 'react';
-import { featFeatureDefs, featureRiders, replacedClassFeatureIds, subclassUsesMax, type CharacterSheet, type DamageRider } from '@dnd-table/shared';
+import {
+  armedSmite,
+  armSmite,
+  disarmSmite,
+  featFeatureDefs,
+  featureRiders,
+  hasDivineSmite,
+  replacedClassFeatureIds,
+  SMITE_RIDER_ID,
+  smiteDice,
+  smiteFreeLeft,
+  smiteSlotLevels,
+  subclassUsesMax,
+  type CharacterSheet,
+  type DamageRider,
+} from '@dnd-table/shared';
 import { SUBCLASS_DEFS } from '../../subclassData.js';
 import { nanoIdish } from '../../util.js';
 import { DamageTypeSelect } from '../DefensesEditor.js';
@@ -36,10 +51,14 @@ const PRESETS: (Omit<DamageRider, 'id' | 'enabled'> & { note?: string; featureId
 export function FeatureRiderBar({ sheet, commit }: { sheet: CharacterSheet; commit: (s: CharacterSheet) => void }) {
   const [managing, setManaging] = useState(false);
   const feats = featureRiders(sheet);
-  const mine = sheet.damageRiders ?? [];
+  // the built-in Divine Smite rider is driven by its own control, not the chips / manager
+  const allMine = sheet.damageRiders ?? [];
+  const mine = allMine.filter((r) => r.id !== SMITE_RIDER_ID);
+  const smite = hasDivineSmite(sheet) && !replacedClassFeatureIds(sheet).has('paladin-smite');
   const armed = new Set(sheet.featureRidersArmed ?? []);
   const used = sheet.subclassUses ?? {};
-  const setRiders = (r: DamageRider[]) => commit({ ...sheet, damageRiders: r });
+  const smiteRider = allMine.find((r) => r.id === SMITE_RIDER_ID);
+  const setRiders = (r: DamageRider[]) => commit({ ...sheet, damageRiders: smiteRider ? [...r, smiteRider] : r });
   const upd = (id: string, patch: Partial<DamageRider>) => setRiders(mine.map((r) => (r.id === id ? { ...r, ...patch } : r)));
 
   function toggleFeat(id: string, featureId: string, spendsUse?: boolean, spendsPactSlot?: boolean) {
@@ -69,6 +88,7 @@ export function FeatureRiderBar({ sheet, commit }: { sheet: CharacterSheet; comm
     <div className="rider-bar">
       <div className="feature-riders">
         <span className="rb-title">Sát thương thêm</span>
+        {smite && <SmiteControl sheet={sheet} commit={commit} />}
         {mine.map((r) => (
           <button
             key={r.id}
@@ -108,7 +128,7 @@ export function FeatureRiderBar({ sheet, commit }: { sheet: CharacterSheet; comm
             </button>
           );
         })}
-        {mine.length === 0 && feats.length === 0 && <span className="hint">không có</span>}
+        {mine.length === 0 && feats.length === 0 && !smite && <span className="hint">không có</span>}
         <button className="link rb-manage" onClick={() => setManaging((v) => !v)} title="Thêm / sửa nguồn sát thương thêm của bạn">
           {managing ? '✓ xong' : '✎ quản lý'}
         </button>
@@ -151,7 +171,7 @@ export function FeatureRiderBar({ sheet, commit }: { sheet: CharacterSheet; comm
               }}
             >
               <option value="">+ Thêm từ mẫu…</option>
-              {PRESETS.filter((p) => !p.featureId || !replacedClassFeatureIds(sheet).has(p.featureId)).map((p) => (
+              {PRESETS.filter((p) => !(p.featureId === 'paladin-smite' && smite) && (!p.featureId || !replacedClassFeatureIds(sheet).has(p.featureId))).map((p) => (
                 <option key={p.name} value={p.name} title={p.note}>
                   {p.name} (+{p.dice}
                   {typeText(p.type)}
@@ -166,5 +186,52 @@ export function FeatureRiderBar({ sheet, commit }: { sheet: CharacterSheet; comm
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Divine Smite, built in for Paladin 2+: pick a slot level (or the free cast) and arm it before the
+ * damage roll. Arming spends the slot, ✕ before the swing gives it back, the damage roll uses it up.
+ */
+function SmiteControl({ sheet, commit }: { sheet: CharacterSheet; commit: (s: CharacterSheet) => void }) {
+  const armed = armedSmite(sheet);
+  const levels = smiteSlotLevels(sheet);
+  const free = smiteFreeLeft(sheet);
+  const [pick, setPick] = useState<string>('');
+  const choice = pick && (pick === 'free' ? free : levels.includes(Number(pick))) ? pick : free ? 'free' : String(levels[0] ?? '');
+  if (armed)
+    return (
+      <span className="fr-chip on smite-chip" title="Đã bật: cộng vào đòn cận chiến / tay không kế tiếp rồi tự tắt. Bấm ✕ trước khi tung để hoàn lại ô phép.">
+        ⚔ {armed.name} +{armed.dice} radiant
+        <em className="fr-once"> 1 lần · +1d8 nếu fiend/undead</em>
+        <button className="link" onClick={() => commit(disarmSmite(sheet))} title="Tắt và hoàn lại ô phép / lượt miễn phí">
+          ✕
+        </button>
+      </span>
+    );
+  const none = !free && !levels.length;
+  return (
+    <span className="fr-chip smite-chip" title="Divine Smite: sau khi trúng đòn cận chiến / tay không, tốn 1 ô phép: 2d8 radiant +1d8 mỗi cấp ô trên 1 (+1d8 với fiend/undead). Paladin's Smite: 1 lần miễn phí mỗi nghỉ dài.">
+      ⚔ Divine Smite
+      <select value={choice} onChange={(e) => setPick(e.target.value)} disabled={none}>
+        {free && <option value="free">miễn phí (1/nghỉ dài) · {smiteDice(1)}</option>}
+        {levels.map((l) => (
+          <option key={l} value={l}>
+            ô cấp {l} · {smiteDice(l)}
+          </option>
+        ))}
+        {none && <option value="">hết ô phép</option>}
+      </select>
+      <button
+        className="cf-btn"
+        disabled={none || !choice}
+        onClick={() => {
+          const next = armSmite(sheet, choice === 'free' ? 'free' : Number(choice));
+          if (next) commit(next);
+        }}
+      >
+        Bật
+      </button>
+    </span>
   );
 }

@@ -26,6 +26,8 @@ export * from './godsBane.js';
 export * from './monsterActions.js';
 export * from './featureActions.js';
 export * from './featurePassives.js';
+export * from './divineSmite.js';
+export * from './alwaysPrepared.js';
 export * from './firearms.js';
 export * from './madness.js';
 export * from './deathSaves.js';

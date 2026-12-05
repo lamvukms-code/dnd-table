@@ -116,6 +116,9 @@ export interface DamageRider {
   scope?: 'weapon' | 'melee' | 'ranged' | 'spell' | 'any' | 'unarmed';
   /** One-shot (Divine Smite, a once-per-turn item): switched off after the next attack's damage roll. */
   once?: boolean;
+  /** What arming it spent, refunded if it's switched off before the swing (Divine Smite):
+   *  a spell-slot level, or 0 = the feature's free use. */
+  spent?: number;
 }
 
 /** An entry in the action economy: an attack, a utility roll, or just a note. */
@@ -861,6 +864,9 @@ export interface Spell {
   scribed?: 'free' | 'copied';
   /** Set when a species grants this spell (removed if the species changes). */
   fromSpecies?: string;
+  /** Always prepared, granted by a class / subclass feature (its name, e.g. "Oath of Devotion"):
+   *  added and removed with the feature, never counts against the prepared limit. */
+  alwaysPrepared?: string;
   /** Granted by a worn magic item (`MagicItemKey`) — removed automatically when it is taken off.
    *  Casts with the sheet's spellcasting ability, or Charisma if it has none. */
   itemSource?: string;
