@@ -139,3 +139,8 @@ export function securityHeaders(req: Request, res: Response, next: NextFunction)
   res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), payment=(), usb=()');
   next();
 }
+
+/** A scenario chapter file name the DM may read: a plain "name.md" in the scenario folder, no path. */
+export function isScenarioFileName(name: string): boolean {
+  return /^[^/\\:*?"<>|]+\.md$/i.test(name) && !name.startsWith('.') && !name.includes('..');
+}

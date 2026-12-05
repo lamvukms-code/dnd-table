@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { IconDmScreen, IconMap, IconScroll, IconSkull, IconTome } from './components/Icons.js';
+import { IconDmScreen, IconMap, IconScroll, IconTome } from './components/Icons.js';
 import { askRename, useStore } from './store.js';
 import { getSfxVolume, playForRollLogEntry, setSfxVolume } from './sound.js';
 import { JoinScreen } from './components/JoinScreen.js';
@@ -26,6 +26,7 @@ import { syncLoops } from './soundboard.js';
 
 // Panels opened now and then are loaded on first use, so the first page load stays small.
 const SettingsModal = lazy(() => import('./components/Settings.js').then((m) => ({ default: m.SettingsModal })));
+const ScenarioPanel = lazy(() => import('./components/ScenarioPanel.js').then((m) => ({ default: m.ScenarioPanel })));
 const BestiaryPanel = lazy(() => import('./components/BestiaryPanel.js').then((m) => ({ default: m.BestiaryPanel })));
 const NpcPanel = lazy(() => import('./components/NpcPanel.js').then((m) => ({ default: m.NpcPanel })));
 const ReferencePanel = lazy(() => import('./components/ReferencePanel.js').then((m) => ({ default: m.ReferencePanel })));
@@ -61,6 +62,7 @@ export function App() {
   const [hordeOpen, setHordeOpen] = useState(false);
   const [travelOpen, setTravelOpen] = useState(false);
   const [refOpen, setRefOpen] = useState(false);
+  const [scenarioOpen, setScenarioOpen] = useState(false);
   const [mapsOpen, setMapsOpen] = useState(false);
   const [homebrewOpen, setHomebrewOpen] = useState(false);
   const [heirloomOpen, setHeirloomOpen] = useState(false);
@@ -292,7 +294,10 @@ export function App() {
                     label: refOpen ? '✓ Bảng tra cứu (SRD, web)' : 'Bảng tra cứu (SRD, web)',
                     on: refOpen,
                     title: 'Mở/đóng panel tra cứu',
-                    onClick: () => setRefOpen((v) => !v),
+                    onClick: () => {
+                      setScenarioOpen(false);
+                      setRefOpen((v) => !v);
+                    },
                   },
                   { label: '🧪 Luật nhà / Homebrew', title: 'Vật phẩm / luật nhà tự chế', onClick: () => setHomebrewOpen(true) },
                   ...(HEIRLOOMS.length > 0 ? [{ label: '🏺 Bảo vật', title: 'Bảo vật mở khóa theo cấp', onClick: () => setHeirloomOpen(true) }] : []),
@@ -305,8 +310,15 @@ export function App() {
               />
               {isDm && (
                 <>
-                  <button title="Quái (Bestiary)" onClick={() => setBestiaryOpen(true)}>
-                    <IconSkull />
+                  <button
+                    className={scenarioOpen ? 'on' : ''}
+                    title="Kịch bản campaign (chỉ DM) — Bestiary nằm trong menu DM"
+                    onClick={() => {
+                      setRefOpen(false);
+                      setScenarioOpen((v) => !v);
+                    }}
+                  >
+                    📜<span className="hud-label"> Kịch bản</span>
                   </button>
                   <button title="Bản đồ & cảnh (thư viện theo chương)" onClick={() => setMapsOpen(true)}>
                     <IconMap />
@@ -357,6 +369,11 @@ export function App() {
           {refOpen && (
             <Suspense fallback={null}>
               <ReferencePanel onClose={() => setRefOpen(false)} />
+            </Suspense>
+          )}
+          {scenarioOpen && isDm && (
+            <Suspense fallback={null}>
+              <ScenarioPanel onClose={() => setScenarioOpen(false)} />
             </Suspense>
           )}
           {dockOpen && <SheetDock onClose={() => setDockOpen(() => false)} />}

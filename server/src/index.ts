@@ -7,7 +7,7 @@ import compression from 'compression';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import { nanoid } from 'nanoid';
 import { Room } from './room.js';
-import { clientIp, isDmOnlyMapPath, rateLimit, RateLimiter, securityHeaders, TokenBucket } from './security.js';
+import { clientIp, isDmOnlyMapPath, isScenarioFileName, rateLimit, RateLimiter, securityHeaders, TokenBucket } from './security.js';
 import { accessConfigFromEnv, AuthIds, isDmAuth, makeAuthResolver, type TableAuth } from './accessAuth.js';
 import { Recordings, type TracksManifest } from './recordings.js';
 import * as soundboard from './soundboard.js';
@@ -451,6 +451,42 @@ app.get('/reference', (req, res) => {
   const isDm = !!who && who.role === 'dm' && !!who.secret && req.header('x-participant-secret') === who.secret;
   res.setHeader('Cache-Control', 'no-store');
   res.type('json').send(isDm ? referenceCache.full : referenceCache.players);
+});
+
+// The campaign's scenario (Markdown chapters the DM writes, kept outside the repo): DM-only, for the
+// "📜 Kịch bản" panel. SCENARIO_DIR (server/.env) names the folder; every *.md directly in it is a
+// chapter, titled by its first "# " heading. Re-read on each request, so edits show up at once.
+const SCENARIO_DIR = process.env.SCENARIO_DIR ?? join(__dirname, '..', 'data', 'scenario');
+function scenarioFiles(): string[] {
+  if (!existsSync(SCENARIO_DIR)) return [];
+  return readdirSync(SCENARIO_DIR)
+    .filter((f) => isScenarioFileName(f) && statSync(join(SCENARIO_DIR, f)).isFile())
+    .sort((a, b) => a.localeCompare(b));
+}
+async function scenarioDm(req: express.Request): Promise<boolean> {
+  const who = getParticipant(req.header('x-participant-id') ?? '');
+  if (who && who.role === 'dm' && !!who.secret && req.header('x-participant-secret') === who.secret) return true;
+  return isDmAuth(await resolveAuth(req).catch(() => ({ local: false }) as TableAuth), accessCfg);
+}
+app.get('/scenario', (req, res) => {
+  void scenarioDm(req).then((dm) => {
+    if (!dm) return res.status(403).json({ error: 'Chỉ DM xem được kịch bản' });
+    res.setHeader('Cache-Control', 'no-store');
+    const files = scenarioFiles().map((id) => {
+      const head = /^#\s+(.+)$/m.exec(readFileSync(join(SCENARIO_DIR, id), 'utf8').slice(0, 4000));
+      return { id, title: head ? head[1].trim() : id.replace(/\.md$/i, '') };
+    });
+    res.json({ files });
+  });
+});
+app.get('/scenario/:id', (req, res) => {
+  void scenarioDm(req).then((dm) => {
+    if (!dm) return res.status(403).json({ error: 'Chỉ DM xem được kịch bản' });
+    const id = req.params.id;
+    if (!scenarioFiles().includes(id)) return res.status(404).json({ error: 'Không có chương này' });
+    res.setHeader('Cache-Control', 'no-store');
+    res.type('text/markdown; charset=utf-8').send(readFileSync(join(SCENARIO_DIR, id), 'utf8'));
+  });
 });
 
 app.get('/health', (_req, res) => res.json({ ok: true, rev: room.state.rev }));

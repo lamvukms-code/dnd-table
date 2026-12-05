@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { IconChest, IconCog, IconHelm, IconHood, IconLantern, IconPawnPlus, IconPawns, IconPortrait, IconRoomPlan, IconSkull, IconSwords } from './Icons.js';
+import { IconChest, IconCog, IconHelm, IconHood, IconLantern, IconPawnPlus, IconPawns, IconPortrait, IconSkull, IconSwords } from './Icons.js';
 import { cameraFollow, forgetLastCamera, onCameraMessage, postCamera, requestCamera } from '../cameraSync.js';
 import {
   groupBestiary,
@@ -346,9 +346,8 @@ function BattleMapImpl() {
   // `boardRef.getBoundingClientRect()`, which already includes the transform.
   const panDrag = useRef<{ x: number; y: number; panX: number; panY: number; moved: boolean } | null>(null);
   const suppressBoardClick = useRef(false);
-  // --- DM zone tool: click-drag on empty board to draw a room/area rectangle, click an
-  //     existing one to view its read-aloud/DM text (see ZonePopup). ---
-  const [zoneDraw, setZoneDraw] = useState(false);
+  // --- DM zones: label hotspots loaded from a zone layout ("Nạp mã vùng"); clicking one shows
+  //     its read-aloud/DM text (see ZonePopup). Hand-drawing zones was removed 06/12. ---
   const [makerFile, setMakerFile] = useState<File | null>(null);
   // A tap anywhere outside the tool column closes its open flyout (Owlbear-style popovers).
   const toolsRef = useRef<HTMLDivElement>(null);
@@ -361,8 +360,6 @@ function BattleMapImpl() {
     window.addEventListener('pointerdown', away);
     return () => window.removeEventListener('pointerdown', away);
   }, []);
-  const [drawRect, setDrawRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
-  const zoneDragStart = useRef<{ x: number; y: number } | null>(null);
   const [zonePopup, setZonePopup] = useState<ZonePopupState>(null);
   // DM's labelled copy of the map (players never receive `dmBackgroundUrl`). The DM can flip to the
   // players' image to see what the table sees; label hotspots only make sense over the labelled one.
@@ -557,7 +554,7 @@ function BattleMapImpl() {
     function down(e: PointerEvent) {
       if (e.pointerType !== 'touch') return;
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (touches.size === 2 && !drag.current && !zoneDragStart.current) {
+      if (touches.size === 2 && !drag.current) {
         const p = pair();
         pinch = { ...p, zoom: zoomRef.current, panX: pan.current.x, panY: pan.current.y };
         panDrag.current = null;
@@ -661,16 +658,6 @@ function BattleMapImpl() {
       useStore.getState().setPickPoint(null);
       return;
     }
-    if (zoneDraw && isDm) {
-      if (e.target !== e.currentTarget || !boardRef.current) return; // only start on empty board
-      const rect = boardRef.current.getBoundingClientRect();
-      const gx = (e.clientX - rect.left) / (CELL * zoom);
-      const gy = (e.clientY - rect.top) / (CELL * zoom);
-      zoneDragStart.current = { x: gx, y: gy };
-      setDrawRect({ x: gx, y: gy, w: 0, h: 0 });
-      (e.target as HTMLElement).setPointerCapture(e.pointerId);
-      return;
-    }
     // Free camera pan (see `panDrag` above) — only when clicking truly empty board (not a token,
     // not while casting/AoE, where a click means something else).
     if (e.target !== e.currentTarget || e.button !== 0) return;
@@ -685,19 +672,6 @@ function BattleMapImpl() {
       if (Math.abs(dx) > 3 || Math.abs(dy) > 3) panDrag.current.moved = true;
       pan.current = clampPan(panDrag.current.panX + dx, panDrag.current.panY + dy, zoomRef.current);
       if (boardRef.current) boardRef.current.style.transform = cameraTransform();
-      return;
-    }
-    if (zoneDragStart.current && boardRef.current) {
-      const rect = boardRef.current.getBoundingClientRect();
-      const gx = (e.clientX - rect.left) / (CELL * zoom);
-      const gy = (e.clientY - rect.top) / (CELL * zoom);
-      const start = zoneDragStart.current;
-      setDrawRect({
-        x: Math.min(start.x, gx),
-        y: Math.min(start.y, gy),
-        w: Math.abs(gx - start.x),
-        h: Math.abs(gy - start.y),
-      });
       return;
     }
     if (aoe && boardRef.current) {
@@ -727,21 +701,6 @@ function BattleMapImpl() {
     if (panDrag.current) {
       suppressBoardClick.current = panDrag.current.moved;
       panDrag.current = null;
-      return;
-    }
-    if (zoneDragStart.current) {
-      zoneDragStart.current = null;
-      const r = drawRect;
-      setDrawRect(null);
-      if (r && r.w > 0.3 && r.h > 0.3) {
-        setZonePopup({
-          kind: 'new',
-          x: Math.round(r.x),
-          y: Math.round(r.y),
-          w: Math.max(1, Math.round(r.w)),
-          h: Math.max(1, Math.round(r.h)),
-        });
-      }
       return;
     }
     setGhost(null);
@@ -908,17 +867,6 @@ function BattleMapImpl() {
               title={groupMode ? 'Đang chọn nhóm init — bấm để thoát' : 'Chọn nhiều token để tung initiative'}
             >
               <IconSwords />
-            </button>
-            <button
-              className={`mt-btn ${zoneDraw ? 'on' : ''}`}
-              onClick={() => setZoneDraw((v) => !v)}
-              title={
-                zoneDraw
-                  ? 'Đang vẽ vùng — bấm để tắt'
-                  : 'Vẽ vùng: bấm-kéo lên bản đồ để vẽ 1 phòng/khu vực; bấm vào vùng đã vẽ (khi tắt chế độ này) để xem mô tả'
-              }
-            >
-              <IconRoomPlan />
             </button>
             {map.dmBackgroundUrl && (
               <button
@@ -1186,27 +1134,23 @@ function BattleMapImpl() {
           )}
 
           {zones.map((z) => {
-            // A label hotspot sits over a name printed on the DM's map: invisible there (the label
-            // is the button), an ordinary zone over the players' image.
-            const hot = !!z.hotspot && showDmMap;
+            // Zones are invisible click targets (outline on hover) laid over the map's printed
+            // labels — coloured boxes were hard to read on the campaign's own maps.
             return (
               <div
                 key={z.id}
-                className={`zone-rect${hot ? ' hotspot' : ''}`}
+                className="zone-rect hotspot"
                 style={{
                   left: z.x * CELL,
                   top: z.y * CELL,
                   width: z.w * CELL,
                   height: z.h * CELL,
-                  borderColor: hot ? undefined : z.color,
-                  background: hot ? undefined : `${z.color}22`,
-                  pointerEvents: zoneDraw ? 'none' : 'auto',
                 }}
                 onPointerDown={(e) => {
                   // A zone sits on top of the board and would otherwise swallow the drag-to-pan
                   // gesture whenever it starts over one — let it pan too, same as empty board (see
                   // `panDrag`); `onClick` below only opens the popup when it wasn't actually a drag.
-                  if (zoneDraw || castingSpell || castingMonsterSpell || aoe || e.button !== 0) return;
+                  if (castingSpell || castingMonsterSpell || aoe || e.button !== 0) return;
                   e.stopPropagation();
                   startPan(e);
                 }}
@@ -1221,26 +1165,9 @@ function BattleMapImpl() {
                 }}
                 title={`${z.code ? z.code + ' — ' : ''}${z.name}`}
               >
-                {!hot && (z.code || z.name) && (
-                  <span className="zone-chip" style={{ background: z.color }}>
-                    {z.code || z.name}
-                  </span>
-                )}
               </div>
             );
           })}
-
-          {drawRect && (
-            <div
-              className="zone-draw-rect"
-              style={{
-                left: drawRect.x * CELL,
-                top: drawRect.y * CELL,
-                width: drawRect.w * CELL,
-                height: drawRect.h * CELL,
-              }}
-            />
-          )}
 
           {tokens
             .filter((t) => t.godsBaneBlade && godsBaneAwake)

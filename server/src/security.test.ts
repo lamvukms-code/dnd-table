@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IncomingMessage } from 'node:http';
-import { clientIp, isDmOnlyMapPath, RateLimiter, TokenBucket } from './security.js';
+import { clientIp, isDmOnlyMapPath, isScenarioFileName, RateLimiter, TokenBucket } from './security.js';
 
 const req = (remote: string, headers: Record<string, string> = {}) =>
   ({ socket: { remoteAddress: remote }, headers }) as unknown as IncomingMessage;
@@ -54,5 +54,18 @@ describe('isDmOnlyMapPath', () => {
     expect(isDmOnlyMapPath('/campaign/a.webp', exists)).toBe(false);
     expect(isDmOnlyMapPath('/odd/c_gm.webp', exists)).toBe(false);
     expect(isDmOnlyMapPath('/campaign/roofs/s1.webp', exists)).toBe(false);
+  });
+});
+
+describe('isScenarioFileName', () => {
+  it('takes plain .md names only', () => {
+    expect(isScenarioFileName('20-chapter1.md')).toBe(true);
+    expect(isScenarioFileName('Chương 2 — quận.MD')).toBe(true);
+    expect(isScenarioFileName('notes.txt')).toBe(false);
+    expect(isScenarioFileName('../room.md')).toBe(false);
+    expect(isScenarioFileName('a/b.md')).toBe(false);
+    expect(isScenarioFileName('a\\b.md')).toBe(false);
+    expect(isScenarioFileName('x.md::$DATA')).toBe(false);
+    expect(isScenarioFileName('.hidden.md')).toBe(false);
   });
 });

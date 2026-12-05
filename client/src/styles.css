@@ -2349,3 +2349,22 @@ label.tp-row > input, label.tp-row > select { flex: 1; min-width: 0; }
 .sbd-solo { flex-direction: row; align-items: center; gap: 4px; font-size: 12px; margin-left: auto; }
 .sbd-story-group h4 { margin: 8px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .sbd-tile.solo { border-style: dashed; }
+
+/* 📜 Kịch bản (DM): the campaign's chapters, read beside the map. */
+.scenario-panel .sc-bar select { flex: 1; min-width: 0; font-size: 12px; }
+.scenario-panel .sc-bar .link { margin-left: 0; }
+.sc-toc { max-height: 32%; overflow-y: auto; padding: 4px 8px 6px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; align-items: flex-start; }
+.sc-toc button { font-size: 12px; text-align: left; padding: 1px 0; color: var(--text); }
+.sc-toc .sc-toc-3 { padding-left: 14px; font-size: 11.5px; color: var(--muted); }
+.sc-toc button:hover { color: var(--accent, #d4a24c); }
+.sc-body { position: relative; flex: 1; overflow-y: auto; padding: 6px 14px 40px; font-size: 13.5px; line-height: 1.55; }
+.sc-body .md p { margin: 6px 0; }
+.sc-body .md ul { margin: 4px 0; padding-left: 20px; }
+.sc-body .sc-h { color: var(--accent, #d4a24c); margin: 18px 0 6px; line-height: 1.3; }
+.sc-body .sc-h1 { font-size: 19px; }
+.sc-body .sc-h2 { font-size: 16.5px; border-bottom: 1px solid var(--line); padding-bottom: 3px; }
+.sc-body .sc-h3 { font-size: 14.5px; }
+.sc-body .sc-h4 { font-size: 13.5px; color: var(--text); }
+.sc-body .sc-quote { font-size: 14px; }
+.sc-body .sc-quote .md p { margin: 2px 0; }
+.sc-body hr { border: 0; border-top: 1px dashed var(--line); margin: 14px 0; }
