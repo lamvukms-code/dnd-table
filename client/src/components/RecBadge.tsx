@@ -6,8 +6,18 @@ import { voice } from '../voice.js';
 
 /** Open (or bring forward) the DM's recording window. */
 export function openStreamWindow(): void {
-  const w = window.open('/?stream=1', 'dnd-table-stream', 'popup,width=1600,height=960');
-  w?.focus();
+  // Open by name WITHOUT a URL first: an existing recording window is only brought forward. Opening
+  // it with the URL reloaded it, and the recording inside died mid-session (06/12).
+  const w = window.open('', 'dnd-table-stream', 'popup,width=1600,height=960');
+  if (!w) return;
+  let fresh = true;
+  try {
+    fresh = w.location.href === 'about:blank';
+  } catch {
+    fresh = false; // another origin's page: leave it alone
+  }
+  if (fresh) w.location.href = '/?stream=1';
+  w.focus();
 }
 
 const NOTICE_KEY = 'dnd.recNoticeSeen';
@@ -21,7 +31,7 @@ export function RecBadge() {
   const rec = useStore((s) => s.room?.recording);
   const isDm = useStore((s) => s.isDm());
   const [now, setNow] = useState(Date.now());
-  useSyncExternalStore(micTrack.subscribe, () => `${micTrack.status}|${micTrack.error}`);
+  useSyncExternalStore(micTrack.subscribe, () => `${micTrack.status}|${micTrack.error}|${micTrack.silent}`);
   useSyncExternalStore(voice.subscribe, () => `${voice.settings.recordMic}|${voice.settings.deviceId}`);
   const recordMic = voice.settings.recordMic;
   const [seen, setSeen] = useState(() => {
@@ -45,10 +55,26 @@ export function RecBadge() {
     else void micTrack.stop();
   }, [since, recordMic]);
 
+  // a mic problem (blocked / silent) opens the notice again, once per kind of problem
+  const [warnSeen, setWarnSeen] = useState('');
   if (!rec) return null;
   const mic = micTrack.status;
-  const micText = !recordMic ? 'mic: không ghi' : mic === 'recording' ? '🎙 đang ghi' : mic === 'starting' ? '🎙 …' : mic === 'error' ? '🎙 lỗi' : '';
+  const silent = mic === 'recording' && micTrack.silent;
+  const micText = !recordMic
+    ? 'mic: không ghi'
+    : silent
+      ? '🎙 im lặng ⚠'
+      : mic === 'recording'
+        ? '🎙 đang ghi'
+        : mic === 'starting'
+          ? '🎙 …'
+          : mic === 'error'
+            ? '🎙 lỗi'
+            : '';
+  const warnKey = recordMic && (mic === 'error' || silent) ? `${rec.since}|${mic}|${silent}` : '';
+  const showNotice = !isDm && (seen !== rec.since || (!!warnKey && warnSeen !== warnKey));
   const dismiss = () => {
+    setWarnSeen(warnKey);
     setSeen(rec.since);
     try {
       sessionStorage.setItem(NOTICE_KEY, String(rec.since));
@@ -62,14 +88,15 @@ export function RecBadge() {
         className="rec-badge"
         title={
           (isDm ? 'Đang ghi hình — bấm để mở khung quay' : 'DM đang ghi hình buổi chơi') +
-          (mic === 'error' ? `\nKhông ghi được mic của bạn: ${micTrack.error}` : '')
+          (mic === 'error' ? `\nKhông ghi được mic của bạn: ${micTrack.error}` : '') +
+          (silent ? '\nMic của bạn không thu được tiếng nào (hỏng, bị Windows chặn hoặc chọn nhầm thiết bị)' : '')
         }
         onClick={isDm ? openStreamWindow : dismiss}
       >
         ● REC {formatElapsed(now - rec.since)}
         {micText && <span className="rec-mic"> · {micText}</span>}
       </button>
-      {!isDm && seen !== rec.since && (
+      {showNotice && (
         <div className="rec-notice hud-pill" role="status">
           <b>🔴 DM đang ghi hình buổi chơi.</b>
           {recordMic ? (
@@ -79,8 +106,20 @@ export function RecBadge() {
           ) : (
             <span>Mic của bạn không được ghi riêng (chỉ có tiếng qua Discord trên máy DM).</span>
           )}
-          {micTrack.status === 'error' && <span className="voice-err">⚠ {micTrack.error}</span>}
+          {recordMic && mic === 'error' && <span className="voice-err">⚠ {micTrack.error}</span>}
+          {silent && (
+            <span className="voice-err">
+              ⚠ Mic của bạn đang không thu được chút tiếng nào. Nếu bạn đã nói mà vẫn thấy dòng này: kiểm tra mic có cắm / bị tắt
+              không, Windows → Cài đặt → Quyền riêng tư → Micro (cho phép ứng dụng máy tính), hoặc chọn đúng mic trong 🎙 cài đặt
+              giọng nói. Giọng bạn vẫn vào video qua Discord.
+            </span>
+          )}
           <span className="rec-notice-btns">
+            {recordMic && mic === 'error' && (
+              <button className="primary" onClick={() => void micTrack.start(rec.since, voice.settings.deviceId)}>
+                🎙 Bật mic
+              </button>
+            )}
             <button onClick={dismiss}>OK</button>
             {recordMic ? (
               <button onClick={() => voice.update({ recordMic: false })}>Không ghi mic của tôi</button>

@@ -13,6 +13,10 @@ import { mediaBlockedReason } from './voice.js';
 
 type Status = 'idle' | 'starting' | 'recording' | 'error';
 
+/** Below this peak (≈ −80 dBFS) for SILENT_SECONDS in a row = no real mic signal (a live mic always hisses). */
+const SILENT_PEAK = 1e-4;
+const SILENT_SECONDS = 20;
+
 const MIMES: { mime: string; ext: string }[] = [
   { mime: 'audio/webm;codecs=opus', ext: 'webm' },
   { mime: 'audio/ogg;codecs=opus', ext: 'ogg' },
@@ -55,6 +59,15 @@ class MicTrack {
   private pumping = false;
   private lastT = 0;
   private listeners = new Set<() => void>();
+  /** start/stop run one at a time: a second start while the first still waits for the mic used to
+   *  leave both MediaRecorders running into the same track (three copies of the audio, 06/12). */
+  private chain: Promise<void> = Promise.resolve();
+  /** The recording the latest call asked for (null = stopped): a start that lost the race gives up. */
+  private want: number | null = null;
+  /** The mic gives digital silence (broken / blocked by the OS / wrong device), not just a quiet room. */
+  silent = false;
+  private meterCtx: AudioContext | null = null;
+  private meterTimer = 0;
 
   subscribe = (f: () => void): (() => void) => {
     this.listeners.add(f);
@@ -67,10 +80,28 @@ class MicTrack {
     return performance.timeOrigin + performance.now() + this.offset;
   }
 
+  private run(f: () => Promise<void>): Promise<void> {
+    const p = this.chain.then(f, f);
+    this.chain = p.catch(() => undefined);
+    return p;
+  }
+
   /** Start recording for the DM's recording that began at `since` (server ms). */
-  async start(since: number, deviceId?: string): Promise<void> {
-    if (this.status === 'starting' || (this.status === 'recording' && this.since === since)) return;
-    await this.stop();
+  start(since: number, deviceId?: string): Promise<void> {
+    this.want = since;
+    return this.run(() => this.doStart(since, deviceId));
+  }
+
+  /** Stop: last chunk, uploads, close the track. */
+  stop(): Promise<void> {
+    this.want = null;
+    return this.run(() => this.doStop());
+  }
+
+  private async doStart(since: number, deviceId?: string): Promise<void> {
+    if (this.want !== since) return; // superseded while waiting in line
+    if (this.status === 'recording' && this.since === since) return;
+    await this.doStop();
     this.since = since;
     this.status = 'starting';
     this.error = '';
@@ -90,13 +121,15 @@ class MicTrack {
           channelCount: 1,
         },
       });
+      if (this.want !== since) throw new Error('superseded');
+      this.watchLevel(this.stream);
       const rec = new MediaRecorder(this.stream, { mimeType: fmt.mime, audioBitsPerSecond: 96_000 });
       this.rec = rec;
       this.seq = 0;
       this.queue = [];
       const started = new Promise<number>((res) => rec.addEventListener('start', () => res(this.serverNow()), { once: true }));
       rec.ondataavailable = (e) => {
-        if (!e.data.size) return;
+        if (!e.data.size || this.rec !== rec) return; // a recorder that is no longer this track's
         this.lastT = this.serverNow();
         this.queue.push({ blob: e.data, t: this.lastT });
         void this.pump();
@@ -111,11 +144,52 @@ class MicTrack {
       void this.pump();
     } catch (err) {
       const e = err as Error;
-      this.error = e.name === 'NotAllowedError' ? 'Trình duyệt chưa cho dùng mic' : e.message;
+      const rec = this.rec;
+      this.rec = null;
+      if (rec && rec.state !== 'inactive') rec.stop();
       this.release();
-      this.status = 'error';
+      if (e.message === 'superseded') this.status = 'idle';
+      else {
+        this.error =
+          e.name === 'NotAllowedError'
+            ? 'Trình duyệt chưa cho dùng mic (bấm 🔒 cạnh địa chỉ trang → Micro → Cho phép, rồi bấm "Bật mic")'
+            : e.name === 'NotFoundError'
+              ? 'Không thấy mic nào trên máy này'
+              : e.name === 'NotReadableError'
+                ? 'Mic đang bị chương trình khác giữ hoặc Windows chặn'
+                : e.message;
+        this.status = 'error';
+      }
     }
     this.notify();
+  }
+
+  /** Watch the mic level: a long run of digital silence means the mic isn't really there. */
+  private watchLevel(stream: MediaStream): void {
+    try {
+      const ctx = new AudioContext();
+      void ctx.resume().catch(() => undefined);
+      const an = ctx.createAnalyser();
+      an.fftSize = 2048;
+      ctx.createMediaStreamSource(stream).connect(an);
+      const buf = new Float32Array(an.fftSize);
+      let quiet = 0;
+      this.meterCtx = ctx;
+      this.meterTimer = window.setInterval(() => {
+        if (ctx.state !== 'running') return void ctx.resume().catch(() => undefined); // can't judge yet
+        an.getFloatTimeDomainData(buf);
+        let peak = 0;
+        for (const v of buf) peak = Math.max(peak, Math.abs(v));
+        quiet = peak < SILENT_PEAK ? quiet + 1 : 0;
+        const silent = quiet >= SILENT_SECONDS * 4;
+        if (silent !== this.silent) {
+          this.silent = silent;
+          this.notify();
+        }
+      }, 250);
+    } catch {
+      /* no Web Audio: no warning */
+    }
   }
 
   private async pump(): Promise<void> {
@@ -145,8 +219,7 @@ class MicTrack {
     this.pumping = false;
   }
 
-  /** Stop: last chunk, uploads, close the track. */
-  async stop(): Promise<void> {
+  private async doStop(): Promise<void> {
     const rec = this.rec;
     if (rec && rec.state !== 'inactive') {
       await new Promise<void>((res) => {
@@ -172,6 +245,10 @@ class MicTrack {
   }
 
   private release() {
+    window.clearInterval(this.meterTimer);
+    void this.meterCtx?.close().catch(() => undefined);
+    this.meterCtx = null;
+    this.silent = false;
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     this.rec = null;

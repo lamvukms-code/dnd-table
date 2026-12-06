@@ -87,6 +87,11 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
   return j as T;
 }
 
+/** Close the server's recording when no window holds its recorder any more (reloaded / closed). */
+export async function stopOrphanRecording(): Promise<string | undefined> {
+  return (await postJson<{ folder?: string }>('/recordings/active/stop', {})).folder;
+}
+
 export interface RecorderEvents {
   onLevel?: (src: 'mic' | 'system', db: number) => void;
   onStatus?: (s: { uploadedMb: number; pending: number; error?: string }) => void;

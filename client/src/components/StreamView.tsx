@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { formatElapsed } from '@dnd-table/shared';
 import { useStore } from '../store.js';
 import { cameraFollow } from '../cameraSync.js';
-import { LOOPBACK_RE, SessionRecorder, captureSystemAudioFromScreen, pickMime, type SystemAudio } from '../recorder.js';
+import { LOOPBACK_RE, SessionRecorder, captureSystemAudioFromScreen, pickMime, stopOrphanRecording, type SystemAudio } from '../recorder.js';
 import { mediaBlockedReason } from '../voice.js';
 import { BattleMap } from './BattleMap.js';
 import { InitiativeBar } from './InitiativeBar.js';
@@ -30,6 +30,8 @@ function loadPrefs(): Prefs {
  */
 export function StreamView() {
   const room = useStore((s) => !!s.room);
+  // the server still records but this window has no recorder (it was reloaded / reopened)
+  const serverRec = useStore((s) => s.room?.recording?.since);
   const error = useStore((s) => s.error);
   const status = useStore((s) => s.status);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -159,7 +161,25 @@ export function StreamView() {
   return (
     <div className="stream-root">
       <div className="stream-bar">
-        {recState ? (
+        {!recState && serverRec ? (
+          <>
+            <span className="rec-live">● REC {formatElapsed(now - serverRec)}</span>
+            <span className="rec-msg">Khung quay đang giữ bản ghi này đã bị tải lại hoặc đóng: video chỉ lưu tới lúc đó.</span>
+            <button
+              className="rec-stop"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                stopOrphanRecording()
+                  .then((folder) => setMsg(folder ? `✔ Đã lưu vào: ${folder}` : '✔ Đã dừng'))
+                  .catch((e: Error) => setMsg(`⚠ ${e.message}`))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              ⏹ Dừng bản ghi đang chạy
+            </button>
+          </>
+        ) : recState ? (
           <>
             <span className="rec-live">● REC {formatElapsed(now - recState.since)}</span>
             <span className="rec-dim">

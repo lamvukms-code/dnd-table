@@ -327,6 +327,16 @@ app.post('/recordings/:id/chunk', express.raw({ type: 'application/octet-stream'
   res.json({ ok: true });
 });
 
+// (Registered before '/recordings/:id/stop', which would take "active" for an id.)
+// The window holding the recording was reloaded or closed (its recorder is gone): a new recording
+// window lets the DM close the server's side at once instead of waiting for the 90 s timeout.
+app.post('/recordings/active/stop', (req, res) => {
+  if (!dmFromRequest(req)) return res.status(403).json({ error: 'Chỉ DM được ghi hình' });
+  if (!recordings.active) return res.json({ folder: undefined });
+  const done = stopRecording(' — DM dừng từ khung quay mới');
+  res.json({ folder: done?.folder });
+});
+
 app.post('/recordings/:id/stop', (req, res) => {
   if (!dmFromRequest(req)) return res.status(403).json({ error: 'Chỉ DM được ghi hình' });
   if (recordings.active?.id !== req.params.id) return res.status(404).json({ error: 'Không có bản ghi này' });

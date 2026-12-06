@@ -74,7 +74,8 @@ export function roomNames(state: Pick<RoomState, 'participants' | 'sheets' | 'sc
     pcs.push(note ? { name: sh.name.trim(), note } : { name: sh.name.trim() });
   }
   const places = state.scenes.map((s) => s.name?.trim()).filter((n): n is string => !!n);
-  const tokens = [...state.tokens, ...state.scenes.flatMap((s) => s.tokens ?? [])];
+  // the saved room.json keeps tokens only inside the scenes (no top-level list): read both
+  const tokens = [...(state.tokens ?? []), ...(state.scenes ?? []).flatMap((s) => s.tokens ?? [])];
   const npcs = tokens
     .filter((t) => !pcTokens.has(t.id) && !t.controllerId)
     .map((t) => baseLabel(t.label ?? ''))

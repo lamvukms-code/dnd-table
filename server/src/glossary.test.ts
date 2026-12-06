@@ -40,4 +40,14 @@ describe('glossary', () => {
     const flat = merged.flatMap((x) => x.items.map((i) => i.name));
     expect(flat).toEqual(['ông bảy', 'Mira', 'Torvak', 'Cảng Sương Mù', 'Goblin', 'Lò rèn Đá Xám']);
   });
+  it('reads a saved room.json, whose tokens live only inside the scenes', () => {
+    const saved = {
+      participants: [],
+      sheets: [],
+      shops: [],
+      scenes: [{ id: 's', name: 'Bến cảng', tokens: [{ id: 't1', label: 'Ông lái đò' }] }],
+    } as unknown as Parameters<typeof roomNames>[0];
+    const g = roomNames(saved);
+    expect(g.flatMap((x) => x.items.map((i) => i.name))).toEqual(expect.arrayContaining(['Bến cảng', 'Ông lái đò']));
+  });
 });
