@@ -98,6 +98,18 @@ export function App() {
   // Auto sound effects: play a swing/impact sound for each NEW attack/damage roll-log entry that
   // arrives via synced room state (so everyone at the table hears it, not just the roller). The
   // ref starts at the current tail on mount/reconnect so existing history never replays.
+  // The top HUD row wraps when it runs out of width (initiative drops to its own line): panels
+  // below follow its real height through --hud-top instead of a fixed 58px.
+  const hudObs = useRef<ResizeObserver | null>(null);
+  const hudRef = (el: HTMLDivElement | null) => {
+    hudObs.current?.disconnect();
+    hudObs.current = null;
+    if (!el) return document.documentElement.style.removeProperty('--hud-top');
+    const sync = () => document.documentElement.style.setProperty('--hud-top', `${Math.ceil(el.offsetTop + el.offsetHeight + 8)}px`);
+    hudObs.current = new ResizeObserver(sync);
+    hudObs.current.observe(el);
+    sync();
+  };
   const lastSfxIdRef = useRef<string | null>(null);
   const sfxInitedRef = useRef(false);
   useEffect(() => {
@@ -248,7 +260,7 @@ export function App() {
       <div className="stage">
         <div className="map-area">
           <BattleMap />
-          <div className="hud-top">
+          <div className="hud-top" ref={hudRef}>
             <div className="hud-pill hud-actions">
               <TopMenu
                 label={<span className="hud-seal" aria-hidden />}

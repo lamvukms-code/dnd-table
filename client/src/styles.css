@@ -89,6 +89,7 @@ h1, h2, h3, h4 { margin: 0 0 8px; }
   align-items: flex-start;
   gap: 8px;
   pointer-events: none; /* the gaps between pills keep panning the map */
+  flex-wrap: wrap; /* too narrow for every pill: initiative drops to its own row (App measures --hud-top) */
 }
 .hud-top > * { pointer-events: auto; }
 .hud-pill {
@@ -454,7 +455,8 @@ summary.mt-btn::-webkit-details-marker { display: none; }
 .init-bar {
   /* a pill in the HUD row, between the action icons and the party */
   flex: 1 1 240px;
-  min-width: 0;
+  /* room for the order + the DM's turn buttons; narrower than this and it wraps to its own row */
+  min-width: min(600px, 100%);
   background: color-mix(in srgb, var(--panel) 94%, transparent);
   border: 1px solid var(--line);
   border-radius: 12px;
