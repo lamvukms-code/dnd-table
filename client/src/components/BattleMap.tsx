@@ -102,6 +102,8 @@ import { LIGHT_ICON } from './LightChip.js';
 import { FogCanvas, FogTools, TokenSightFields, WallLayer, useVision, type FogTool } from './FogLayer.js';
 import { VfxLayer } from './VfxLayer.js';
 import { DiceLayer } from './DiceLayer.js';
+import { setInspectorDock, useInspectorDock } from '../inspectorDock.js';
+import { useMediaQuery } from '../useMediaQuery.js';
 import { brutalStrikeEligible, dmMapCandidates, isBossToken, playerMapFileOf, tokenSeen } from '@dnd-table/shared';
 
 /** The imported map pack's own file id, e.g. "gl_3_1_the_keep_20x24" — derived from
@@ -294,6 +296,14 @@ function BattleMapImpl() {
   })();
 
   const [selected, setSelected] = useState<string | null>(null);
+  // the sheet's target follows a token picked here
+  useEffect(() => {
+    useStore.setState({ pickedTokenId: selected });
+  }, [selected]);
+  // the sheet's target follows a token picked here
+  useEffect(() => {
+    useStore.setState({ pickedTokenId: selected });
+  }, [selected]);
   // A DM-run monster's turn starts: open its card so its attacks are one click away.
   const activeTokenId = activeEntry?.tokenId;
   useEffect(() => {
@@ -455,6 +465,7 @@ function BattleMapImpl() {
   }
 
   const selectedToken = tokens.find((t) => t.id === selected) ?? null;
+  const inspectorDock = useInspectorDock();
 
   // Fit + centre when a scene's map (size) loads. Deferred a frame: right after mount the
   // viewport flex item may not have its real size yet.
@@ -1347,7 +1358,7 @@ function BattleMapImpl() {
           )}
         </div>
       </div>
-      <div className={selectedToken ? "zoom-controls beside-inspector" : "zoom-controls"}>
+      <div className={selectedToken && inspectorDock === 'right' ? "zoom-controls beside-inspector" : "zoom-controls"}>
         <button title="Thu nhỏ (cuộn chuột để zoom quanh con trỏ; kéo chỗ trống hoặc giữ chuột giữa để di chuyển bản đồ)" onClick={() => zoomBy(1 / 1.1)}>
           −
         </button>
@@ -1762,6 +1773,8 @@ function TokenInspector({
   const sheets = useStore((s) => s.room?.sheets ?? []);
   const initiative = useStore((s) => s.room?.initiative);
   const beginMonsterCast = useStore((s) => s.beginMonsterCast);
+  const dock = useInspectorDock();
+  const dockRoomy = useMediaQuery('(min-width: 1200px)');
   const mySheets = sheets.filter((s) => isDm || s.ownerId === meId);
   const linkedSheet = sheets.find((s) => s.tokenId === token.id) ?? null;
   const [atkName, setAtkName] = useState('Đòn đánh');
@@ -2103,11 +2116,20 @@ function TokenInspector({
   const showPcBlock = !sb && !!linkedSheet && (isDm || linkedSheet.ownerId === meId);
 
   return (
-    <div className={`inspector sbx ${canSeeStatblock || showPcBlock ? 'with-sb' : ''}`}>
+    <div className={`inspector sbx ${canSeeStatblock || showPcBlock ? 'with-sb' : ''}${dock === 'bottom' ? ' dock-bottom' : ''}`}>
       <div className="sbx-head">
         <span className="sbx-crest" aria-hidden />
         <div className="sbx-head-row">
         <input className="sbx-name" value={token.label} onChange={(e) => patch({ label: e.target.value })} />
+        {dockRoomy && (
+          <button
+            className="link sbx-tab"
+            title={dock === 'bottom' ? 'Chuyển bảng này sang cột bên phải' : 'Chuyển bảng này xuống dải dưới bản đồ (chia cột ngang, đỡ chiếm bề ngang)'}
+            onClick={() => setInspectorDock(dock === 'bottom' ? 'right' : 'bottom')}
+          >
+            {dock === 'bottom' ? '⇥' : '⤓'}
+          </button>
+        )}
         <button
           className={`link sbx-tab ${panel === 'status' ? 'on' : ''}`}
           title={`Trạng thái${statusBits.length ? `: ${statusBits.join(', ')}` : ''} (che chắn, kiệt sức, hiệu ứng${isDm ? ", madness, God's Bane" : ''})`}

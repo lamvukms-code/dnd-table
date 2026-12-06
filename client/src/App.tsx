@@ -63,6 +63,12 @@ export function App() {
   const [travelOpen, setTravelOpen] = useState(false);
   const [refOpen, setRefOpen] = useState(false);
   const [scenarioOpen, setScenarioOpen] = useState(false);
+  // Side panels stay mounted once opened: hiding keeps the chapter, scroll and tab for an instant reopen.
+  const [refMounted, setRefMounted] = useState(false);
+  const [scenarioMounted, setScenarioMounted] = useState(false);
+  const [dockMounted, setDockMounted] = useState(false);
+  if (refOpen && !refMounted) setRefMounted(true);
+  if (scenarioOpen && !scenarioMounted) setScenarioMounted(true);
   const [mapsOpen, setMapsOpen] = useState(false);
   const [homebrewOpen, setHomebrewOpen] = useState(false);
   const [heirloomOpen, setHeirloomOpen] = useState(false);
@@ -80,6 +86,7 @@ export function App() {
     }
   });
   const dockOpen = dockPref ?? me?.role !== 'dm';
+  if (dockOpen && !dockMounted) setDockMounted(true);
   const setDockOpen = (f: (v: boolean) => boolean) => {
     const next = f(dockOpen);
     setDockPref(next);
@@ -100,6 +107,34 @@ export function App() {
   // ref starts at the current tail on mount/reconnect so existing history never replays.
   // The top HUD row wraps when it runs out of width (initiative drops to its own line): panels
   // below follow its real height through --hud-top instead of a fixed 58px.
+  // The open left panel (lookup / scenario) publishes where it ends (--left-panel) so the token
+  // inspector docked along the bottom starts after it instead of under it.
+  useEffect(() => {
+    const root = document.documentElement.style;
+    let ro: ResizeObserver | null = null;
+    let tries = 0;
+    const find = () => document.querySelector<HTMLElement>('.panel-keep:not([hidden]) .reference-panel');
+    const attach = (el: HTMLElement) => {
+      const set = () => root.setProperty('--left-panel', `${Math.round(el.getBoundingClientRect().right + 8)}px`);
+      set();
+      ro = new ResizeObserver(set);
+      ro.observe(el);
+    };
+    const iv = window.setInterval(() => {
+      const el = find();
+      if (el || ++tries > 25) window.clearInterval(iv); // the panel is lazy-loaded: wait for it
+      if (el) attach(el);
+    }, 120);
+    if (!(refOpen || scenarioOpen)) {
+      window.clearInterval(iv);
+      root.removeProperty('--left-panel');
+    }
+    return () => {
+      window.clearInterval(iv);
+      ro?.disconnect();
+      root.removeProperty('--left-panel');
+    };
+  }, [refOpen, scenarioOpen]);
   const hudObs = useRef<ResizeObserver | null>(null);
   const hudRef = (el: HTMLDivElement | null) => {
     hudObs.current?.disconnect();
@@ -378,17 +413,21 @@ export function App() {
           <ReactPromptBanner />
           <OaPromptBanner />
           <PickPromptBanner />
-          {refOpen && (
-            <Suspense fallback={null}>
-              <ReferencePanel onClose={() => setRefOpen(false)} />
-            </Suspense>
+          {refMounted && (
+            <div className="panel-keep" hidden={!refOpen}>
+              <Suspense fallback={null}>
+                <ReferencePanel onClose={() => setRefOpen(false)} />
+              </Suspense>
+            </div>
           )}
-          {scenarioOpen && isDm && (
-            <Suspense fallback={null}>
-              <ScenarioPanel onClose={() => setScenarioOpen(false)} />
-            </Suspense>
+          {scenarioMounted && isDm && (
+            <div className="panel-keep" hidden={!scenarioOpen}>
+              <Suspense fallback={null}>
+                <ScenarioPanel onClose={() => setScenarioOpen(false)} />
+              </Suspense>
+            </div>
           )}
-          {dockOpen && <SheetDock onClose={() => setDockOpen(() => false)} />}
+          {(dockOpen || dockMounted) && <SheetDock hidden={!dockOpen} onClose={() => setDockOpen(() => false)} />}
           {isDm && !dockOpen && <SpeakerStrip variant="dock" onCard={(c) => c.sheetId && setDockOpen(() => true)} />}
         </div>
       </div>

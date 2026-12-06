@@ -16,6 +16,7 @@ import {
   hitDicePools,
   attackRangeOf,
   attackOutOfReach,
+  attackMaxFeet,
   passiveRangeMultiplier,
   hasProp,
   weaponInfo,
@@ -128,6 +129,7 @@ import { JaegerFeatures } from './sheet/JaegerFeatures.js';
 import { CUSTOM_CLASS_NAMES, ENEMY_ONLY_CLASS_KEYS, PLAYER_CUSTOM_CLASS_NAMES } from '../campaignData.js';
 import { mapViewCenterCell } from '../mapView.js';
 import { useWideLayout } from '../useMediaQuery.js';
+import { TargetPicker } from './sheet/TargetPicker.js';
 import { ExhaustionStepper } from './Exhaustion.js';
 import { FeatureActions } from './sheet/FeatureActions.js';
 import { FeatureRiderBar } from './sheet/FeatureRiderBar.js';
@@ -328,7 +330,8 @@ function SheetFace({ sheet, token }: { sheet: CharacterSheet | null; token?: Tok
   );
 }
 
-function SheetDockImpl({ onClose }: { onClose?: () => void }) {
+/** `hidden`: kept mounted while closed (open sheet, tab and scroll stay put for the next open). */
+function SheetDockImpl({ onClose, hidden }: { onClose?: () => void; hidden?: boolean }) {
   const sheets = useStore((s) => s.room?.sheets)!;
   const send = useStore((s) => s.send);
   const isDm = useStore((s) => s.isDm());
@@ -439,13 +442,14 @@ function SheetDockImpl({ onClose }: { onClose?: () => void }) {
   // the zoom bar, token inspector, roll toasts and lookup panel can sit beside it.
   useEffect(() => {
     const root = document.documentElement.style;
+    if (hidden) return;
     root.setProperty('--sheet-right', wide ? `${width + 16}px` : '0px');
     root.setProperty('--sheet-bottom', wide ? '0px' : `${height + 16}px`);
     return () => {
       root.removeProperty('--sheet-right');
       root.removeProperty('--sheet-bottom');
     };
-  }, [wide, width, height]);
+  }, [wide, width, height, hidden]);
   const drag = (e: React.PointerEvent) => {
     e.preventDefault();
     const startX = e.clientX;
@@ -478,7 +482,7 @@ function SheetDockImpl({ onClose }: { onClose?: () => void }) {
   return (
     <div
       className={`${wide ? 'sheet-dock side' : 'sheet-dock'}${play ? ' play' : ''}`}
-      style={wide ? { width } : { height }}
+      style={{ ...(wide ? { width } : { height }), ...(hidden ? { display: 'none' } : {}) }}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) e.preventDefault();
       }}
@@ -855,6 +859,11 @@ function BasicTab({ draft, commit }: EditorCtx) {
       tokens.find((t) => t.id === targetId),
     );
   };
+  /** The farthest any attack row reaches (feet), to dim target cards nothing can reach. */
+  const reachOf = (a: SheetAction): number | null => {
+    if (typeof a.attackBonus !== 'number') return null;
+    return attackMaxFeet({ attackRange: attackRangeOf(a), attackKind: attackKindOf(a), rangeText: a.range ?? a.description, reachFeet: a.reachFeet, rangeMult: passiveRangeMultiplier(draft) });
+  };
   /** Players may switch melee / thrown only on a Thrown weapon; the DM can retag anything. */
   const rangeSwitchable = (a: SheetAction): boolean => {
     if (isDmHere) return true;
@@ -881,6 +890,12 @@ function BasicTab({ draft, commit }: EditorCtx) {
   // No target until the player picks one — defaulting to their own token made attacks/spells land
   // on themselves (Vũ 06/12). Self-only buttons (Lay On Hands on self, buffs) aim at the own token.
   const [targetId, setTargetId] = useState('');
+  // picking a token on the map makes it the target (not this character's own token)
+  const picked = useStore((s) => s.pickedTokenId);
+  useEffect(() => {
+    if (picked && picked !== draft.tokenId) setTargetId(picked);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picked]);
   const [showRolls, setShowRolls] = useState(false);
   const [showSetup, setShowSetup] = useState(false);
   const multiClass = (draft.classes?.length ?? 0) > 0;
@@ -911,6 +926,10 @@ function BasicTab({ draft, commit }: EditorCtx) {
   const ac = effectiveArmorClass(draft, linkedToken?.effects);
   const speedInfo = computeSpeed(draft);
   const actions = allActions(draft, linkedToken?.effects);
+  const maxReach = (() => {
+    const r = actions.map(reachOf).filter((x): x is number => x !== null);
+    return r.length ? Math.max(...r) : null;
+  })();
   const roll = (label: string, mod: number, kind: 'check' | 'save' | 'other' = 'other', ab?: Ability) => {
     // Oaken Resolve (Wood Wose): Advantage on STR / CON saves — cancels a Disadvantage
     // …and a feature's save advantage (Danger Sense: DEX), not while Incapacitated
@@ -1366,19 +1385,14 @@ function BasicTab({ draft, commit }: EditorCtx) {
             row below aims at this, so it must be impossible to miss. */}
         <div className={`target-bar ${targetId ? 'has' : ''}`}>
           <span className="tb-title">🎯 Mục tiêu</span>
-          <select
-            className="tb-select play-keep"
-            value={targetId}
-            onChange={(e) => setTargetId(e.target.value)}
-            title="Chọn token mục tiêu cho các nút đánh / phép bên dưới"
-          >
-            <option value="">— chưa chọn mục tiêu —</option>
-            {tokens.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label}
-              </option>
-            ))}
-          </select>
+          <TargetPicker
+            tokens={tokens}
+            self={linkedToken}
+            sheets={allSheets}
+            targetId={targetId}
+            onPick={setTargetId}
+            maxReach={maxReach}
+          />
           {targetToken && (
             <span className="tb-stats">
               {typeof targetToken.armorClass === 'number' && <span>🛡 AC {targetToken.armorClass}</span>}

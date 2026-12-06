@@ -2386,3 +2386,89 @@ label.tp-row > input, label.tp-row > select { flex: 1; min-width: 0; }
 .sc-body hr { border: 0; border-top: 1px dashed var(--line); margin: 14px 0; }
 .spell-adder-box { margin-top: 8px; }
 .spell-adder-box > summary { cursor: pointer; font-weight: 600; padding: 4px 0; color: var(--accent, #c9a227); }
+
+/* ---- DM layout (07/12): panels keep their state while hidden; nothing covers the map tools ---- */
+.panel-keep { display: contents; }
+.panel-keep[hidden] { display: none; }
+/* map-tool flyouts (drag a monster / NPC / token onto the map) open over the lookup / scenario panel */
+.map-tools { z-index: 16; }
+/* the top row stays one row on laptop screens: no moon = icon only, light picker shrinks to its icon */
+.moon-chip:not(.up) .moon-name { display: none; }
+@media (max-width: 1799px) { .light-chip select { max-width: 22px; padding: 2px 0; } }
+.init-bar { min-width: min(420px, 100%); }
+/* token inspector along the bottom of the map (the band that is otherwise empty): it spans from the
+   left panel (scenario / lookup, --left-panel) to the sheet (--sheet-right) and flows into columns */
+.inspector.sbx.dock-bottom {
+  top: auto;
+  bottom: calc(var(--sheet-bottom, 0px) + 8px);
+  left: var(--left-panel, 60px);
+  right: calc(var(--sheet-right, 0px) + 8px);
+  width: auto;
+  max-height: 44vh;
+  display: block;
+  columns: 240px;
+  column-gap: 22px;
+  column-rule: 1px solid rgba(222, 214, 198, 0.18);
+  padding-bottom: 14px;
+  z-index: 15;
+}
+.inspector.sbx.dock-bottom > * { break-inside: avoid; margin-bottom: 8px; }
+.inspector.sbx.dock-bottom > .sb-inspect,
+.inspector.sbx.dock-bottom > .with-sb,
+.inspector.sbx.dock-bottom > div:has(> .sb-inspect) { break-inside: auto; }
+.inspector.sbx.dock-bottom .sbx-crest { display: none; } /* the ornament header costs ~100px of a short band */
+
+/* sheet target picker: one row of token cards (enemies nearest first), replaces the dropdown */
+.tpick {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 2px 4px;
+  scrollbar-width: thin;
+}
+.tpick-card {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 170px;
+  padding: 4px 8px 6px 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2, var(--panel));
+  text-align: left;
+  cursor: pointer;
+}
+.tpick-card.enemy { border-left: 3px solid #a8352f; }
+.tpick-card.ally { border-left: 3px solid #3d7a4a; }
+.tpick-card.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--panel)); }
+.tpick-card.far { opacity: 0.5; }
+.tpick-card.down { opacity: 0.4; filter: grayscale(1); }
+.tpick-face {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background-size: cover;
+  background-position: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
+}
+.tpick-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.tpick-name { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tpick-meta { display: flex; gap: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.tpick-dist { color: var(--text); }
+.tpick-hp { position: absolute; left: 40px; right: 8px; bottom: 2px; height: 3px; background: #500; border-radius: 2px; overflow: hidden; }
+.tpick-hp > span { display: block; height: 100%; background: var(--hit, #3d7a4a); }
+.tp-empty { color: var(--muted); font-size: 13px; }
+.tpick-card.on .tpick-dist, .tpick-card.on .tpick-meta { color: inherit; }
+.tpick-card.on.far { opacity: 0.85; }
+.inspector.sbx.dock-bottom .sbx-head { padding-top: 10px; }

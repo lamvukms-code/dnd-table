@@ -194,6 +194,8 @@ export interface AoeMode {
 
 interface StoreState {
   status: 'idle' | 'connecting' | 'open' | 'closed';
+  /** The token last picked on the map (the sheet's attack target follows it). */
+  pickedTokenId: string | null;
   participantId: string | null;
   identity: Identity | null;
   room: RoomState | null;
@@ -474,6 +476,7 @@ export const useStore = create<StoreState>((set, get) => {
     error: null,
     dddiceKey: getLocalKey(),
     dddiceConnected: false,
+    pickedTokenId: null,
     castingSpell: null,
     castingMonsterSpell: null,
     levelUpPending: [],
