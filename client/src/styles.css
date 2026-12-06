@@ -2371,3 +2371,5 @@ label.tp-row > input, label.tp-row > select { flex: 1; min-width: 0; }
 .sc-body .sc-quote { font-size: 14px; }
 .sc-body .sc-quote .md p { margin: 2px 0; }
 .sc-body hr { border: 0; border-top: 1px dashed var(--line); margin: 14px 0; }
+.spell-adder-box { margin-top: 8px; }
+.spell-adder-box > summary { cursor: pointer; font-weight: 600; padding: 4px 0; color: var(--accent, #c9a227); }

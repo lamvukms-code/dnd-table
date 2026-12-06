@@ -3194,9 +3194,11 @@ function SpellsTab({ draft, commit }: EditorCtx) {
           </div>
         ))}
 
-      <div className="edit-only">
+      {/* in view mode too: players pick their spells without hunting for ✏ Sửa */}
+      <details className="spell-adder-box" open={spells.length === 0 || undefined}>
+        <summary>+ Chọn phép theo nghề</summary>
         <SpellAdder draft={draft} onAdd={addSpell} />
-      </div>
+      </details>
       {spells.length === 0 && <p className="empty">Chưa có phép nào.</p>}
     </div>
   );
