@@ -730,18 +730,7 @@ label { color: var(--muted); }
 @keyframes cine-moon { 0% { transform: translate(0, 0); } 50% { transform: translate(38vw, -42vh); } 100% { transform: translate(76vw, 0); opacity: 0.2; } }
 .cine-rest-dawn { position: absolute; inset: 0; background: linear-gradient(to top, rgba(255, 150, 80, 0.75), rgba(255, 200, 140, 0.25) 40%, transparent 70%); opacity: 0; animation: cine-dawn var(--cine-ms) ease both; }
 @keyframes cine-dawn { 0%, 65% { opacity: 0; } 92% { opacity: 1; } 100% { opacity: 0.8; } }
-.cine-rest-fire { position: absolute; left: 50%; bottom: 26%; width: 12vmin; height: 14vmin; transform: translateX(-50%); }
-.cine-rest-fire .logs { position: absolute; left: 0; right: 0; bottom: 0; height: 18%; border-radius: 40%; background: linear-gradient(#5a3a20, #2a1a0c); }
-.cine-rest-fire .flame {
-  position: absolute; bottom: 12%; left: 50%; width: 46%; height: 70%; margin-left: -23%;
-  border-radius: 50% 50% 35% 35% / 65% 65% 35% 35%;
-  background: radial-gradient(ellipse at 50% 80%, #fff3b0, #ffb340 40%, #e2521b 75%, transparent 80%);
-  filter: blur(1px); transform-origin: 50% 100%; animation: cine-flame 0.5s ease-in-out infinite alternate;
-  box-shadow: 0 0 60px 20px rgba(255, 140, 40, 0.25);
-}
-.cine-rest-fire .f2 { width: 30%; margin-left: -28%; height: 50%; animation-duration: 0.37s; animation-delay: -0.2s; }
-.cine-rest-fire .f3 { width: 30%; margin-left: -2%; height: 55%; animation-duration: 0.43s; animation-delay: -0.1s; }
-@keyframes cine-flame { from { transform: scale(1, 1) skewX(-3deg); } to { transform: scale(0.88, 1.12) skewX(4deg); } }
+.cine-rest-fire { position: absolute; left: 50%; bottom: 26%; width: 36vmin; height: 36vmin; transform: translateX(-50%); display: block; pointer-events: none; }
 .cine-rest-clock {
   position: absolute; left: 8%; top: 12%; width: 10vmin; height: 10vmin; border-radius: 50%;
   border: 2px solid rgba(243, 231, 201, 0.7); box-shadow: 0 0 18px rgba(243, 231, 201, 0.25);

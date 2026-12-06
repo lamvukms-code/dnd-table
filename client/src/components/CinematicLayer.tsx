@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { CampfireCanvas } from './CampfireCanvas.js';
 import { createPortal } from 'react-dom';
 import { TRAVEL_MODE_VI, type Cinematic, type EncounterResult, type TravelMode } from '@dnd-table/shared';
 import { useStore } from '../store.js';
@@ -64,12 +65,7 @@ function RestShow({ c }: { c: Rest }) {
           <div className="cine-rest-dawn" />
         </>
       )}
-      <div className="cine-rest-fire">
-        <span className="flame f1" />
-        <span className="flame f2" />
-        <span className="flame f3" />
-        <span className="logs" />
-      </div>
+      <CampfireCanvas className="cine-rest-fire" />
       <div className="cine-rest-clock">
         <span className="hand" />
       </div>
