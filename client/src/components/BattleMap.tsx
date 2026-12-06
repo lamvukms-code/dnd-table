@@ -998,6 +998,8 @@ function BattleMapImpl() {
             backgroundSize: '100% 100%',
             transform: cameraTransform(),
             transformOrigin: '0 0',
+            // lets overlays (zone outlines/chips) keep a constant on-screen size at any zoom
+            ['--inv-zoom' as string]: 1 / (zoom || 1),
           }}
           onPointerDown={onBoardPointerDown}
           onPointerDownCapture={(e) => {
@@ -1134,8 +1136,9 @@ function BattleMapImpl() {
           )}
 
           {zones.map((z) => {
-            // Zones are invisible click targets (outline on hover) laid over the map's printed
-            // labels — coloured boxes were hard to read on the campaign's own maps.
+            // Zones are click targets with a faint outline (stronger on hover). Over the DM's labelled
+            // map the printed label names it; on any other image a small code chip does.
+            const chip = !showDmMap && (z.code || z.name);
             return (
               <div
                 key={z.id}
@@ -1165,6 +1168,7 @@ function BattleMapImpl() {
                 }}
                 title={`${z.code ? z.code + ' — ' : ''}${z.name}`}
               >
+                {chip && <span className="zone-chip hotspot-chip">{z.code || z.name}</span>}
               </div>
             );
           })}
