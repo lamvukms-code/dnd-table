@@ -82,6 +82,9 @@ export type ClientAction =
       // attacker identity, so target-bound riders (Hex/Hunter's Mark) can apply
       attackerSheetId?: string;
       attackerTokenId?: string;
+      /** Cast right after a weapon hit (Divine Smite and the other smites): if this actor's latest
+       *  attack was a crit on this same target, the dice are rolled as a crit too (like Sneak Attack). */
+      afterHit?: boolean;
     }
   | {
       t: 'attack';

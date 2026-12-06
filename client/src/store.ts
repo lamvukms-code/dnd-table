@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import {
   abilityMod,
+  isAfterHitSpell,
   canCastInWildShape,
   carefulCount,
   metamagicCost,
@@ -224,6 +225,8 @@ interface StoreState {
     damageParts: DamagePart[],
     targetTokenId: string,
     attacker?: { sheetId?: string; tokenId?: string },
+    /** a smite cast right after a hit: the server gives it that hit's crit */
+    afterHit?: boolean,
   ) => Promise<void>;
   /** Roll a healing formula and add the (clamped) total to a target token's HP. */
   healRoll: (
@@ -523,7 +526,7 @@ export const useStore = create<StoreState>((set, get) => {
     },
     grapple: (p) => rawSend({ t: 'grapple', ...p }),
 
-    damageRoll: async (label, damageParts, targetTokenId, attacker) => {
+    damageRoll: async (label, damageParts, targetTokenId, attacker, afterHit) => {
       let external: { total: number; faces: number[] }[] | undefined;
       if (dddiceActive()) {
         // all damage dice of one hit go together (piercing + psychic land side by side)
@@ -542,6 +545,7 @@ export const useStore = create<StoreState>((set, get) => {
         external,
         attackerSheetId: attacker?.sheetId,
         attackerTokenId: attacker?.tokenId,
+        ...(afterHit ? { afterHit: true } : {}),
       });
     },
 
@@ -1193,6 +1197,7 @@ export const useStore = create<StoreState>((set, get) => {
           spellAttackParts(sheet, spellDamage, spell),
           targetTokenId,
           { sheetId, tokenId: sheet.tokenId },
+          isAfterHitSpell(spell.name),
         );
         // …and a save for its rider effect (Electrify: CON or stunned; Graviturgic Smite: STR or slowed)
         const fs = spell.followSave ?? findCantrip(spell.name)?.followSave;

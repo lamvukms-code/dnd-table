@@ -73,3 +73,9 @@ export function disarmSmite(sheet: CharacterSheet): CharacterSheet {
   }
   return next;
 }
+
+/** Spells cast right after a weapon hit (Divine Smite, Searing Smite, homebrew smites…): their damage
+ *  shares that hit's crit, like Sneak Attack. Recognised by name. */
+export function isAfterHitSpell(name: string): boolean {
+  return /\bsmite\b/i.test(name);
+}

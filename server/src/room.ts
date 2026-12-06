@@ -1628,6 +1628,18 @@ export class Room {
     }
   }
 
+  /** Was `actorId`'s most recent attack roll a crit hit on `targetTokenId`? (A smite cast right after
+   *  the hit takes that crit.) Only an attack within the last few minutes counts. */
+  private lastAttackCrit(actorId: string, targetTokenId: string): boolean {
+    const log = this.state.rollLog;
+    for (let i = log.length - 1; i >= 0; i--) {
+      const e = log[i];
+      if (e.actorId !== actorId || !e.attack) continue;
+      return Date.now() - e.ts < 5 * 60_000 && e.attack.targetTokenId === targetTokenId && e.attack.hit && e.attack.crit;
+    }
+    return false;
+  }
+
   private rollDamageParts(
     parts: DamagePart[],
     crit: boolean,
@@ -3157,9 +3169,11 @@ export class Room {
             tokenId: action.attackerTokenId,
           }),
         ];
+        // A smite cast after the hit shares that hit's crit (dice rolled as a crit, like Sneak Attack).
+        const smiteCrit = !!action.afterHit && this.lastAttackCrit(actor.id, target.id);
         let rd;
         try {
-          rd = this.rollDamageParts(dmgParts, false, action.external);
+          rd = this.rollDamageParts(dmgParts, smiteCrit, smiteCrit ? undefined : action.external);
         } catch (err) {
           return (err as Error).message;
         }
@@ -3177,7 +3191,7 @@ export class Room {
           ts: Date.now(),
           actorId: actor.id,
           actorName: actor.name,
-          label: action.label || 'Sát thương',
+          label: `${action.label || 'Sát thương'}${smiteCrit ? ' · 💥 theo đòn chí mạng' : ''}`,
           result: rd.combined,
           damage: {
             targetTokenId: target.id,
