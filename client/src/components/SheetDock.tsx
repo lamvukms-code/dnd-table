@@ -134,7 +134,7 @@ import { MadnessPanel } from './sheet/MadnessPanel.js';
 import { StrikeChips } from './sheet/StrikeChips.js';
 import { ArcaneRecoveryPanel, MetamagicBar, SorcererPanel, SpellbookBar, WildShapePanel, type ScribeMode } from './sheet/CasterFeatures.js';
 import { openCharacterBuilder, useCharacterBuilder } from '../characterBuilder.js';
-import { passiveFreeCast } from '@dnd-table/shared';
+import { passiveFreeCast, poolFreeCast } from '@dnd-table/shared';
 import { auraSaveBonusFor, classLevelOf, combineRollModes, conditionRollMode, edgeFeet, tokenConditions, passiveCheckFloor, passiveHas, passiveSaveAdvantage, tokenSpan } from '@dnd-table/shared';
 import { canCastAsRitual, isSpellbookSpell, scribeSpell, sorcererLevel, spellbookCounts, wizardLevel } from '@dnd-table/shared';
 import { afterShots, canFire, coverDexSaveBonus, exhaustionPenalty, expendJaegerMomentum, attackKindOf, featFeatureDefs, featureAttackMod, jaegerLevel } from '@dnd-table/shared';
@@ -3168,6 +3168,7 @@ function SpellsTab({ draft, commit }: EditorCtx) {
                 onRitual={canCastAsRitual(draft, sp) ? () => beginCast(draft.id, sp, undefined, false, { ritual: true }) : undefined}
                 inBook={wiz && isSpellbookSpell(draft, sp) ? (sp.scribed ?? 'free') : undefined}
                 freeCast={sp.level > 0 ? passiveFreeCast(draft, sp.name) : null}
+                freePool={sp.level > 0 ? poolFreeCast(draft, sp.name) : null}
                 onRecast={
                   canRecastNow(sp, concOn)
                     ? () => {
@@ -3216,6 +3217,7 @@ function SpellRow({
   onRitual,
   inBook,
   freeCast,
+  freePool,
   recastHint,
   onChange,
   onRescale,
@@ -3228,6 +3230,7 @@ function SpellRow({
   inBook?: 'free' | 'copied';
   /** Cast without a slot through a feature (at will / once per long rest). */
   freeCast?: 'atWill' | 'daily' | null;
+  freePool?: { name: string; left: number; max: number } | null;
   canCast: boolean;
   /** Multiclass: the sheet's casting classes (a spell picks one → its ability / DC). */
   castingClasses: string[];
@@ -3294,6 +3297,11 @@ function SpellRow({
         {freeCast && (
           <span className="sr-tag" title={freeCast === 'atWill' ? 'Đúc không tốn ô (invocation)' : 'Đúc không tốn ô 1 lần mỗi nghỉ dài (invocation)'}>
             {freeCast === 'atWill' ? '∞' : '1×'}
+          </span>
+        )}
+        {freePool && (
+          <span className="sr-tag" title={`${freePool.name}: đúc ở cấp thấp nhất không tốn ô, còn ${freePool.left}/${freePool.max} lượt mỗi nghỉ dài; hết lượt thì trừ ô`}>
+            {freePool.left}/{freePool.max}
           </span>
         )}
         {inBook && (

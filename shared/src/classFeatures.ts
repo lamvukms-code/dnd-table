@@ -39,6 +39,9 @@ export interface ClassFeatureDef {
   passive?: FeaturePassive;
   actions?: FeatureAction[];
   uses?: SubclassFeatureDef['uses'];
+  /** Spells always prepared and cast at their lowest level by spending one of this feature's uses
+   *  instead of a slot (Favored Enemy → Hunter's Mark). Uses spent first; a slot once they run out. */
+  freeCastSpells?: string[];
 }
 
 /**
@@ -680,8 +683,9 @@ const RANGER: Omit<ClassFeatureDef, 'class'>[] = [
     id: 'ranger-favored-enemy',
     level: 1,
     name: 'Favored Enemy',
-    description: "Luôn chuẩn bị Hunter's Mark; đúc không tốn ô 2 lần (3 ở cấp 5, 4 ở cấp 9, 5 ở cấp 13, 6 ở cấp 17) mỗi nghỉ dài. Dấu ấn đặt ở ô 🎯 Mục tiêu.",
+    description: "Luôn chuẩn bị Hunter's Mark; đúc không tốn ô 2 lần (3 ở cấp 5, 4 ở cấp 9, 5 ở cấp 13, 6 ở cấp 17) mỗi nghỉ dài. App: Hunter's Mark tự vào danh sách phép; đúc từ đó tiêu lượt miễn phí trước, hết lượt mới trừ ô.",
     uses: { max: 'tbl:ranger:1=2,5=3,9=4,13=5,17=6', recharge: 'long' },
+    freeCastSpells: ["Hunter's Mark"],
   },
   { id: 'ranger-weapon-mastery', level: 1, name: 'Weapon Mastery', description: 'Mastery của 2 loại vũ khí. App tự áp.' },
   { id: 'ranger-deft-explorer', level: 2, name: 'Deft Explorer', description: 'Expertise 1 kỹ năng đã thành thạo; biết thêm 2 ngôn ngữ.' },
@@ -1080,4 +1084,18 @@ export function lockFeaturePicks(
     out[id] = [...known, ...added];
   }
   return out;
+}
+
+/** A free cast from a feature's own pool (Favored Enemy), if this sheet has one for the spell. */
+export function poolFreeCast(
+  sheet: CharacterSheet,
+  spellName: string,
+): { id: string; name: string; left: number; max: number } | null {
+  const n = spellName.trim().toLowerCase();
+  for (const f of derivedClassFeatures(sheet)) {
+    if (!f.uses || !f.freeCastSpells?.some((x) => x.toLowerCase() === n)) continue;
+    const max = subclassUsesMax(f.uses.max, sheet);
+    return { id: f.id, name: f.name, max, left: Math.max(0, max - (sheet.subclassUses?.[f.id] ?? 0)) };
+  }
+  return null;
 }

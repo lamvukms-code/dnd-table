@@ -1,5 +1,5 @@
 import { findCantrip, spellFromCantrip } from './cantrips.js';
-import { derivedSubclassFeatures, type SubclassFeatureDef } from './classFeatures.js';
+import { derivedClassFeatures, derivedSubclassFeatures, type SubclassFeatureDef } from './classFeatures.js';
 import { classLevelOf } from './rules.js';
 import type { CharacterSheet, Spell } from './types.js';
 
@@ -17,6 +17,7 @@ const norm = (s: string) => s.trim().toLowerCase();
 export function alwaysPreparedGrants(sheet: CharacterSheet, defs: SubclassFeatureDef[]): { name: string; source: string; level: number }[] {
   const out: { name: string; source: string; level: number }[] = [];
   if (classLevelOf(sheet, 'paladin') >= 2) out.push({ name: 'Divine Smite', source: 'Paladin', level: 1 });
+  for (const f of derivedClassFeatures(sheet)) for (const name of f.freeCastSpells ?? []) out.push({ name, source: f.name, level: 1 });
   for (const f of derivedSubclassFeatures(sheet, defs)) {
     if (!f.alwaysPrepared) continue;
     const lvl = classLevelOf(sheet, f.class);

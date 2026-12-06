@@ -10,6 +10,7 @@ import {
   sorceryPointsLeft,
   type MetamagicKey,
   passiveFreeCast,
+  poolFreeCast,
   type OnHitEffect,
   BRUTAL_STRIKES,
   CUNNING_STRIKES,
@@ -1061,6 +1062,14 @@ export const useStore = create<StoreState>((set, get) => {
       if (repeat) {
         if (meta.length) rawSend({ t: 'upsertSheet', sheet: { ...sheet, ...metaPatch }, base: sheet });
         return true; // re-use of a lasting spell: the first cast paid the slot
+      }
+      // a feature's own pool (Favored Enemy → Hunter's Mark): lowest level, uses first, then slots
+      const pool = spell.level > 0 && !(castAtLevel && castAtLevel > spell.level) ? poolFreeCast(sheet, spell.name) : null;
+      if (pool && pool.left > 0) {
+        const usesPatch = { subclassUses: { ...(sheet.subclassUses ?? {}), [pool.id]: pool.max - pool.left + 1 } };
+        rawSend({ t: 'upsertSheet', sheet: { ...sheet, ...metaPatch, ...usesPatch }, base: sheet });
+        set({ error: `${pool.name}: đúc ${spell.name} không tốn ô (còn ${pool.left - 1}/${pool.max} lượt).` });
+        return true;
       }
       // an invocation's free cast: at will, or once per long rest (then the usual slot)
       const free = spell.level > 0 ? passiveFreeCast(sheet, spell.name) : null;

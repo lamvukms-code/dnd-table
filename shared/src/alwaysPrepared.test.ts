@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { alwaysPreparedGrants, syncAlwaysPrepared } from './alwaysPrepared.js';
+import { poolFreeCast } from './classFeatures.js';
 import type { SubclassFeatureDef } from './classFeatures.js';
 import type { CharacterSheet } from './types.js';
 
@@ -47,5 +48,35 @@ describe('always-prepared spells', () => {
     expect(syncAlwaysPrepared(s, defs, id)).toBe(s);
     const down = syncAlwaysPrepared({ ...s, level: 1, classes: [{ name: 'Paladin', subclass: 'Oath of X', level: 1 }] } as CharacterSheet, defs, id);
     expect(down.spells).toEqual([]);
+  });
+});
+
+describe("Favored Enemy (Ranger): Hunter's Mark", () => {
+  const ranger = (level: number, used?: number) =>
+    ({
+      level,
+      className: 'Ranger',
+      classes: [{ name: 'Ranger', level }],
+      abilities: { str: 10, dex: 16, con: 12, int: 10, wis: 14, cha: 10 },
+      spells: [],
+      spellSlots: [],
+      subclassUses: used == null ? undefined : { 'ranger-favored-enemy': used },
+    }) as unknown as CharacterSheet;
+
+  it('is always prepared from Ranger 1', () => {
+    const next = syncAlwaysPrepared(ranger(1), [], id);
+    const hm = next.spells.find((s) => s.name === "Hunter's Mark");
+    expect(hm?.alwaysPrepared).toBe('Favored Enemy');
+    expect(hm?.level).toBe(1);
+    expect(hm?.castKind).toBe('rider');
+    expect(alwaysPreparedGrants(pal(5), []).some((g) => g.name === "Hunter's Mark")).toBe(false);
+  });
+
+  it('free casts follow the class table and the spent uses', () => {
+    expect(poolFreeCast(ranger(3), "Hunter's Mark")).toMatchObject({ id: 'ranger-favored-enemy', left: 2, max: 2 });
+    expect(poolFreeCast(ranger(5, 1), "hunter's mark")).toMatchObject({ left: 2, max: 3 });
+    expect(poolFreeCast(ranger(3, 2), "Hunter's Mark")?.left).toBe(0);
+    expect(poolFreeCast(ranger(3), 'Hex')).toBeNull();
+    expect(poolFreeCast(pal(5), "Hunter's Mark")).toBeNull();
   });
 });
