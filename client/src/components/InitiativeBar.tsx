@@ -1,6 +1,6 @@
-import { memo, useState } from 'react';
+import { Fragment, memo, useState } from 'react';
 import { nanoIdish } from '../util.js';
-import type { InitiativeEntry } from '@dnd-table/shared';
+import { initThisRoundCount, type InitiativeEntry } from '@dnd-table/shared';
 import { useStore } from '../store.js';
 
 /** Initiative strip: a pill in the top HUD row, between the action icons and the party. */
@@ -26,6 +26,23 @@ function InitiativeBarImpl() {
     const j = init.entries.findIndex((x) => x.id === idB);
     return i >= 0 && j >= 0 && Math.abs(i - j) === 1;
   }
+  /** DM: may this entry be moved? In combat the active one is locked (its turn has started). */
+  function dmMovable(e: InitiativeEntry): boolean {
+    return isDm && !(init.running && init.entries[0]?.id === e.id);
+  }
+  /** DM: move entry `id` to index `to` (the active entry in combat stays at 0). */
+  function moveTo(id: string, to: number) {
+    const ids = init.entries.map((x) => x.id);
+    const from = ids.indexOf(id);
+    if (from < 0) return;
+    const min = init.running ? 1 : 0;
+    const dest = Math.max(min, Math.min(ids.length - 1, to));
+    if (dest === from) return;
+    ids.splice(from, 1);
+    ids.splice(dest, 0, id);
+    send({ t: 'initReorder', order: ids });
+  }
+  const thisRound = initThisRoundCount(init);
   function addManual() {
     if (!name.trim()) return;
     setEntries([
@@ -49,41 +66,73 @@ function InitiativeBarImpl() {
         )}
 
         <ol className="ib-track">
-          {init.entries.map((e) => {
+          {init.entries.map((e, idx) => {
             const swappable = isPlayerEntry(e);
-            const dragOverOk = !!dragId && dragId !== e.id && swappable && adjacentTo(dragId, e.id);
+            const draggable = isDm ? dmMovable(e) : swappable;
+            const canDrop = (fromId: string | null) =>
+              !!fromId &&
+              fromId !== e.id &&
+              (isDm ? (!init.running || idx > 0) : swappable && adjacentTo(fromId, e.id));
+            const dragOverOk = canDrop(dragId);
             return (
+              <Fragment key={e.id}>
+              {init.running && idx === thisRound && idx > 0 && (
+                <li className="ib-divider" title="Từ đây trở đi đã đi trong vòng này — lượt kế của họ ở vòng sau">
+                  ⟳ vòng sau
+                </li>
+              )}
               <li
-                key={e.id}
                 className={[
                   e.isActive ? 'active' : e.hasGone ? 'gone' : '',
-                  swappable ? 'swappable' : '',
+                  draggable ? 'swappable' : '',
                   dragOverOk ? 'drop-ok' : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
-                draggable={swappable}
-                title={swappable ? 'Kéo sang lượt người chơi liền kề để đổi chỗ' : undefined}
+                draggable={draggable}
+                title={
+                  isDm
+                    ? draggable
+                      ? 'Kéo thả để đổi thứ tự lượt (thả vào trước / sau vạch "vòng sau" để cho đi trong vòng này / đẩy sang vòng sau)'
+                      : 'Lượt đang diễn ra — kết thúc lượt rồi mới đổi chỗ được'
+                    : swappable
+                      ? 'Kéo sang lượt người chơi liền kề để đổi chỗ'
+                      : undefined
+                }
                 onDragStart={(ev) => {
                   ev.dataTransfer.setData('text/plain', e.id);
                   setDragId(e.id);
                 }}
                 onDragEnd={() => setDragId(null)}
                 onDragOver={(ev) => {
-                  if (dragId && dragId !== e.id && swappable && adjacentTo(dragId, e.id)) {
-                    ev.preventDefault();
-                  }
+                  if (canDrop(dragId)) ev.preventDefault();
                 }}
                 onDrop={(ev) => {
                   ev.preventDefault();
                   const fromId = dragId ?? ev.dataTransfer.getData('text/plain');
                   setDragId(null);
-                  if (!fromId || fromId === e.id || !swappable || !adjacentTo(fromId, e.id)) return;
-                  send({ t: 'initSwapAdjacent', entryIdA: fromId, entryIdB: e.id });
+                  if (!canDrop(fromId)) return;
+                  if (isDm) moveTo(fromId, idx);
+                  else send({ t: 'initSwapAdjacent', entryIdA: fromId, entryIdB: e.id });
                 }}
               >
                 <span className="ib-val">{e.initiative}</span>
                 <span className="ib-name">{e.name}</span>
+                {isDm && expanded && draggable && (
+                  <>
+                    <button className="link" title="Lên trước 1 lượt" disabled={idx <= (init.running ? 1 : 0)} onClick={() => moveTo(e.id, idx - 1)}>
+                      ◂
+                    </button>
+                    <button className="link" title="Lùi sau 1 lượt" disabled={idx >= init.entries.length - 1} onClick={() => moveTo(e.id, idx + 1)}>
+                      ▸
+                    </button>
+                    {init.running && idx !== 1 && (
+                      <button className="link" title="Cho đi ngay sau lượt hiện tại" onClick={() => moveTo(e.id, 1)}>
+                        ⇤
+                      </button>
+                    )}
+                  </>
+                )}
                 {isDm && expanded && (
                   <button
                     className="link"
@@ -93,6 +142,7 @@ function InitiativeBarImpl() {
                   </button>
                 )}
               </li>
+              </Fragment>
             );
           })}
           {init.entries.length === 0 && <li className="empty">— trống —</li>}
@@ -130,6 +180,13 @@ function InitiativeBarImpl() {
         <div className="ib-tools">
           <button onClick={() => send({ t: 'initRollAll' })}>Tung cho mọi token</button>
           <button onClick={() => send({ t: 'initStart' })}>Bắt đầu</button>
+          <button
+            disabled={init.entries.length < 2}
+            title="Xáo ngẫu nhiên thứ tự lượt. Trong combat: lượt đang diễn ra giữ nguyên, không ai mất / được thêm lượt trong vòng này"
+            onClick={() => send({ t: 'initShuffle' })}
+          >
+            🔀 Xáo lượt
+          </button>
           <button
             className="link"
             onClick={() => {

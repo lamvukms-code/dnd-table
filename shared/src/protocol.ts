@@ -101,6 +101,11 @@ export type ClientAction =
       attackerTokenId?: string;
       /** Melee or ranged delivery (drives Armor of Agathys retaliation, ranged-in-melee). */
       attackRange?: AttackRange;
+      /** Range / reach text of the attack ("5 ft", "80/320 ft", "120 ft", a stat-block line): a player's
+       *  attack on a target beyond it is refused (see `attackOutOfReach`). */
+      rangeText?: string;
+      /** Melee reach when it isn't 5 ft (Reach weapon). */
+      reachFeet?: number;
       /** Weapon strike or spell attack (cover-reducing feats only apply to weapons). Unset = weapon. */
       attackKind?: 'weapon' | 'spell';
       /** Stat-block action used (monster mechanics tied to one attack: crit range, grapple on hit…). */
@@ -288,6 +293,11 @@ export type ClientAction =
    *  turn timing relative to the party can never be reordered this way. */
   | { t: 'initSwapAdjacent'; entryIdA: string; entryIdB: string }
   | { t: 'initStart' }
+  /** DM only: put the initiative list in this order (entry ids, a permutation of the list). In combat
+   *  the active entry must stay first; who still acts this round follows from the position. */
+  | { t: 'initReorder'; order: string[] }
+  /** DM only: shuffle the order (in combat: active stays, nobody gains or loses a turn this round). */
+  | { t: 'initShuffle' }
   // DM answers the "use this legendary/lair action?" prompt (see `DmPrompt`)
   | { t: 'dmPromptUse'; actionId?: string }
   | { t: 'dmPromptDismiss' }

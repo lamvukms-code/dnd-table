@@ -105,9 +105,13 @@ import {
   findBladeToken,
   inBladeAura,
   insertInitiativeEntry,
+  attackOutOfReach,
+  passiveRangeMultiplier,
   isDivineAttack,
   isGodsBaneRoomOp,
   sortInitiative,
+  reorderInitiative,
+  shuffleInitiative,
   undyingOutcome,
   withDisadvantage,
   withinFiveFeet,
@@ -3706,6 +3710,18 @@ export class Room {
         const target = this.state.tokens.find((tk) => tk.id === action.targetTokenId);
         if (!target) return 'Target token not found';
         if (target.godsBaneBlade) return "God's Bane không thể bị nhắm tới";
+        if (!isDm && action.attackRange && (action.rangeText || action.reachFeet)) {
+          // a player's attack must reach: melee within reach, ranged within long range, spell within range
+          const sh = action.attackerSheetId ? this.state.sheets.find((x) => x.id === action.attackerSheetId) : undefined;
+          const tokId = action.attackerTokenId ?? sh?.tokenId;
+          const from = tokId ? this.state.tokens.find((t) => t.id === tokId) : undefined;
+          const why = attackOutOfReach(
+            { attackRange: action.attackRange, attackKind: action.attackKind, rangeText: action.rangeText, reachFeet: action.reachFeet, rangeMult: passiveRangeMultiplier(sh) },
+            from,
+            target,
+          );
+          if (why) return why;
+        }
         // A reaction that answers "is targeted by an attack" (impose disadvantage…) must come BEFORE the
         // roll: the attack waits here until the DM has answered, then runs again via `reactResolve`.
         const resume = this.resumingAttack;
@@ -4977,7 +4993,38 @@ export class Room {
 
       case 'initSet': {
         if (!isDm) return 'Chỉ DM được sửa initiative';
-        this.state.initiative.entries = sortInit(action.entries);
+        const init = this.state.initiative;
+        if (!init.running) {
+          init.entries = sortInit(action.entries);
+        } else {
+          // In combat the list is in rotation order: keep it (removing an entry must not re-sort the
+          // round), slot new entries in at their count.
+          const known = new Set(init.entries.map((e) => e.id));
+          const kept = action.entries.filter((e) => known.has(e.id));
+          const ids = new Set(kept.map((e) => e.id));
+          init.entries = init.entries.filter((e) => ids.has(e.id)).map((e) => ({ ...e, ...kept.find((k) => k.id === e.id)!, hasGone: e.hasGone }));
+          init.turnIndex = init.entries.filter((e) => e.hasGone).length;
+          for (const e of action.entries) if (!known.has(e.id)) insertInitiativeEntry(init, e);
+          init.turnIndex = init.entries.filter((e) => e.hasGone).length;
+          markActive(init);
+        }
+        this.touch();
+        break;
+      }
+
+      case 'initReorder': {
+        if (!isDm) return 'Chỉ DM được đảo initiative';
+        const err = reorderInitiative(this.state.initiative, action.order);
+        if (err) return err;
+        this.systemLog('⏳ DM đảo thứ tự initiative: ' + this.state.initiative.entries.map((e) => e.name).join(' → '));
+        this.touch();
+        break;
+      }
+
+      case 'initShuffle': {
+        if (!isDm) return 'Chỉ DM được xáo initiative';
+        shuffleInitiative(this.state.initiative);
+        this.systemLog('🔀 Thứ tự initiative bị xáo lại: ' + this.state.initiative.entries.map((e) => e.name).join(' → '));
         this.touch();
         break;
       }

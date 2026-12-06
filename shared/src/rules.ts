@@ -429,6 +429,7 @@ export function derivedActions(sheet: CharacterSheet): SheetAction[] {
       source: 'weapon' as const,
       attackKind: 'weapon' as const,
       attackRange: range,
+      ...(hasProp(info, 'reach') ? { reachFeet: 10 } : {}),
       ...(notes.length ? { description: notes.join(' · ') } : {}),
       ...(mastery ? { mastery: { kind: mastery, mod, dc: 8 + mod + sheet.proficiencyBonus }, baseDamage: base } : {}),
       ...(gwf ? { minDie: 3 } : {}),

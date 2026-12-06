@@ -15,6 +15,10 @@ import {
   computeSpeed,
   hitDicePools,
   attackRangeOf,
+  attackOutOfReach,
+  passiveRangeMultiplier,
+  hasProp,
+  weaponInfo,
   type AttackRange,
   d20Check,
   derivedClassFeatures,
@@ -840,6 +844,24 @@ function BasicTab({ draft, commit }: EditorCtx) {
       (t.id === draft.tokenId || !allSheets.some((s) => s.id !== draft.id && s.tokenId === t.id)),
   );
   const linkedToken = tokens.find((t) => t.id === draft.tokenId) ?? null;
+  const isDmHere = useStore((s) => s.isDm());
+  /** Why this attack row can't reach the current target (null = it can / nothing to measure). */
+  const reachBlock = (a: SheetAction): string | null => {
+    const text = a.range ?? a.description;
+    if (typeof a.attackBonus !== 'number' || (!text && !a.reachFeet)) return null;
+    return attackOutOfReach(
+      { attackRange: attackRangeOf(a), attackKind: attackKindOf(a), rangeText: text, reachFeet: a.reachFeet, rangeMult: passiveRangeMultiplier(draft) },
+      linkedToken ?? undefined,
+      tokens.find((t) => t.id === targetId),
+    );
+  };
+  /** Players may switch melee / thrown only on a Thrown weapon; the DM can retag anything. */
+  const rangeSwitchable = (a: SheetAction): boolean => {
+    if (isDmHere) return true;
+    if (!a.id.startsWith('weapon:')) return false;
+    const it = draft.inventory.find((x) => x.id === a.id.slice('weapon:'.length));
+    return !!it && hasProp(weaponInfo(it), 'thrown');
+  };
   const activeEntry = initiative?.entries.find((e) => e.isActive) ?? null;
   const myTurn = Boolean(
     initiative?.running &&
@@ -1555,8 +1577,9 @@ function BasicTab({ draft, commit }: EditorCtx) {
                       : undefined
                   }
                   cleaveReady={!!linkedToken?.turnUsed?.cleaveReady && !linkedToken?.turnUsed?.cleaveUsed}
+                  outOfReach={isDmHere ? null : reachBlock(rowAction)}
                   onToggleRange={
-                    a.id === 'unarmed' || a.id === 'monk-unarmed' || a.id.startsWith('offhand:')
+                    a.id === 'unarmed' || a.id === 'monk-unarmed' || a.id.startsWith('offhand:') || !rangeSwitchable(a)
                       ? undefined
                       : () => {
                           const next: AttackRange = attackRangeOf(a) === 'melee' ? 'ranged' : 'melee';
@@ -1641,6 +1664,7 @@ function ActionRow({
   grapple,
   grapplerCombo,
   onToggleRange,
+  outOfReach,
   onDelete,
   cleaveReady,
   savage,
@@ -1667,6 +1691,7 @@ function ActionRow({
     attackRange?: AttackRange;
     attackKind?: 'weapon' | 'spell';
     rangeText?: string;
+    reachFeet?: number;
     mastery?: SheetAction['mastery'];
     cleave?: boolean;
   }) => Promise<void>;
@@ -1693,6 +1718,8 @@ function ActionRow({
     onFire: () => void;
   };
   onToggleRange?: () => void;
+  /** The current target is out of this attack's reach / range (a player can't attack it). */
+  outOfReach?: string | null;
   onDelete?: () => void;
   /** Cleave mastery earned an extra attack this turn: fire it at the current target. */
   cleaveReady?: boolean;
@@ -1723,9 +1750,11 @@ function ActionRow({
           className={`range-tag ${attackRangeOf(action)}`}
           disabled={!onToggleRange}
           title={
-            attackRangeOf(action) === 'melee'
-              ? 'Cận chiến — bấm để đổi sang tầm xa (tầm xa đánh sát địch bị bất lợi)'
-              : 'Tầm xa — bấm để đổi sang cận chiến'
+            !onToggleRange
+              ? `${attackRangeOf(action) === 'melee' ? 'Cận chiến' : 'Tầm xa'} — theo vũ khí, không đổi được (chỉ vũ khí Thrown mới chọn đánh hay ném)`
+              : attackRangeOf(action) === 'melee'
+                ? 'Cận chiến — bấm để chuyển sang ném (tầm xa đánh sát địch bị bất lợi)'
+                : 'Tầm xa / ném — bấm để đổi sang cận chiến'
           }
           onClick={onToggleRange}
         >
@@ -1735,6 +1764,8 @@ function ActionRow({
       {isAttack && targetId && (
         <button
           className="roll-btn strong"
+          disabled={!!outOfReach}
+          title={outOfReach ?? undefined}
           onClick={() => {
             if (onSpend && !onSpend(true)) return;
             void attackRoll({
@@ -1748,12 +1779,13 @@ function ActionRow({
               attackRange: attackRangeOf(action),
               attackKind: attackKindOf(action),
               rangeText: action.range ?? action.description,
+              reachFeet: action.reachFeet,
               mastery: action.mastery,
             });
             // Armed riders (Sneak Attack, Booming Blade, Finishers…) are disarmed by the server on a hit.
           }}
         >
-          ⚔ {targetName}
+          {outOfReach ? '⛔ ngoài tầm' : `⚔ ${targetName}`}
         </button>
       )}
       {isAttack && targetId && cleaveReady && action.mastery?.kind === 'cleave' && action.baseDamage && (
@@ -1772,6 +1804,8 @@ function ActionRow({
               attackerTokenId: attacker.tokenId,
               attackRange: 'melee',
               attackKind: 'weapon',
+              rangeText: action.range,
+              reachFeet: action.reachFeet,
               cleave: true,
             })
           }

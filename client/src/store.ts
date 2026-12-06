@@ -36,6 +36,7 @@ import {
   spellSaveDc,
   inferAttackRange,
   rangedAtCloseQuarters,
+  attackOutOfReach,
   passiveNoCloseRangedPenalty,
   passiveHas,
   cantripTier,
@@ -176,6 +177,8 @@ interface AttackParams {
   rerollMiss?: boolean;
   /** Effects applied on a hit (Cunning Strike, Brutal Strike). */
   onHit?: OnHitEffect[];
+  /** Melee reach of a weapon row when it isn't 5 ft (Reach weapon). */
+  reachFeet?: number;
 }
 
 export interface AoeMode {
@@ -611,8 +614,21 @@ export const useStore = create<StoreState>((set, get) => {
       mastery,
       cleave,
       rerollMiss,      onHit,
+      reachFeet,
     }) => {
       const room = get().room;
+      // Out of reach / range: a player can't make the attack; the DM is asked (monsters, rulings).
+      {
+        const why = attackRangeBlock(room, { attackRange, attackKind, rangeText, reachFeet, targetTokenId, attackerSheetId, attackerTokenId });
+        if (why) {
+          if (!get().isDm()) {
+            set({ error: `${why}. Lại gần hơn hoặc chọn mục tiêu khác.` });
+            return;
+          }
+          if (!window.confirm(`${why}. Vẫn đánh?`)) return;
+        }
+      }
+      const reach = attackRange && targetTokenId ? { rangeText, reachFeet } : {};
       // Cunning Strike (paid from Sneak Attack dice) and Brutal Strike (gives up Reckless advantage)
       let brutalForgo = false;
       if (attackKind !== 'spell' && attackerSheetId && room) {
@@ -764,8 +780,7 @@ export const useStore = create<StoreState>((set, get) => {
         // Ranged weapon: beyond normal range = disadvantage, beyond long range = can't (asks first).
         if (attackRange === 'ranged' && attackKind !== 'spell' && atkTok && tgtTok) {
           const mult = passiveRangeMultiplier(atkSheet);
-          const band = rangeBand(rangeText, gridFeet(atkTok, tgtTok), mult);
-          if (band === 'out' && !window.confirm(`Mục tiêu ở ${gridFeet(atkTok, tgtTok)}ft — ngoài tầm tối đa (${rangeText?.match(/\d+\s*\/\s*\d+/)?.[0]}${mult > 1 ? ` ×${mult}` : ''}). Vẫn đánh?`)) return;
+          const band = rangeBand(rangeText, gridFeet(atkTok, tgtTok), mult); // 'out' was handled up front
           if (band === 'long' && !passiveHas(atkSheet, 'noLongRangePenalty')) {
             mode = combineRollModes(mode, 'disadvantage');
             reasons.push('tầm xa');
@@ -810,6 +825,7 @@ export const useStore = create<StoreState>((set, get) => {
           mastery,
           cleave,
           rerollMiss,          onHit,
+          ...reach,
         });
       if (!dddiceActive()) return plain();
       const attack = await externalRoll(notation);
@@ -838,6 +854,7 @@ export const useStore = create<StoreState>((set, get) => {
           mastery,
           cleave,
           rerollMiss,          onHit,
+          ...reach,
           external: { attack },
         });
       }
@@ -894,6 +911,7 @@ export const useStore = create<StoreState>((set, get) => {
         mastery,
         cleave,
         rerollMiss,        onHit,
+        ...reach,
         external: { attack, crit: effectiveCrit, partTotals },
       });
     },
@@ -1616,4 +1634,30 @@ export function askRename(current: string): void {
     return;
   }
   if (next.trim() !== current) useStore.getState().rename(next);
+}
+
+/** Why the attacker can't reach the target with this attack (null = in reach, or no tokens / no range data). */
+export function attackRangeBlock(
+  room: RoomState | null | undefined,
+  a: {
+    attackRange?: AttackRange;
+    attackKind?: 'weapon' | 'spell';
+    rangeText?: string;
+    reachFeet?: number;
+    targetTokenId?: string;
+    attackerSheetId?: string;
+    attackerTokenId?: string;
+  },
+): string | null {
+  // no range data (opportunity attacks, feature buttons): not checked — an OA hits a creature already leaving reach
+  if (!room || !a.attackRange || !a.targetTokenId || (!a.rangeText && !a.reachFeet)) return null;
+  const sheet = a.attackerSheetId ? room.sheets.find((s) => s.id === a.attackerSheetId) : undefined;
+  const tokId = a.attackerTokenId ?? sheet?.tokenId;
+  const atk = tokId ? room.tokens.find((t) => t.id === tokId) : undefined;
+  const tgt = room.tokens.find((t) => t.id === a.targetTokenId);
+  return attackOutOfReach(
+    { attackRange: a.attackRange, attackKind: a.attackKind, rangeText: a.rangeText, reachFeet: a.reachFeet, rangeMult: passiveRangeMultiplier(sheet) },
+    atk,
+    tgt,
+  );
 }

@@ -500,6 +500,7 @@ summary.mt-btn::-webkit-details-marker { display: none; }
 .ib-track li.drop-ok { outline: 2px dashed var(--accent-2); outline-offset: 1px; }
 .ib-track .ib-val { color: var(--accent); font-weight: 700; }
 .ib-track .empty { color: var(--muted); border: none; background: none; }
+.ib-track li.ib-divider { border: none; background: none; color: var(--muted); font-size: 11px; padding: 0 2px; white-space: nowrap; }
 .ib-controls { flex: none; display: flex; gap: 4px; }
 .ib-tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 6px; align-items: center; }
 .ib-tools input { width: 90px; }

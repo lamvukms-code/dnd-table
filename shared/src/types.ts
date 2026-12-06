@@ -145,6 +145,8 @@ export interface SheetAction {
   attackKind?: 'weapon' | 'spell';
   /** Melee / ranged tag. Unset = inferred from `range` (see `attackRangeOf`). */
   attackRange?: AttackRange;
+  /** Melee reach in feet when it isn't 5 (a Reach weapon: 10). See `meleeReachFeet`. */
+  reachFeet?: number;
   /** Magical / silvered / moongilded weapon (spell attacks always count as magical). */
   weaponTraits?: WeaponTrait[];
   /** Weapon Mastery this attack applies (the character masters the weapon). */
