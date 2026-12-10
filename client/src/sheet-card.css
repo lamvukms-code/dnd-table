@@ -1,48 +1,55 @@
 /*
- * Character sheet in the same night-black statblock style as the token inspector (statblock-card.css):
- * one dark page with a thin double rule instead of torn off-white paper, hairline section rules ending
- * in a diamond, small-caps heads, framed ability boxes. Layered after gothic.css (it overrides that
- * file's paper skin). The optional ornaments come from the git-ignored /theme/sbx/ folder.
+ * Character sheet in the same "lantern & bell" skin as the token inspector (statblock-card.css): a
+ * soot-black page with a brass rule and corner rivets, warm lantern light from the top, brass hairline
+ * section rules ending in a crescent, arched ability windows. Layered after gothic.css (it overrides
+ * that file's paper skin). The optional ornaments come from the git-ignored /theme/sbx/ folder.
  */
 
 /* ------------------------------------------------------------------ the page */
 .sheet-dock .sd-body {
-  background: radial-gradient(80% 40% at 50% 0%, #1d1c1a, #0b0a0a 70%);
+  background: radial-gradient(80% 40% at 50% 0%, #211912, #090807 70%);
   padding: 10px;
 }
 .sheet-dock .sd-body > .sheet-editor > div,
 .sheet-dock .sd-body > .empty {
-  --bg: #141312;
-  --panel: #1b1a18;
-  --panel-2: #262421;
-  --line: #57524b;
-  --text: #ece6da;
-  --muted: #aaa194;
-  --accent: #cdb98a;
-  --accent-2: #cdb98a;
-  --sb-rule: rgba(222, 214, 198, 0.34);
-  --sbx-ink: #0d0c0c;
+  --bg: #12100d;
+  --panel: #1b1612;
+  --panel-2: #271f18;
+  --line: #5a4a36;
+  --text: #f0e5cc;
+  --muted: #a8977b;
+  --accent: #d2ab62;
+  --accent-2: #d2ab62;
+  --sb-rule: rgba(210, 171, 98, 0.4);
+  --sbx-ink: #0e0c0a;
   color-scheme: dark;
   position: relative;
   clip-path: none;
   color: var(--text);
-  border: 1px solid #8f897f;
-  border-radius: 3px;
-  outline: 1px solid #3c3934;
+  --brass: #d2ab62;
+  --brass-dim: #7f6643;
+  --ember: #e08a3c;
+  --rivet: radial-gradient(circle at 35% 35%, #f3d99a 0 1px, #b48a45 1.6px, #4a3820 3px, transparent 3.6px);
+  border: 1px solid var(--brass-dim);
+  border-radius: 4px;
+  outline: 1px solid rgba(210, 171, 98, 0.28);
   outline-offset: -6px;
   padding: 18px 16px 70px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 0 0 1px #050404, 0 12px 30px rgba(0, 0, 0, 0.65), inset 0 0 50px rgba(0, 0, 0, 0.5);
   background-color: var(--sbx-ink);
   background-image:
-    linear-gradient(to bottom, var(--sbx-ink) 0%, rgba(13, 12, 12, 0.4) 100%),
+    var(--rivet), var(--rivet), var(--rivet), var(--rivet),
+    linear-gradient(to bottom, var(--sbx-ink) 0%, rgba(14, 12, 10, 0.35) 100%),
     url('/theme/sbx/trees.webp'),
-    radial-gradient(120% 40% at 50% 0%, #22201e 0%, var(--sbx-ink) 70%);
-  background-size: 100% 80px, 100% 80px, auto;
-  background-position: bottom center, bottom center, 0 0;
+    radial-gradient(110% 32% at 50% 0%, rgba(224, 138, 60, 0.15) 0%, transparent 65%),
+    radial-gradient(120% 40% at 50% 0%, #241c15 0%, var(--sbx-ink) 70%);
+  background-size: 8px 8px, 8px 8px, 8px 8px, 8px 8px, 100% 80px, 100% 80px, auto, auto;
+  background-position: 1px 1px, calc(100% - 1px) 1px, 1px calc(100% - 1px), calc(100% - 1px) calc(100% - 1px),
+    bottom center, bottom center, 0 0, 0 0;
   background-repeat: no-repeat;
 }
 
-/* ------------------------------------------------------------------ sections: hairline + diamond */
+/* ------------------------------------------------------------------ sections: brass hairline + crescent */
 .sheet-dock .bt-header,
 .sheet-dock .bt-col,
 .sheet-dock .bt-actions,
@@ -65,14 +72,14 @@
   content: '';
   position: absolute;
   left: -3px;
-  top: -4px;
-  width: 7px;
-  height: 7px;
-  background: #d9d1c2;
-  transform: rotate(45deg);
+  top: -5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: inset -2.5px 1px 0 0 var(--brass);
 }
 
-/* header: the horned-mask crest behind the portrait and name */
+/* header: the bell crest behind the portrait and name, lit warm */
 .sheet-dock .bt-header {
   border-top: none;
   padding-top: 64px;
@@ -86,20 +93,21 @@
   inset: 0 0 auto 0;
   height: 118px;
   background: url('/theme/sbx/crest.webp') 50% 0 / auto 118px no-repeat;
-  opacity: 0.55;
+  opacity: 0.66;
+  filter: sepia(0.35) saturate(1.2) brightness(0.95);
   -webkit-mask-image: radial-gradient(ellipse 55% 85% at 50% 12%, #000 38%, transparent 76%);
   mask-image: radial-gradient(ellipse 55% 85% at 50% 12%, #000 38%, transparent 76%);
   pointer-events: none;
 }
 .sheet-dock .bt-header > * { position: relative; }
 .sheet-dock .bt-header::after {
-  /* the chevron rule under the header */
+  /* the chain-and-bell rule under the header */
   content: '';
   position: absolute;
   left: 18px;
   right: 18px;
   bottom: -14px;
-  height: 12px;
+  height: 14px;
   background: url('/theme/sbx/arrows.webp') center / contain no-repeat;
   mix-blend-mode: screen;
   opacity: 0.85;
@@ -107,12 +115,13 @@
 }
 .sheet-dock .bt-header + * { margin-top: 10px; }
 .sheet-dock .bt-name {
-  font-size: 23px;
-  font-family: var(--serif-body);
-  color: #f4efe5;
-  text-shadow: 0 1px 6px #000;
+  font-size: 24px;
+  font-family: var(--serif);
+  letter-spacing: 0.02em;
+  color: #f6e3b4;
+  text-shadow: 0 0 10px rgba(224, 138, 60, 0.35), 0 1px 4px #000;
 }
-.sheet-dock .bt-avatar { border-color: #8f897f; box-shadow: 0 0 0 3px var(--sbx-ink), 0 0 0 4px #57524b; background-color: #1b1a18; background-size: cover; background-position: center; }
+.sheet-dock .bt-avatar { border-color: var(--brass); box-shadow: 0 0 0 3px var(--sbx-ink), 0 0 0 4px var(--brass-dim), 0 0 14px rgba(224, 138, 60, 0.25); background-color: #1b1612; background-size: cover; background-position: center; }
 
 /* small-caps heads */
 .sheet-dock .bta-title,
@@ -125,65 +134,83 @@
   font-family: var(--serif);
   text-transform: uppercase;
   letter-spacing: 0.12em;
-  color: #d9d1c2;
+  color: #d2ab62;
 }
 .sheet-dock .bta-title { border-bottom: 1px solid var(--sb-rule); }
 
-/* ability boxes: framed, notched corners, light hairline */
+/* ability boxes: arched lantern windows, warm light inside */
 .sheet-dock .ab-cell {
-  background: linear-gradient(#1d1b19, #121110);
-  border: 1px solid #6d665c;
-  box-shadow: inset 0 0 0 2px var(--sbx-ink), inset 0 0 0 3px #3c3934;
+  background: linear-gradient(rgba(224, 138, 60, 0.12), #120e0b 75%);
+  border: 1px solid #6e5a40;
+  border-radius: 20px 20px 3px 3px;
+  box-shadow: inset 0 0 0 2px var(--sbx-ink), inset 0 0 0 3px #3a2e20;
 }
-.sheet-dock .ab-score { color: #f6f1e7; }
+.sheet-dock .ab-cell:has(.ab-saveprof:checked) { border-color: var(--brass); }
+.sheet-dock .ab-score { color: #fbeccb; font-weight: 700; }
+.sheet-dock .ab-mod { color: #e9cf96; }
 
-/* AC: a ringed seal, silver on black */
+/* AC: a ringed seal, brass on black */
 .sheet-dock .ac-badge {
-  border: 1.5px solid #d9d1c2;
-  box-shadow: 0 0 0 3px var(--sbx-ink), 0 0 0 4px #8f897f;
-  background: radial-gradient(circle at 50% 35%, #26231f, #0d0c0c 75%);
-  color: #f6f1e7;
+  border: 1.5px solid #d2ab62;
+  box-shadow: 0 0 0 3px var(--sbx-ink), 0 0 0 4px #7f6643;
+  background: radial-gradient(circle at 50% 35%, #2a2017, #0e0c0a 75%);
+  color: #fbeccb;
 }
-.sheet-dock .insp-badge { background: #ece6da !important; color: #141312 !important; }
-.sheet-dock .bt-prof { border-color: #8f897f; color: #d9d1c2; }
+/* Heroic Inspiration: a round brass medallion, lit when held */
+.sheet-dock .insp-badge {
+  clip-path: none;
+  border-radius: 50%;
+  padding: 0;
+  font-size: 18px;
+  border: 1.5px solid var(--brass) !important;
+  box-shadow: 0 0 0 2px var(--sbx-ink), 0 0 0 3px var(--brass-dim);
+  background: radial-gradient(circle at 50% 35%, #2a2017, #0e0c0a 75%) !important;
+  color: var(--muted) !important;
+}
+.sheet-dock .insp-badge.on {
+  background: radial-gradient(circle at 45% 35%, #f3d99a, #b88e47 70%) !important;
+  color: #1a130b !important;
+  box-shadow: 0 0 0 2px var(--sbx-ink), 0 0 0 3px var(--brass), 0 0 14px rgba(224, 138, 60, 0.55);
+}
+.sheet-dock .bt-prof { border-color: #7f6643; color: #d2ab62; }
 
 /* ------------------------------------------------------------------ controls on the dark page */
 .sheet-dock .sd-body button {
-  background: rgba(255, 255, 255, 0.035);
-  border-color: #4e4943;
-  color: #ece6da;
+  background: rgba(210, 171, 98, 0.05);
+  border-color: #554532;
+  color: #f0e5cc;
 }
-.sheet-dock .sd-body button:hover { background: rgba(255, 255, 255, 0.08); border-color: #d9d1c2; color: #fff; }
+.sheet-dock .sd-body button:hover { background: rgba(210, 171, 98, 0.12); border-color: #d2ab62; color: #fff6df; }
 .sheet-dock .sd-body button.on,
-.sheet-dock .sd-body button.primary { background: #ece6da; color: #141312; border-color: #ece6da; }
+.sheet-dock .sd-body button.primary { background: linear-gradient(#e2c07a, #b88e47); color: #1a130b; border-color: #e2c07a; }
 .sheet-dock .sd-body button.link { background: none; border-color: transparent; color: var(--muted); }
-.sheet-dock .sd-body button.link:hover { color: #fff; }
+.sheet-dock .sd-body button.link:hover { color: #fff6df; }
 .sheet-dock .sd-body button:disabled { opacity: 0.45; }
-.sheet-dock .sd-body .roll-btn.strong { background: #7a1d1b; border-color: #a8352f; color: #fbeedb; }
+.sheet-dock .sd-body .roll-btn.strong { background: linear-gradient(#a3361f, #6f1f14); border-color: #c4532f; color: #fff1dc; }
 .sheet-dock .sd-body input,
 .sheet-dock .sd-body select,
 .sheet-dock .sd-body textarea {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: #57524b;
-  color: #ece6da;
+  background: rgba(210, 171, 98, 0.05);
+  border-color: #5a4a36;
+  color: #f0e5cc;
 }
 .sheet-dock .sd-body input:focus,
 .sheet-dock .sd-body select:focus,
-.sheet-dock .sd-body textarea:focus { outline: none; border-color: #d9d1c2; }
-.sheet-dock .sd-body option { background: #1b1a18; color: #ece6da; }
+.sheet-dock .sd-body textarea:focus { outline: none; border-color: #d2ab62; }
+.sheet-dock .sd-body option { background: #1b1612; color: #f0e5cc; }
 /* fields kept editable mid-game (HP, temp HP) */
 .sheet-dock.play .sd-body .play-keep {
   background: rgba(255, 255, 255, 0.06) !important;
   border-color: #8a3a35 !important;
-  color: #f6f1e7;
+  color: #fbeccb;
 }
-.sheet-dock .sd-body label { color: #cfc7b9; }
+.sheet-dock .sd-body label { color: #dccdb0; }
 .sheet-dock .sd-body .hint { color: var(--muted); }
 .sheet-dock .skill-table td,
-.sheet-dock .skill-table th { border-bottom: 1px solid rgba(222, 214, 198, 0.14); }
+.sheet-dock .skill-table th { border-bottom: 1px solid rgba(210, 171, 98, 0.14); }
 
 /* ------------------------------------------------------------------ the band above the page */
-.sheet-dock .sd-tabs { background: #0d0c0c; border-bottom: 1px solid #3c3934; }
+.sheet-dock .sd-tabs { background: linear-gradient(#17120e, #0e0c0a); border-bottom: 1px solid var(--brass-dim, #7f6643); }
 
 /* ------------------------------------------------------------------ turn actions (Dash, Dodge, Hide…) */
 .turn-actions {
@@ -206,9 +233,9 @@
   color: var(--muted);
 }
 
-/* ------------------------------------------------------------------ AC / HP / speed diamonds */
+/* ------------------------------------------------------------------ AC / HP / speed plaques */
 .sheet-dock .sheet-core { flex: 0 0 100%; order: -1; justify-content: center; margin: 0 0 4px; }
-.sheet-dock .bt-combat .insp-badge { min-width: 34px; min-height: 34px; }
+.sheet-dock .bt-combat .insp-badge { min-width: 38px; min-height: 38px; width: 38px; height: 38px; }
 .sheet-dock .sd-body .sbx-diamond input,
 .sheet-dock.play .sd-body .sbx-diamond input.play-keep {
   width: 2em;
@@ -219,18 +246,121 @@
   border-radius: 0;
   text-align: center;
   font: inherit;
-  color: #f6f1e7;
+  color: #fbeccb;
   text-shadow: inherit;
   -moz-appearance: textfield;
   appearance: textfield;
 }
 .sheet-dock .sd-body .sbx-diamond input:hover,
-.sheet-dock .sd-body .sbx-diamond input:focus { border-bottom-color: #8f897f !important; }
+.sheet-dock .sd-body .sbx-diamond input:focus { border-bottom-color: #7f6643 !important; }
 .sheet-dock .sd-body .sbx-diamond input::-webkit-outer-spin-button,
 .sheet-dock .sd-body .sbx-diamond input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .sheet-dock .sd-body .sbx-diamond input.sbx-hp { width: 1.75em; }
-.sheet-dock .sheet-hpmax { color: #cfc8bb; }
-.sheet-dock .sheet-temp { display: inline-flex; flex-direction: row; align-items: baseline; gap: 2px; font-size: 9.5px; color: #b9b2a6; }
+.sheet-dock .sheet-hpmax { color: #cdbb98; }
+.sheet-dock .sheet-temp { display: inline-flex; flex-direction: row; align-items: baseline; gap: 2px; font-size: 9.5px; color: #a8977b; }
 .sheet-dock .sd-body .sheet-temp input { width: 1.6em; font-size: 11px; color: #9fc2e6; }
 /* edit mode: two-digit scores fit the narrow ability box */
 .sheet-dock .sd-body .ab-cell input.ab-score { padding: 0 1px; font-size: 18px; }
+/* the arch: key centred under the curve, save-proficiency box (edit mode) tucked to the right */
+.sheet-dock .ab-cell { padding-top: 7px; }
+.sheet-dock .ab-top { position: relative; justify-content: center; }
+.sheet-dock .ab-top .ab-key { font-size: 10.5px; color: var(--brass); }
+.sheet-dock .ab-top .ab-saveprof { position: absolute; right: 2px; top: -2px; margin: 0; }
+
+/* ------------------------------------------------------------------ header identity block
+ * Name on its own full-width line; under it "class · subclass" sized to their text; then a row with
+ * species / background (when set), "Cấp N" inline and the proficiency chip. The end-turn button sits
+ * in the top-right corner of the crest band so it no longer steals width from the name. */
+.sheet-dock .bt-header { align-items: center; }
+.sheet-dock .bt-header .end-turn-btn {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  font-size: 11.5px;
+  padding: 3px 9px;
+}
+.sheet-dock .bt-header-mid { min-width: 0; }
+.sheet-dock .bt-ident { column-gap: 8px; row-gap: 3px; align-items: center; }
+.sheet-dock .bt-ident .bt-name {
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 0;
+  padding: 0 2px;
+  line-height: 1.15;
+  font-size: 22px;
+}
+.sheet-dock .bt-ident .bt-class,
+.sheet-dock .bt-ident .bt-subclass {
+  field-sizing: content;
+  width: auto;
+  min-width: 3ch;
+  max-width: 100%;
+  font-style: italic;
+  font-size: 14px;
+  color: #e9d6ab;
+}
+.sheet-dock .bt-ident .bt-subclass { padding-left: 8px; border-left: 1px solid var(--sb-rule) !important; }
+.sheet-dock .bt-ident .bt-species,
+.sheet-dock .bt-ident .bt-background { max-width: 46%; font-size: 12.5px; }
+.sheet-dock .bt-ident > label:not(.bt-tokenlink) {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--serif);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 11px;
+  color: var(--brass);
+}
+.sheet-dock .bt-ident > label input[type='number'] { width: 2.6em; text-align: center; font-size: 15px; font-weight: 700; color: #fbeccb; font-family: var(--serif-body); letter-spacing: 0; }
+.sheet-dock .bt-ident .bt-prof {
+  clip-path: none;
+  border: 1px solid var(--brass-dim);
+  border-radius: 10px;
+  padding: 0 9px;
+  font-size: 12px;
+  line-height: 18px;
+  background: rgba(210, 171, 98, 0.08);
+}
+/* play mode: the identity fields read as text, not boxes */
+.sheet-dock.play .sd-body .bt-ident input:not([type='checkbox']),
+.sheet-dock.play .sd-body .bt-ident select {
+  background: transparent;
+  border-color: transparent;
+}
+.sheet-dock.play .sd-body .bt-ident > label input[type='number'] { padding: 0; width: 1.8em; }
+.sheet-dock.play .sd-body .bt-ident select { appearance: none; -webkit-appearance: none; padding: 0 2px; color: var(--muted); font-style: italic; }
+/* long names step down in size instead of being cut off */
+.sheet-dock .bt-ident .bt-name[data-len='m'] { font-size: 19px; }
+.sheet-dock .bt-ident .bt-name[data-len='l'] { font-size: 17px; }
+.sheet-dock .bt-ident .bt-name[data-len='xl'] { font-size: 15px; letter-spacing: 0; }
+/* line order: name / class · subclass / species · background · level · proficiency (a zero-height
+ * flex item forces the break after the class line) */
+.sheet-dock .bt-ident > * { order: 6; }
+.sheet-dock .bt-ident > .bt-name { order: 0; }
+.sheet-dock .bt-ident > .bt-class,
+.sheet-dock .bt-ident > .bt-subclass,
+.sheet-dock .bt-ident > .mc-editor { order: 1; }
+.sheet-dock .bt-ident::before { content: ''; flex: 0 0 100%; height: 0; order: 2; }
+.sheet-dock .bt-ident > .bt-species,
+.sheet-dock .bt-ident > .bt-background { order: 3; }
+.sheet-dock .bt-ident > label:not(.bt-tokenlink) { order: 4; }
+.sheet-dock .bt-ident > .bt-prof { order: 5; }
+.sheet-dock.play .sd-body .bt-ident .bt-subclass { border-left: 1px solid var(--sb-rule) !important; border-radius: 0; }
+/* edit mode: the save-proficiency box goes under the key instead of over it */
+.sheet-dock .ab-top { flex-direction: column; gap: 1px; }
+.sheet-dock .ab-top .ab-saveprof { position: static; width: 11px; height: 11px; }
+/* the crest art sits on pure black: screen-blend it so only the drawing shows on the warm page */
+.sheet-dock .bt-header::before { mix-blend-mode: screen; }
+/* crest spans the whole header width (chain wings reach both edges); it fades out downward behind the
+ * name instead of being cut to a central ellipse */
+.sheet-dock .bt-header { padding-top: 92px; }
+.sheet-dock .bt-header::before {
+  height: auto;
+  aspect-ratio: 900 / 506;
+  background: url('/theme/sbx/crest.webp') 50% 0 / 100% auto no-repeat;
+  opacity: 0.6;
+  -webkit-mask-image: linear-gradient(to bottom, #000 30%, rgba(0, 0, 0, 0.35) 62%, transparent 92%);
+  mask-image: linear-gradient(to bottom, #000 30%, rgba(0, 0, 0, 0.35) 62%, transparent 92%);
+}

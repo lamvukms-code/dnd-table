@@ -993,6 +993,8 @@ function BasicTab({ draft, commit }: EditorCtx) {
           <div className="bt-ident">
             <input
               className="bt-name"
+              data-len={draft.name.length > 26 ? 'xl' : draft.name.length > 20 ? 'l' : draft.name.length > 15 ? 'm' : undefined}
+              title={draft.name}
               value={draft.name}
               onChange={(e) => set('name', e.target.value)}
             />

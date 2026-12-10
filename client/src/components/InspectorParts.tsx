@@ -22,37 +22,37 @@ import {
 const fmtMod = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
 /**
- * The diamond frame: double rule, dark centre for the numbers, an ornament (a filled wedge with chevrons
- * pointing in) only in each side corner. Drawn for a viewBox `w` units wide so a wider diamond gets more
- * room in the middle instead of stretched ornaments.
+ * The plaque frame: an eight-sided brass plate (cut corners), double rule, a rivet in each cut corner
+ * and a small notch top and bottom. Drawn for a viewBox `w` units wide at the element's own aspect, so
+ * a wider plaque gets more room in the middle and the rivets stay round.
  */
 function DiamondFrame({ w }: { w: number }) {
-  const k = 41.5 / (w / 2 - 9.5); // slope of the inner rule → how tall the ornament can be at its x
-  const y = (dx: number) => (dx * k).toFixed(2);
-  const tip = (
-    <>
-      <path d={`M10 50 L26 ${50 - +y(16.5)} L26 ${50 + +y(16.5)} Z`} className="sbx-df-wedge" />
-      <path
-        d={`M14.5 ${50 - +y(6.7)} L19.5 50 L14.5 ${50 + +y(6.7)} M19 ${50 - +y(10.9)} L24.5 50 L19 ${50 + +y(10.9)}`}
-        className="sbx-df-cut"
-      />
-      <path d={`M29 ${50 - +y(12.8)} L34 50 L29 ${50 + +y(12.8)}`} className="sbx-df-line" />
-    </>
-  );
+  const c = 18; // corner cut
+  const i = 6; // inner rule inset
+  const oct = (o: number, cut: number) =>
+    `M${o + cut} ${o} L${w - o - cut} ${o} L${w - o} ${o + cut} L${w - o} ${100 - o - cut} L${w - o - cut} ${100 - o} L${o + cut} ${100 - o} L${o} ${100 - o - cut} L${o} ${o + cut} Z`;
+  const r = c * 0.42;
   return (
     <svg className="sbx-diamond-frame" viewBox={`0 0 ${w} 100`} preserveAspectRatio="none" aria-hidden>
-      <path d={`M${w / 2} 2 L${w - 2} 50 L${w / 2} 98 L2 50 Z`} className="sbx-df-outer" />
-      <path d={`M${w / 2} 8.5 L${w - 9.5} 50 L${w / 2} 91.5 L9.5 50 Z`} className="sbx-df-inner" />
-      {tip}
-      <g transform={`matrix(-1 0 0 1 ${w} 0)`}>{tip}</g>
+      <path d={oct(2, c)} className="sbx-df-outer" />
+      <path d={oct(2 + i, c - 2)} className="sbx-df-inner" />
+      {[
+        [r + 3, r + 3],
+        [w - r - 3, r + 3],
+        [r + 3, 100 - r - 3],
+        [w - r - 3, 100 - r - 3],
+      ].map(([x, y]) => (
+        <circle key={`${x}-${y}`} cx={x} cy={y} r={2.6} className="sbx-df-wedge" />
+      ))}
+      <path d={`M${w / 2 - 7} 2 L${w / 2} 9 L${w / 2 + 7} 2`} className="sbx-df-line" />
+      <path d={`M${w / 2 - 7} 98 L${w / 2} 91 L${w / 2 + 7} 98`} className="sbx-df-line" />
     </svg>
   );
 }
 
 /**
- * A stat in the sheet's diamond frame: label above, value (or inputs) in the middle, an optional unit
- * ("ft") as small text under it. `width` in px; the ornaments keep one size, so a wider diamond just
- * gets a wider clear middle.
+ * A stat on a brass plaque: label above, value (or inputs) in the middle, an optional unit ("ft") as
+ * small text under it. `width` in px.
  */
 export function StatDiamond({
   label,
@@ -67,7 +67,7 @@ export function StatDiamond({
   unit?: ReactNode;
   width?: number;
 }) {
-  const clear = Math.round(width - 68 * (84 / 120)); // px left between the two side ornaments
+  const clear = Math.round(width - 22); // px left inside the cut corners
   return (
     <div className="sbx-diamond" title={title} style={{ width }}>
       <DiamondFrame w={(width * 120) / 84} />
