@@ -69,6 +69,8 @@ export interface DamagePart {
   dice: string; // "2d6" or "1d4+2"
   type: string; // a DamageType key, or free text
   label?: string; // "Ring of fire", "Flame Tongue"
+  /** On a hit, the attacker regains HP equal to the damage this part dealt (a feature rider). */
+  healsAttacker?: boolean;
   /** The attack's traits (magical / silvered / moongilded). Unset = an ordinary, non-magical attack. */
   traits?: WeaponTrait[];
   /** Great Weapon Fighting: a 1 or 2 on a damage die counts as this (3). */
@@ -754,6 +756,8 @@ export interface ActiveEffect {
   noReactions?: boolean;
   /** Weakened: the bearer's attacks add no ability modifier to their damage. */
   weakened?: boolean;
+  /** The bearer has disadvantage on attack rolls against this token. */
+  disadvantageVs?: string;
   /** Placed by a lingering area while the bearer is inside it (removed when it leaves or the area ends). */
   hazardId?: string;
   /** Disadvantage on checks with these skills. */

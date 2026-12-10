@@ -4,7 +4,7 @@ import { nanoid } from 'nanoid';
 
 /** How many recent level-ups the room keeps for the celebration animation. */
 const LEVEL_UP_FX_KEEP = 8;
-import { activePassives, featureRiders, addShopPurchase, formatCp, lockFeaturePicks, payFromPurse, shopPriceCp, trickGroups } from '@dnd-table/shared';
+import { activePassives, derivedSubclassFeatures, registeredFeatureDefs, featureRiders, addShopPurchase, formatCp, lockFeaturePicks, payFromPurse, shopPriceCp, trickGroups } from '@dnd-table/shared';
 import {
   addFaction,
   applyInfluence,
@@ -543,6 +543,7 @@ export class Room {
         note = ` · ${o.save.ability.toUpperCase()} save ${s.total} vs DC ${o.save.dc}${s.modeNote} — ${s.pass ? 'đỗ' : 'TRƯỢT'}`;
       }
       if (failed && o.effect) target.effects = [...(target.effects ?? []), { ...o.effect, id: nanoid(8) }];
+      if (failed && o.extraEffect) target.effects = [...(target.effects ?? []), { ...o.extraEffect, id: nanoid(8) }];
       if (failed && o.selfEffect && attackerTok) {
         const se = o.selfEffect;
         attackerTok.effects = [...(attackerTok.effects ?? []).filter((e) => !(e.name === se.name && e.sourceSheetId === se.sourceSheetId)), { ...se, id: nanoid(8) }];
@@ -2065,6 +2066,23 @@ export class Room {
     }
   }
 
+  /** Start of a character's turn: a pool with `refillWhenEmpty` pointing at it regains 1 use when empty. */
+  private refillEmptyPools(token: Token): void {
+    const sheet = this.linkedSheet(token);
+    if (!sheet) return;
+    for (const p of activePassives(sheet)) {
+      const id = p.passive.refillWhenEmpty;
+      if (!id) continue;
+      const f = derivedSubclassFeatures(sheet, registeredFeatureDefs()).find((x) => x.id === id);
+      if (!f?.uses) continue;
+      const max = subclassUsesMax(f.uses.max, sheet);
+      const used = sheet.subclassUses?.[id] ?? 0;
+      if (max <= 0 || used < max) continue;
+      sheet.subclassUses = { ...(sheet.subclassUses ?? {}), [id]: used - 1 };
+      this.systemLog(`${token.label} · ${p.feature.name}: ${f.name} hồi 1 lần (${max - used + 1}/${max})`);
+    }
+  }
+
   private processTurnEffects(token: Token, phase: 'start-of-turn' | 'end-of-turn'): void {
     if (phase === 'start-of-turn') this.resetTurnScoped();
     const round = this.state.initiative.round;
@@ -2087,6 +2105,7 @@ export class Room {
         for (const h of ending) this.systemLog(`${h.label}: vùng tan (đầu lượt ${token.label})`);
       }
       this.deathSaveTick(token);
+      this.refillEmptyPools(token);
       // Reconstruction: auto-heal via Hit Die at the start of each of the bearer's turns.
       for (const e of token.effects ?? []) this.applyHitDieHealTick(token, e);
       // damage at the start of the bearer's turn
@@ -4345,6 +4364,13 @@ export class Room {
               const healed = this.applyHeal(attackerTok, rollNotation(h.dice).total);
               if (healed > 0) this.pendingBaneLogs.push(`🍖 ${attackerTok.label} hồi ${healed} HP (${h.from ?? 'đánh trúng'})`);
             }
+          }
+          // Feature riders that heal the attacker by the damage they dealt.
+          const healLabels = new Set(dmgParts.filter((p) => p.healsAttacker).map((p) => p.label ?? ''));
+          if (attackerTok && healLabels.size) {
+            const amount = outcome.parts.filter((p) => healLabels.has(p.label)).reduce((n, p) => n + p.final, 0);
+            const healed = amount > 0 ? this.applyHeal(attackerTok, amount) : 0;
+            if (healed > 0) this.pendingBaneLogs.push(`💗 ${attackerTok.label} hồi ${healed} HP (${[...healLabels].join(' + ')})`);
           }
           // Temp HP soaking the hit still counts as dealing damage (Booming Blade, Bracers).
           const dealt = applied + took.absorbed;

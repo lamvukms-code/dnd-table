@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { registerFeatureDefs } from './featurePassives.js';
+import { featureRiderParts, registerFeatureDefs } from './featurePassives.js';
 import { sneakStealOf, sneakStealOnHit } from './strikeOptions.js';
 import type { SubclassFeatureDef } from './classFeatures.js';
 import type { CharacterSheet } from './types.js';
@@ -40,5 +40,24 @@ describe('sneak steal', () => {
     expect(ac.selfEffect?.acBonus).toBe(1);
     expect(ac.stealTempHp).toBe(7);
     expect(sneakStealOnHit(rogue(3, 'Other'), 'ac', undefined, { round: 1 })).toBeNull();
+  });
+  it('reading the steps: only with the extra feature, a second effect pointing at the thief with a CHA repeat save', () => {
+    expect(sneakStealOnHit(rogue(5), 'ac', undefined, { round: 1, sheetId: 's', attackerTokenId: 'tk' })!.extraEffect).toBeUndefined();
+    registerFeatureDefs([...DEFS, { id: 'read', class: 'rogue', subclass: 'Test Pickpocket', level: 13, name: 'Read', description: '', passive: { stealReadSteps: true } } as SubclassFeatureDef]);
+    expect(sneakStealOnHit(rogue(12), 'ac', undefined, { round: 1, sheetId: 's', attackerTokenId: 'tk' })!.extraEffect).toBeUndefined();
+    const o = sneakStealOnHit(rogue(13), 'ac', undefined, { round: 1, sheetId: 's', attackerTokenId: 'tk' })!;
+    expect(o.extraEffect).toMatchObject({ disadvantageVs: 'tk', save: { ability: 'cha', dc: o.save!.dc, repeat: 'end-of-turn' } });
+  });
+  it('a healing rider marks itself and the parts it names, only while armed', () => {
+    registerFeatureDefs([{ id: 'giant', class: 'rogue', subclass: 'Test Pickpocket', level: 3, name: 'G', description: '', passive: { riders: [
+      { label: 'Strike', dice: '1d8', type: 'force', scope: 'melee' },
+      { label: 'Other', dice: '1d4', type: 'fire', scope: 'melee' },
+      { label: 'Giant', dice: 'mod:dex', type: 'force', scope: 'melee', armed: true, healsSelf: true, healsAlso: ['Strike'] },
+    ] } } as SubclassFeatureDef]);
+    const act = { id: 'weapon:x', attackRange: 'melee' as const };
+    const off = featureRiderParts(rogue(3), 'weapon', act, 'slashing');
+    expect(off.some((p) => p.healsAttacker)).toBe(false);
+    const on = featureRiderParts({ ...rogue(3), featureRidersArmed: ['giant#2'] }, 'weapon', act, 'slashing');
+    expect(on.filter((p) => p.healsAttacker).map((p) => p.label).sort()).toEqual(['Giant', 'Strike']);
   });
 });

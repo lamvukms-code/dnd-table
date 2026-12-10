@@ -429,4 +429,6 @@ export interface OnHitEffect {
   drain?: { dice: string; type: string };
   /** On a failed save: the attacker takes all the target's temporary HP, keeping at most this many. */
   stealTempHp?: number;
+  /** A second effect placed on the target on a failed save (lasts on its own terms). */
+  extraEffect?: import('./types.js').ActiveEffect;
 }

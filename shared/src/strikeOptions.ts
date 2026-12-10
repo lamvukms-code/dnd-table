@@ -162,6 +162,13 @@ export function sneakStealOnHit(sheet: CharacterSheet, pick: 'ac' | Ability, sac
     // one name per stolen stat: a second steal of the same stat replaces it (gains don't stack)
     selfEffect: fx(ctx, { name: `${st.spec.label}: ${what} trộm được`, note: 'Cùng chỉ số trộm từ nhiều kẻ địch không cộng dồn', ...gain, ...until }),
   };
+  if (ctx.attackerTokenId && activePassives(sheet).some((x) => x.passive.stealReadSteps))
+    out.extraEffect = fx(ctx, {
+      name: `${st.spec.label}: bị đọc bước đi`,
+      disadvantageVs: ctx.attackerTokenId,
+      save: { ability: 'cha', dc: st.dc, repeat: 'end-of-turn' },
+      note: 'Bất lợi khi đánh kẻ trộm; kẻ trộm có lợi thế save chống phép của nó. Hết khi đỗ save CHA cuối lượt của nó.',
+    });
   if (sacrifice === 'hp') out.drain = { dice: '1d6', type: 'necrotic' };
   if (sacrifice === 'temp') out.stealTempHp = st.tempHpCap;
   if (sacrifice === 'weapon') out.note = 'nếu trượt save: đánh rơi vũ khí đang cầm (bạn cầm hoặc ném xa ≤ 30 ft)';

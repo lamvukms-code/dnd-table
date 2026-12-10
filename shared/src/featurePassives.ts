@@ -54,6 +54,13 @@ export interface FeaturePassive {
   };
   /** Ranged attacks with an enemy within 5 ft get no disadvantage. */
   noCloseRangedPenalty?: boolean;
+  /** Sneak steal: a target that fails also has disadvantage attacking the thief until it passes a CHA save
+   *  (end of each of its turns, same DC). */
+  stealReadSteps?: boolean;
+  /** Start of the character's turn: this feature's pool regains 1 use if it has none left. */
+  refillWhenEmpty?: string;
+  /** Using a `perTurn` button group on two consecutive turns of yours: a reminder of one free weapon attack. */
+  fullCycle?: string;
   /** Ranged attacks ignore half cover and treat three-quarters cover as half. */
   rangedCoverReduce?: boolean;
   /** Ranged weapon attacks: normal and long range are multiplied by this. */
@@ -220,6 +227,9 @@ export interface FeatureRider {
   whileForm?: string;
   /** Not with a thrown weapon (a ranged rider meant for bows and guns). */
   noThrown?: boolean;
+  /** On a hit the attacker regains HP equal to the damage of this rider and of the parts labelled in `healsAlso`. */
+  healsSelf?: boolean;
+  healsAlso?: string[];
 }
 
 /** A feat from the DM's local data: the picker entry plus optional mechanics (like a subclass feature). */
@@ -582,9 +592,9 @@ export function featureRiderParts(
   primaryType: string,
 ): DamagePart[] {
   const armed = new Set(sheet.featureRidersArmed ?? []);
-  return featureRiders(sheet)
-    .filter((r) => (!r.rider.armed || armed.has(r.id)) && (!r.rider.whileRaging || !!sheet.raging) && riderFits(r.rider, kind, action, sheet))
-    .map((r) => ({ dice: r.dice, type: r.type === 'same' ? primaryType : r.type, label: r.label }));
+  const on = featureRiders(sheet).filter((r) => (!r.rider.armed || armed.has(r.id)) && (!r.rider.whileRaging || !!sheet.raging) && riderFits(r.rider, kind, action, sheet));
+  const heal = new Set(on.filter((r) => r.rider.healsSelf).flatMap((r) => [r.label, ...(r.rider.healsAlso ?? [])]));
+  return on.map((r) => ({ dice: r.dice, type: r.type === 'same' ? primaryType : r.type, label: r.label, ...(heal.has(r.label) ? { healsAttacker: true } : {}) }));
 }
 
 /**

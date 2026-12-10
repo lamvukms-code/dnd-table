@@ -1,6 +1,7 @@
 import {
   attackOutOfReach,
   actionDamageParts,
+  activePassives,
   buildFeatureEffect,
   defaultAnchor,
   featureActionDice,
@@ -164,7 +165,13 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
     if ((a.spendsUse ?? true) && spendUse) {
       if (!spendUse(1, extra)) return;
     } else if (Object.keys(extra).length) patch?.(extra);
-    if (a.perTurn && inCombat) usedThisTurn.set(turnKey, turnNow);
+    if (a.perTurn && inCombat) {
+      // a feature asking for the same group on two turns in a row (one free weapon attack on the second)
+      const prevRound = Number((usedThisTurn.get(turnKey) ?? '').split('|')[0]);
+      const cycle = activePassives(sheet).find((x) => x.passive.fullCycle === a.perTurn);
+      if (cycle && prevRound === round - 1) send({ t: 'roll', label: `${sheet.name} · ${cycle.feature.name}: dùng 2 lượt liên tiếp — được 1 đòn vũ khí miễn phí lượt này (không tốn action)`, notation: '0' });
+      usedThisTurn.set(turnKey, turnNow);
+    }
     if (a.oncePerTarget && inCombat && tgt) hitTargets.set(tgtKey, round);
 
     const label = `${sheet.name} · ${a.label}`;

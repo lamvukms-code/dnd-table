@@ -727,6 +727,12 @@ export const useStore = create<StoreState>((set, get) => {
           mode = combineRollModes(mode, 'disadvantage');
           reasons.push('mục tiêu đang Dodge');
         }
+        // a target that read the attacker's moves (attacker's own effect pointing at it)
+        const readBy = tgtTok && (atkTok?.effects ?? []).find((e) => e.disadvantageVs === tgtTok.id);
+        if (readBy) {
+          mode = combineRollModes(mode, 'disadvantage');
+          reasons.push(readBy.name);
+        }
         const help = tgtFx.find((e) => e.attackersAdvantage && (e.attackersAdvantageKeep || e.sourceTokenId !== atkTok?.id));
         if (help) {
           mode = combineRollModes(mode, 'advantage');
