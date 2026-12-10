@@ -39,6 +39,19 @@ export interface FeaturePassive {
   extraAttack?: boolean;
   /** Extra damage on the character's own attacks. */
   riders?: FeatureRider[];
+  /** Rogue sneak steal: a Sneak Attack hit makes the target save; on a fail it loses AC or ability
+   *  points (by class level) and the character gains the same, for `rounds`. Each enemy once per
+   *  combat. One Sneak Attack die can be given up for an extra steal (applied only on that fail). */
+  sneakSteal?: {
+    label: string;
+    amountByLevel: Record<number, number>;
+    save: Ability;
+    /** 'dc:dex' style (8 + PB + the best of those modifiers) or a number. */
+    dc: string | number;
+    rounds: number;
+    /** Most temporary HP the character keeps from the 'temp' extra (formula). */
+    tempHpCap: string;
+  };
   /** Ranged attacks with an enemy within 5 ft get no disadvantage. */
   noCloseRangedPenalty?: boolean;
   /** Ranged attacks ignore half cover and treat three-quarters cover as half. */

@@ -236,6 +236,8 @@ export type ClientAction =
       sourceSheetId?: string;
       sourceTokenId?: string;
     }
+  // take all the target's temporary HP; the character (its sheet) gains it, at most `cap`
+  | { t: 'stealTempHp'; targetTokenId: string; sheetId: string; cap: number; label: string }
   // spend one hit die (Short Rest): the server rolls 1dX + CON and heals the sheet
   | { t: 'spendHitDie'; sheetId: string; die: number }
   | { t: 'clearLog' }
@@ -418,4 +420,11 @@ export interface OnHitEffect {
   pushFeet?: number;
   /** Shown in the log (Withdraw, Sundering Blow…). */
   note?: string;
+  /** Put on the attacker on a failed save (or always): an effect of the same name from the same
+   *  source is replaced, so gains don't stack. */
+  selfEffect?: import('./types.js').ActiveEffect;
+  /** On a failed save: roll this, the target loses that many HP (of `type`) and the attacker heals it. */
+  drain?: { dice: string; type: string };
+  /** On a failed save: the attacker takes all the target's temporary HP, keeping at most this many. */
+  stealTempHp?: number;
 }

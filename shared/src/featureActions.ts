@@ -14,7 +14,7 @@ import { rollNotation } from './dice.js';
 export interface FeatureAction {
   label: string;
   /** surge: one more Action this turn (Action Surge). poolHeal: heal an amount the player picks, paid from the use pool (Lay On Hands). */
-  kind: 'attack' | 'damage' | 'save' | 'aoe' | 'effect' | 'tempHp' | 'heal' | 'summon' | 'form' | 'surge' | 'poolHeal';
+  kind: 'attack' | 'damage' | 'save' | 'aoe' | 'effect' | 'tempHp' | 'heal' | 'summon' | 'form' | 'surge' | 'poolHeal' | 'drain' | 'stealTempHp';
   /** form: the form this button puts the character in (`sheet.activeForm`); passives with `whileForm` follow it. */
   form?: string;
   /** On a `pick` feature: this option can be learned only from this class level on. */
@@ -48,6 +48,15 @@ export interface FeatureAction {
   extraEffect?: FeatureEffect;
   /** poolHeal: the pool holds dice of this size — the player spends N of them and heals Nd<die> (Boon of Recovery). */
   poolDie?: string;
+  /** drain: roll `dice`, the target loses that many HP (of `type`) and the character heals the same.
+   *  stealTempHp: take all the target's temporary HP; the character gains it, at most `tempHpCap`. */
+  tempHpCap?: string;
+  /** Ask which ability the button works on (its effect's `abilityScore` then changes that score). */
+  pickAbility?: boolean;
+  /** Buttons sharing this key can be used once per turn of the character, all together (in combat). */
+  perTurn?: string;
+  /** Buttons sharing this key normally hit each target once per combat: asks before a second time. */
+  oncePerTarget?: string;
   /** HP the character loses when it uses the button (a cost paid in blood). */
   selfHpLoss?: string;
   /** Focus Points it costs (Superior Defense). */
@@ -69,8 +78,13 @@ export interface FeatureEffect {
   repeat?: 'end-of-turn' | 'start-of-turn';
   /** AC bonus: a number or a formula ("mod:wis/2", "max1:lvl/3" = at least 1). */
   acBonus?: number | string;
-  /** acBonus by class level ({ 3: '1d4', 5: '1d6' }); dice are rolled once when the effect is placed. */
+  /** acBonus by class level ({ 3: '1d4', 5: '1d6' }); dice are rolled once when the effect is placed.
+   *  A leading minus ('-2') takes AC away. */
   acBonusByLevel?: Record<number, string>;
+  /** Ability-score points given (positive) or taken (negative) on the ability the player picked
+   *  (`pickAbility`); `abilityScoreByLevel` ({ 3: '-1', 5: '-2' }) grows it with the class level. */
+  abilityScore?: number | string;
+  abilityScoreByLevel?: Record<number, string>;
   acMin?: number;
   /** Unarmored AC base (+ DEX), like Mage Armor's 13. */
   acBase?: number;
@@ -189,21 +203,54 @@ function rollFormula(dice: string): number {
   }
 }
 
-/** Build the ActiveEffect a feature button applies (formulas resolved against the caster's sheet). */
+/** A plain number from a formula that may start with a minus ('-2', '-mod:dex'). */
+function signedFeatureNumber(expr: number | string, sheet: CharacterSheet, classKey?: string): number {
+  if (typeof expr === 'string' && expr.trim().startsWith('-')) return -resolveFeatureNumber(expr.trim().slice(1), sheet, classKey);
+  return resolveFeatureNumber(expr, sheet, classKey);
+}
+
+/** The value for the character's class level from a `{ level: value }` table (highest level reached). */
+function byLevelValue(table: Record<number, string>, sheet: CharacterSheet, classKey?: string): string | undefined {
+  const lvl = classKey ? classLevelOf(sheet, classKey) || sheet.level : sheet.level;
+  let best = -1;
+  let out: string | undefined;
+  for (const [k, v] of Object.entries(table)) {
+    const n = Number(k);
+    if (n <= lvl && n > best) {
+      best = n;
+      out = v;
+    }
+  }
+  return out;
+}
+
+/** Build the ActiveEffect a feature button applies (formulas resolved against the caster's sheet).
+ *  `ability`: the ability the player picked for a `pickAbility` button. */
 export function buildFeatureEffect(
   a: Pick<FeatureAction, 'label' | 'effect' | 'save' | 'kind'> & Partial<Pick<FeatureAction, 'dice' | 'diceByLevel'>>,
   sheet: CharacterSheet,
   classKey: string | undefined,
   round: number,
   featureName: string,
+  ability?: Ability,
 ): ActiveEffect | undefined {
   const e = a.effect;
   if (!e) return undefined;
-  const acExpr = e.acBonusByLevel ? featureActionDice({ diceByLevel: e.acBonusByLevel }, sheet, classKey) : e.acBonus;
-  const acBonus = acExpr == null ? undefined : typeof acExpr === 'string' && /d/i.test(resolveFeatureFormula(acExpr, sheet, classKey)) ? rollFormula(resolveFeatureFormula(acExpr, sheet, classKey)) : resolveFeatureNumber(acExpr, sheet, classKey);
+  const acExpr = e.acBonusByLevel ? byLevelValue(e.acBonusByLevel, sheet, classKey) : e.acBonus;
+  const acBonus =
+    acExpr == null
+      ? undefined
+      : typeof acExpr === 'string' && !acExpr.trim().startsWith('-') && /d/i.test(resolveFeatureFormula(acExpr.replace(/^max1:/, ''), sheet, classKey))
+        ? rollFormula(resolveFeatureFormula(acExpr, sheet, classKey))
+        : signedFeatureNumber(acExpr, sheet, classKey);
+  const scoreExpr = e.abilityScoreByLevel ? byLevelValue(e.abilityScoreByLevel, sheet, classKey) : e.abilityScore;
+  const scoreAmount = scoreExpr == null ? 0 : signedFeatureNumber(scoreExpr, sheet, classKey);
+  const abName: Record<Ability, string> = { str: 'STR', dex: 'DEX', con: 'CON', int: 'INT', wis: 'WIS', cha: 'CHA' };
+  const scoreTag = ability && scoreAmount ? ` (${abName[ability]} ${scoreAmount > 0 ? '+' : ''}${scoreAmount})` : '';
   return {
+    abilityScoreMod: ability && scoreAmount ? { ability, amount: scoreAmount } : undefined,
     id: '',
-    name: e.name ?? a.label,
+    name: (e.name ?? a.label) + scoreTag,
     sourceSheetId: sheet.id,
     condition: e.condition,
     // "{dice}" in a note shows the button's dice at the character's level (Bardic Inspiration d8)

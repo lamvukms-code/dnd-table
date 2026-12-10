@@ -22,3 +22,36 @@ describe('feature formulas', () => {
     expect(resolveFeatureAttack('finesse', sh)).toBe(6);
   });
 });
+
+import { buildFeatureEffect } from './featureActions.js';
+import { syncAbilityFx } from './moonRules.js';
+import type { ActiveEffect } from './types.js';
+
+describe('ability-score steal effects', () => {
+  const rogue = (lvl: number) => ({ ...sh, className: 'Rogue', level: lvl, id: 's1' }) as unknown as CharacterSheet;
+  const steal = { label: 'x', kind: 'save' as const, effect: { name: 'Bị trộm', abilityScoreByLevel: { 3: '-1', 5: '-2' }, acBonusByLevel: { 3: '-1', 5: '-2' } } };
+  it('grows with level and takes AC away', () => {
+    const e3 = buildFeatureEffect(steal, rogue(3), 'rogue', 1, 'f', 'dex')!;
+    expect(e3.abilityScoreMod).toEqual({ ability: 'dex', amount: -1 });
+    expect(e3.acBonus).toBe(-1);
+    const e5 = buildFeatureEffect(steal, rogue(5), 'rogue', 1, 'f', 'dex')!;
+    expect(e5.abilityScoreMod).toEqual({ ability: 'dex', amount: -2 });
+    expect(e5.acBonus).toBe(-2);
+    expect(buildFeatureEffect(steal, rogue(3), 'rogue', 1, 'f')!.abilityScoreMod).toBeUndefined();
+  });
+  it('effect scores are written into the sheet and taken back when the effect ends', () => {
+    const fx = (amount: number, ability: 'dex' | 'str' = 'dex') => ({ id: String(amount), name: 'n', abilityScoreMod: { ability, amount } }) as ActiveEffect;
+    const holder = { abilities: { str: 10, dex: 14, con: 12, int: 10, wis: 10, cha: 10 } } as { abilities: Record<'str'|'dex'|'con'|'int'|'wis'|'cha', number>; abilityFx?: Partial<Record<string, number>> };
+    expect(syncAbilityFx(holder, [fx(-2)])).toBe(true);
+    expect(holder.abilities.dex).toBe(12);
+    expect(holder.abilityFx).toEqual({ dex: -2 });
+    expect(syncAbilityFx(holder, [fx(-2)])).toBe(false); // already in step
+    holder.abilities = { ...holder.abilities, dex: 13 }; // the player raises the score meanwhile: base 15
+    syncAbilityFx(holder, [fx(1), fx(1), fx(-1, 'str')]); // gains don't stack
+    expect(holder.abilities.dex).toBe(16);
+    expect(holder.abilities.str).toBe(9);
+    syncAbilityFx(holder, []);
+    expect(holder.abilities).toMatchObject({ dex: 15, str: 10 });
+    expect(holder.abilityFx).toBeUndefined();
+  });
+});

@@ -214,6 +214,7 @@ import {
   partyMadnessDc,
   moonMadnessEffects,
   effectSaveMods,
+  syncAbilityFx,
   type MoonSubject,
 } from '@dnd-table/shared';
 
@@ -366,6 +367,7 @@ export class Room {
     }
     this.processDowns();
     for (const t of this.state.tokens) if (t.stance && !t.effects?.some((e) => e.id === t.stance!.effectId)) this.stanceOff(t, 'hết thời hạn');
+    this.syncEffectScores();
     this.syncLinkedAc();
     this.syncLightConditions();
     this.enforceConditionImmunity();
@@ -389,6 +391,16 @@ export class Room {
   }
 
   /** Keep the printed AC of sheet-linked tokens in step with their sheet (derived, never typed). */
+  /** Stolen / borrowed ability points: write each linked sheet's (and each stat-blocked token's)
+   *  effective scores from its token's effects, and take them back when those effects end. */
+  private syncEffectScores(): void {
+    for (const sheet of this.state.sheets) {
+      const tk = sheet.tokenId ? this.tokenAnywhere(sheet.tokenId) : undefined;
+      if (syncAbilityFx(sheet, tk?.effects)) this.mirrorSheetToToken(sheet);
+    }
+    for (const t of this.state.tokens) if (t.statblock && !this.linkedSheet(t)) syncAbilityFx(t.statblock, t.effects);
+  }
+
   private syncLinkedAc(): void {
     for (const sheet of this.state.sheets) {
       if (!sheet.tokenId) continue;
@@ -487,6 +499,25 @@ export class Room {
         note = ` · ${o.save.ability.toUpperCase()} save ${s.total} vs DC ${o.save.dc}${s.modeNote} — ${s.pass ? 'đỗ' : 'TRƯỢT'}`;
       }
       if (failed && o.effect) target.effects = [...(target.effects ?? []), { ...o.effect, id: nanoid(8) }];
+      if (failed && o.selfEffect && attackerTok) {
+        const se = o.selfEffect;
+        attackerTok.effects = [...(attackerTok.effects ?? []).filter((e) => !(e.name === se.name && e.sourceSheetId === se.sourceSheetId)), { ...se, id: nanoid(8) }];
+      }
+      if (failed && o.drain) {
+        let n = 0;
+        try {
+          n = Math.max(0, rollNotation(o.drain.dice).total);
+        } catch {
+          n = 0;
+        }
+        const dealt = this.applyDamage(target, n, { types: [o.drain.type] }).applied;
+        const healed = attackerTok && dealt > 0 ? this.applyHeal(attackerTok, dealt) : 0;
+        note += ` · ${o.drain.dice} = ${n}: mất ${dealt} HP ${o.drain.type}${attackerTok ? `, hồi ${healed}` : ''}`;
+      }
+      if (failed && o.stealTempHp != null && attackerTok) {
+        const r = this.takeTempHp(target, attackerTok, o.stealTempHp);
+        if (r) note += ` · lấy ${r.taken} HP tạm (HP tạm ${r.before} → ${r.next})`;
+      }
       if (failed && o.pushFeet && attackerTok) {
         const fm = this.forceMove(target, attackerTok, 'push', o.pushFeet);
         note += ` · đẩy ${fm.feet} ft`;
@@ -542,6 +573,25 @@ export class Room {
     } else if (before?.wildShape?.prev.size) {
       tk.size = before.wildShape.prev.size;
     }
+  }
+
+  /** Move all of `from`'s temporary HP to `to` (keeping at most `cap`; temp HP never stack). */
+  private takeTempHp(from: Token, to: Token, cap: number): { taken: number; gain: number; before: number; next: number } | null {
+    const taken = this.tempOf(from);
+    const fSheet = this.linkedSheet(from);
+    if (fSheet) {
+      fSheet.tempHp = 0;
+      this.mirrorSheetToToken(fSheet);
+    } else from.tempHp = 0;
+    const gain = Math.max(0, Math.min(taken, Math.floor(cap)));
+    const before = this.tempOf(to);
+    const next = grantTempHp(before, gain);
+    const tSheet = this.linkedSheet(to);
+    if (tSheet) {
+      tSheet.tempHp = next;
+      this.mirrorSheetToToken(tSheet);
+    } else to.tempHp = next;
+    return { taken, gain, before, next };
   }
 
   private tempOf(token: Token): number {
@@ -1660,7 +1710,11 @@ export class Room {
     const sheet = this.state.sheets.find((x) => x.id === sheetId);
     if (!sheet || (sheet.ownerId !== actorId && !isDm)) return;
     const has = (label: string) => parts.some((p) => p.label === label);
-    if (sheet.sneakAttackArmed && has('Sneak Attack')) sheet.sneakAttackArmed = false;
+    if (sheet.sneakAttackArmed && has('Sneak Attack')) {
+      sheet.sneakAttackArmed = false;
+      // the Sneak Attack die given up for a steal is spent with it (the picked target stays)
+      if (sheet.sneakSteal?.sacrifice) sheet.sneakSteal = { pick: sheet.sneakSteal.pick };
+    }
     if (sheet.boomingBladeArmed && has('Booming Blade')) sheet.boomingBladeArmed = false;
     if (sheet.jaeger?.armedFinisher && (has('Brutal Finisher') || has('Chasing Finisher') || has('Opportunistic Shot'))) {
       sheet.jaeger = expendJaegerMomentum(sheet);
@@ -3340,6 +3394,29 @@ export class Room {
           actorName: actor.name,
           label: `${action.label} → ${target.label}: ${next > before ? `HP tạm ${before} → ${next}` : `giữ ${before} HP tạm (không cộng dồn)`}`,
           result,
+        });
+        this.touch();
+        break;
+      }
+
+      case 'stealTempHp': {
+        const sheet = this.state.sheets.find((s) => s.id === action.sheetId);
+        if (!sheet) return 'Không tìm thấy nhân vật';
+        if (sheet.ownerId !== actor.id && !isDm) return 'Bạn không sở hữu nhân vật này';
+        const target = this.state.tokens.find((tk) => tk.id === action.targetTokenId);
+        if (!target) return 'Không tìm thấy token mục tiêu';
+        if (target.godsBaneBlade) return "God's Bane không thể bị nhắm tới";
+        if (target.id === sheet.tokenId) return 'Không thể tự trộm HP tạm của mình';
+        const me = sheet.tokenId ? this.tokenAnywhere(sheet.tokenId) : undefined;
+        if (!me) return 'Nhân vật chưa có token trên bản đồ';
+        const { taken, gain, before, next } = this.takeTempHp(target, me, action.cap)!;
+        this.pushRoll({
+          id: nanoid(8),
+          ts: Date.now(),
+          actorId: actor.id,
+          actorName: actor.name,
+          label: `${action.label} → ${target.label}: lấy ${taken} HP tạm${gain < taken ? ` (nhận tối đa ${gain})` : ''} · ${sheet.name} HP tạm ${before} → ${next}`,
+          result: externalRollResult('', { total: 0, faces: [] }),
         });
         this.touch();
         break;
@@ -5346,6 +5423,8 @@ export class Room {
           // learned options (pick-N features) stay learned: a player can add picks, only the DM removes them
           if (existing) incoming.featurePicks = lockFeaturePicks(existing.featurePicks, incoming.featurePicks);
         } else if (!existing) incoming.ownerId = incoming.ownerId || actor.id;
+        // effect-borne score points are the server's to keep (syncEffectScores)
+        if (existing) incoming.abilityFx = existing.abilityFx;
         // A token can back exactly one sheet, and NPC (stat-blocked) tokens can't
         // be linked to a character sheet — copy the token instead.
         if (incoming.tokenId && incoming.tokenId !== existing?.tokenId) {

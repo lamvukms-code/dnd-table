@@ -458,3 +458,49 @@ export function effectSaveMods(effects: ActiveEffect[] | undefined, ability: Abi
   }
   return { amount, disadvantage };
 }
+
+/** Ability-score points the bearer's effects add to / take from one ability: the biggest gain plus
+ *  the biggest loss (two gains from one source don't stack). */
+export function effectAbilityScoreChange(effects: ActiveEffect[] | undefined, ability: Ability): number {
+  let gain = 0;
+  let loss = 0;
+  for (const e of effects ?? []) {
+    const m = e.abilityScoreMod;
+    if (!m || m.ability !== ability) continue;
+    if (m.amount > gain) gain = m.amount;
+    if (m.amount < loss) loss = m.amount;
+  }
+  return gain + loss;
+}
+
+const ABILITY_KEYS: Ability[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+
+/**
+ * Bring a sheet's (or token stat block's) scores in step with the score changes its effects carry:
+ * the base score is `abilities − abilityFx`; the effective score (base + change, kept 1..30) is
+ * written into `abilities`, so every rule that reads a score — attacks, damage, AC, DCs, saves,
+ * checks, initiative — uses it with no extra code. Returns true when anything changed.
+ */
+export function syncAbilityFx(
+  holder: { abilities: Record<Ability, number>; abilityFx?: Partial<Record<Ability, number>> },
+  effects: ActiveEffect[] | undefined,
+): boolean {
+  // a bare stat block (name only) has no scores to change
+  if (!holder.abilities) return false;
+  let changed = false;
+  const fx: Partial<Record<Ability, number>> = { ...(holder.abilityFx ?? {}) };
+  for (const a of ABILITY_KEYS) {
+    const applied = fx[a] ?? 0;
+    const base = (holder.abilities[a] ?? 10) - applied;
+    const want = effectAbilityScoreChange(effects, a);
+    const next = want ? Math.max(1, Math.min(30, base + want)) : base;
+    const nowApplied = next - base;
+    if (nowApplied === applied) continue;
+    changed = true;
+    holder.abilities = { ...holder.abilities, [a]: next };
+    if (nowApplied) fx[a] = nowApplied;
+    else delete fx[a];
+  }
+  if (changed) holder.abilityFx = Object.keys(fx).length ? fx : undefined;
+  return changed;
+}

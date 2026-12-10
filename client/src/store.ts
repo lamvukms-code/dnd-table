@@ -18,6 +18,8 @@ import {
   brutalStrikeDice,
   cunningCost,
   cunningOnHit,
+  sneakStealOf,
+  sneakStealOnHit,
   combineRollModes,
   grappledAttackDisadvantage,
   conditionAttackMode,
@@ -651,6 +653,28 @@ export const useStore = create<StoreState>((set, get) => {
           });
           extraHit.push(...cunningOnHit(sh, sh.cunningArmed, ctx));
           label = `${label} · ${sh.cunningArmed.map((k) => CUNNING_STRIKES.find((o) => o.key === k)?.name ?? k).join(' + ')} (−${cost}d6)`;
+        }
+        // Sneak steal (a subclass passive): rides on the Sneak Attack, the target saves on the hit
+        const steal = sh?.sneakAttackArmed && targetTokenId ? sneakStealOf(sh) : null;
+        if (sh && steal && damageParts.some((p) => p.label === 'Sneak Attack')) {
+          const tgt = room.tokens.find((t) => t.id === targetTokenId);
+          if (tgt?.effects?.some((e) => e.stolenBy === sh.id)) {
+            label = `${label} · ${steal.spec.label}: mục tiêu đã bị trộm trong trận này`;
+          } else {
+            const sac = sh.sneakSteal?.sacrifice;
+            // the die given up deals no damage
+            if (sac)
+              damageParts = damageParts.flatMap((p) => {
+                if (p.label !== 'Sneak Attack') return [p];
+                const n = Number(/^(\d+)d6/.exec(p.dice)?.[1] ?? 0) - 1;
+                return n > 0 ? [{ ...p, dice: `${n}d6` }] : [];
+              });
+            const o = damageParts.some((p) => p.label === 'Sneak Attack') ? sneakStealOnHit(sh, sh.sneakSteal?.pick ?? 'ac', sac, ctx) : null;
+            if (o) {
+              extraHit.push(o);
+              if (sac) label = `${label} (−1d6 hi sinh)`;
+            }
+          }
         }
         const reckless = room.tokens.find((t) => t.id === tokId)?.effects?.some((e) => e.name === 'Reckless Attack');
         if (sh?.brutalArmed?.length && attackRange === 'melee' && reckless) {

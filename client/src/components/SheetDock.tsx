@@ -136,7 +136,7 @@ import { AbilitiesTab, FeatsTab } from './sheet/ListTabs.js';
 import { SpellAdder } from './sheet/SpellAdder.js';
 import { FirearmControls } from './sheet/FirearmControls.js';
 import { MadnessPanel } from './sheet/MadnessPanel.js';
-import { StrikeChips } from './sheet/StrikeChips.js';
+import { SneakStealChips, StrikeChips } from './sheet/StrikeChips.js';
 import { ArcaneRecoveryPanel, MetamagicBar, SorcererPanel, SpellbookBar, WildShapePanel, type ScribeMode } from './sheet/CasterFeatures.js';
 import { openCharacterBuilder, useCharacterBuilder } from '../characterBuilder.js';
 import { passiveFreeCast, poolFreeCast } from '@dnd-table/shared';
@@ -1173,6 +1173,11 @@ function BasicTab({ draft, commit }: EditorCtx) {
             {ABILITIES.map((ab) => {
               const mod = abilityMod(draft.abilities[ab]);
               const prof = draft.saveProficiencies.includes(ab);
+              // ability points stolen / given by effects: already in the score (server-kept), shown marked
+              const scoreChange = draft.abilityFx?.[ab] ?? 0;
+                            const fxTitle = scoreChange
+                ? `Hiệu ứng đang ${scoreChange > 0 ? 'cộng' : 'trừ'} ${Math.abs(scoreChange)} điểm (gốc ${draft.abilities[ab] - scoreChange}) — đã tính vào mọi thứ, hết hiệu ứng tự trả lại`
+                : undefined;
               return (
                 <div key={ab} className="ab-cell">
                   <div className="ab-top">
@@ -1188,7 +1193,8 @@ function BasicTab({ draft, commit }: EditorCtx) {
                   <div className="ab-mid">
                     <input
                       type="number"
-                      className="ab-score"
+                      className={`ab-score${scoreChange ? ' ab-fx' : ''}`}
+                      title={fxTitle}
                       value={draft.abilities[ab]}
                       onChange={(e) =>
                         commit({
@@ -1198,8 +1204,9 @@ function BasicTab({ draft, commit }: EditorCtx) {
                       }
                     />
                     {showRolls && (
-                      <span className="ab-mod" title="Modifier">
+                      <span className={`ab-mod${scoreChange ? ' ab-fx' : ''}`} title={fxTitle ?? 'Modifier'}>
                         {fmtMod(mod)}
+                        {scoreChange ? '*' : ''}
                       </span>
                     )}
                   </div>
@@ -1498,7 +1505,7 @@ function BasicTab({ draft, commit }: EditorCtx) {
                     const jaegerArmed = !!draft.jaeger?.armedFinisher;
                     const featArmed = (draft.featureRidersArmed ?? []).length > 0;
                     const onceOn = draft.damageRiders.some((r) => r.once && r.enabled);
-                    const strikeArmed = !!draft.cunningArmed?.length || !!draft.brutalArmed?.length;
+                    const strikeArmed = !!draft.cunningArmed?.length || !!draft.brutalArmed?.length || !!draft.sneakSteal?.sacrifice;
                     if (!draft.sneakAttackArmed && !draft.boomingBladeArmed && !jaegerArmed && !featArmed && !onceOn && !strikeArmed) return;
                     commit({
                       ...draft,
@@ -1509,6 +1516,8 @@ function BasicTab({ draft, commit }: EditorCtx) {
                       boomingBladeArmed: false,
                       cunningArmed: [],
                       brutalArmed: [],
+                      // the steal target stays picked; the die given up is spent
+                      ...(draft.sneakSteal?.sacrifice ? { sneakSteal: { pick: draft.sneakSteal.pick } } : {}),
                       // an armed Jaeger Finisher expends all Momentum dice once its damage is rolled
                       ...(jaegerArmed ? { jaeger: expendJaegerMomentum(draft) } : {}),
                     });
@@ -2385,6 +2394,7 @@ function ClassFeatures({ draft, commit }: EditorCtx) {
             Bonus Action Dash / Disengage / Hide.
           </span>
           <StrikeChips draft={draft} commit={commit} kind="cunning" />
+          <SneakStealChips draft={draft} commit={commit} />
         </div>
       )}
 

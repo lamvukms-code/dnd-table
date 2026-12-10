@@ -10,12 +10,30 @@ import {
   resolveFeatureFormula,
   resolveFeatureNumber,
   monkFocusMax,
+  rollNotation,
   wildShapeMax,
+  type Ability,
   type CharacterSheet,
   type FeatureAction,
   type SheetAction,
 } from '@dnd-table/shared';
 import { useStore } from '../../store.js';
+
+/** Buttons sharing a `perTurn` key: the turn ("round|turnIndex") each was last used in, per character. */
+const usedThisTurn = new Map<string, string>();
+/** Buttons sharing an `oncePerTarget` key: the round each target was last hit in, per character. */
+const hitTargets = new Map<string, number>();
+// a combat that ends (or starts) clears both: the limits are per combat
+let wasRunning = !!useStore.getState().room?.initiative.running;
+useStore.subscribe((st) => {
+  const running = !!st.room?.initiative.running;
+  if (running !== wasRunning) {
+    usedThisTurn.clear();
+    hitTargets.clear();
+  }
+  wasRunning = running;
+});
+const ABILITY_ASK: Record<string, Ability> = { str: 'str', dex: 'dex', con: 'con', int: 'int', wis: 'wis', cha: 'cha' };
 
 interface Props {
   sheet: CharacterSheet;
@@ -46,6 +64,8 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
   const beginAoe = useStore((s) => s.beginAoe);
   const spendEconomy = useStore((s) => s.spendEconomy);
   const round = useStore((s) => s.room?.initiative.round ?? 1);
+  const turnIndex = useStore((s) => s.room?.initiative.turnIndex ?? 0);
+  const inCombat = useStore((s) => !!s.room?.initiative.running);
   const tokens = useStore((s) => s.room?.tokens ?? []);
   if (!actions.length) return null;
 
@@ -93,7 +113,9 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
       return;
     }
     const tgt = a.target === 'self' ? self : targetId || undefined;
-    const needsTarget = a.kind !== 'summon' && (a.kind === 'attack' || a.kind === 'damage' || a.kind === 'save' || ((a.kind === 'effect' || a.kind === 'heal' || a.kind === 'tempHp') && a.target !== 'self'));
+    const needsTarget =
+      a.kind !== 'summon' &&
+      (a.kind === 'attack' || a.kind === 'damage' || a.kind === 'save' || a.kind === 'drain' || a.kind === 'stealTempHp' || ((a.kind === 'effect' || a.kind === 'heal' || a.kind === 'tempHp') && a.target !== 'self'));
     if (needsTarget && !tgt) {
       useStore.setState({ error: 'Chọn mục tiêu ở ô 🎯 Mục tiêu trước.' });
       return;
@@ -115,16 +137,37 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
         if (!window.confirm(`${a.label}: ${why}. Vẫn đánh?`)) return;
       }
     }
+    // once per turn for a group of buttons (in combat)
+    const turnKey = `${sheet.id}|${a.perTurn}`;
+    const turnNow = `${round}|${turnIndex}`;
+    if (a.perTurn && inCombat && usedThisTurn.get(turnKey) === turnNow) {
+      return useStore.setState({ error: `${a.label}: lượt này đã dùng rồi (mỗi lượt 1 lần).` });
+    }
+    // once per target per combat for a group of buttons: ask before a second time
+    const tgtKey = `${sheet.id}|${a.oncePerTarget}|${tgt}`;
+    if (a.oncePerTarget && inCombat && tgt) {
+      const at = hitTargets.get(tgtKey);
+      if (at != null && at <= round && !window.confirm(`${a.label}: mục tiêu này đã bị dùng trong trận này (vòng ${at}). Chỉ dùng lại nếu lần trước nó save thành công. Vẫn dùng?`)) return;
+    }
+    // which ability the button works on
+    let ability: Ability | undefined;
+    if (a.pickAbility) {
+      const raw = window.prompt(`${a.label}: chỉ số nào? (str, dex, con, int, wis, cha)`, 'dex');
+      ability = ABILITY_ASK[(raw ?? '').trim().toLowerCase().slice(0, 3)];
+      if (!ability) return;
+    }
     if (a.cost && !spendEconomy(self, a.cost)) return;
     if ((a.spendsUse ?? true) && spendUse) {
       if (!spendUse(1, extra)) return;
     } else if (Object.keys(extra).length) patch?.(extra);
+    if (a.perTurn && inCombat) usedThisTurn.set(turnKey, turnNow);
+    if (a.oncePerTarget && inCombat && tgt) hitTargets.set(tgtKey, round);
 
     const label = `${sheet.name} · ${a.label}`;
     const tgtName = tokens.find((t) => t.id === tgt)?.label;
     const dice = featureActionDice(a, sheet, classKey);
     const parts = dice ? [{ dice, type: a.type ?? '' }] : [];
-    const effect = () => buildFeatureEffect(a, sheet, classKey, round, featureName);
+    const effect = () => buildFeatureEffect(a, sheet, classKey, round, featureName, ability);
     const selfToken = tokens.find((t) => t.id === self);
     // a cost paid in HP (rolled now, on the character's own token)
     if (a.selfHpLoss && self) {
@@ -187,6 +230,21 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
       case 'heal':
         void healRoll(label, dice || '0', tgt!, sheet.id);
         break;
+      case 'drain': {
+        // the target loses what was rolled and the character heals the same
+        let n = 0;
+        try {
+          n = rollNotation(dice || '0').total;
+        } catch {
+          n = 0;
+        }
+        void damageRoll(`${label} (${dice} = ${n})${tgtName ? ` → ${tgtName}` : ''}`, [{ dice: String(n), type: a.type ?? '' }], tgt!, { sheetId: sheet.id, tokenId: self });
+        if (self && n > 0) void healRoll(`${label}: hồi ${n}`, String(n), self, sheet.id);
+        break;
+      }
+      case 'stealTempHp':
+        send({ t: 'stealTempHp', targetTokenId: tgt!, sheetId: sheet.id, cap: Math.max(0, resolveFeatureNumber(a.tempHpCap ?? '999', sheet, classKey)), label });
+        break;
       case 'tempHp':
         send({ t: 'grantTempHp', targetTokenId: tgt!, notation: dice || '0', label, sourceSheetId: sheet.id });
         {
@@ -196,6 +254,9 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
         break;
       case 'effect': {
         const fx = effect();
+        // the same effect again on the same token replaces the old one (gains don't stack)
+        const prev = tokens.find((t) => t.id === tgt)?.effects?.find((x) => fx && x.name === fx.name && x.sourceSheetId === sheet.id);
+        if (fx && prev && tgt) send({ t: 'removeEffect', tokenId: tgt, effectId: prev.id });
         if (fx) send({ t: 'applyEffect', targetTokenId: tgt!, effect: fx });
         // a second effect from the same button (Reckless Attack)
         const fx2 = a.extraEffect ? buildFeatureEffect({ ...a, effect: a.extraEffect }, sheet, classKey, round, featureName) : undefined;
@@ -259,7 +320,7 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
           title={[a.cost ? `tốn ${a.cost === 'action' ? 'action' : a.cost === 'bonus' ? 'bonus action' : 'reaction'}` : '', featureActionDice(a, sheet, classKey) ? featureActionDice(a, sheet, classKey) + (a.type ? ` ${a.type}` : '') : '', a.summon ? `AC ${resolveFeatureNumber(a.summon.ac, sheet, classKey)}, HP ${resolveFeatureNumber(a.summon.hp, sheet, classKey)}` : '', a.save ? `${a.save.ability.toUpperCase()} save DC ${resolveFeatureDc(a.save.dc, sheet)}` : ''].filter(Boolean).join(' · ')}
           onClick={() => run(a)}
         >
-          {a.kind === 'form' ? ((sheet.activeForm ?? '').toLowerCase() === (a.form ?? '').toLowerCase() ? '◉' : '○') : a.kind === 'surge' ? '⚡' : a.kind === 'poolHeal' ? '✚' : a.kind === 'attack' ? '⚔' : a.kind === 'aoe' ? '🔺' : a.kind === 'save' ? '🎯' : a.kind === 'heal' ? '✚' : a.kind === 'tempHp' ? '🛡' : a.kind === 'summon' ? '👼' : '✦'} {a.label}
+          {a.kind === 'form' ? ((sheet.activeForm ?? '').toLowerCase() === (a.form ?? '').toLowerCase() ? '◉' : '○') : a.kind === 'surge' ? '⚡' : a.kind === 'poolHeal' ? '✚' : a.kind === 'attack' ? '⚔' : a.kind === 'aoe' ? '🔺' : a.kind === 'save' ? '🎯' : a.kind === 'heal' || a.kind === 'drain' ? '✚' : a.kind === 'tempHp' || a.kind === 'stealTempHp' ? '🛡' : a.kind === 'summon' ? '👼' : '✦'} {a.label}
         </button>
       ))}
     </span>

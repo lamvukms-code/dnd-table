@@ -364,3 +364,7 @@
   -webkit-mask-image: linear-gradient(to bottom, #000 30%, rgba(0, 0, 0, 0.35) 62%, transparent 92%);
   mask-image: linear-gradient(to bottom, #000 30%, rgba(0, 0, 0, 0.35) 62%, transparent 92%);
 }
+
+/* ability modifier changed by an effect (stolen / given ability points) */
+.ab-mod.ab-fx { color: var(--ember, #e08a3c); font-weight: 700; }
+.ab-score.ab-fx { color: var(--ember, #e08a3c); }

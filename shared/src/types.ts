@@ -367,7 +367,15 @@ export interface CharacterSheet {
   /** Multiclass breakdown. When set, it is the source of truth for class levels
    *  (and `level` / `proficiencyBonus` / `className` are kept in sync from it). */
   classes?: ClassEntry[];
+  /** Effective scores: the base score plus whatever `abilityFx` holds (server-kept). */
   abilities: Record<Ability, number>;
+  /** Score points the linked token's effects currently add to (or take from) `abilities`
+   *  (stolen / borrowed points). The server keeps it in step with the effects — see `syncAbilityFx`;
+   *  base score = abilities − abilityFx. */
+  abilityFx?: Partial<Record<Ability, number>>;
+  /** Rogue sneak-steal feature: what the next Sneak Attack steals ('ac' or an ability) and the
+   *  one-die extra it pays for (cleared once that attack's damage is rolled). */
+  sneakSteal?: { pick: 'ac' | Ability; sacrifice?: SneakStealSacrifice };
   saveProficiencies: Ability[];
   skillProficiencies: string[];
   skillExpertise: string[];
@@ -732,13 +740,22 @@ export interface ActiveEffect {
   madnessId?: string;
   /** A flat change to saves with these abilities (e.g. −2 DEX saves). */
   saveMod?: { abilities: Ability[]; amount: number };
+  /** Ability SCORE points taken (negative) or given (positive) while it lasts: saves and ability checks
+   *  with that ability use the modifier of the changed score. Several on one ability: the biggest gain
+   *  and the biggest loss count (gains from the same feature don't stack). */
+  abilityScoreMod?: { ability: Ability; amount: number };
   /** Disadvantage on saves with these abilities. */
   saveDisadvantage?: Ability[];
   /** The bearer can't take reactions. */
   noReactions?: boolean;
   /** Disadvantage on checks with these skills. */
   checkDisadvantage?: string[];
+  /** Put on the target by this sheet's sneak steal: the same enemy is stolen from once per combat. */
+  stolenBy?: string;
 }
+
+/** One Sneak Attack die given up for an extra steal: hit points, temporary HP, the weapon, a buff. */
+export type SneakStealSacrifice = 'hp' | 'temp' | 'weapon' | 'buff';
 
 /** What a token is currently concentrating on (one at a time). */
 export interface Concentration {
@@ -1062,6 +1079,8 @@ export interface TokenStatblock {
   name: string;
   meta?: string;
   abilities: Record<Ability, number>;
+  /** Score points the token's effects currently add to (or take from) `abilities` — see `syncAbilityFx`. */
+  abilityFx?: Partial<Record<Ability, number>>;
   proficiencyBonus: number;
   saveProficiencies: Ability[];
   skills: { skill: string; bonus: number }[];

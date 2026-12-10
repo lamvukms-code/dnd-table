@@ -1,6 +1,8 @@
-import type { Ability, ActiveEffect, CharacterSheet } from './types.js';
+import type { Ability, ActiveEffect, CharacterSheet, SneakStealSacrifice } from './types.js';
 import type { OnHitEffect } from './protocol.js';
-import { abilityMod, barbarianLevel, rogueLevel, sneakAttackDice } from './rules.js';
+import { abilityMod, barbarianLevel, classLevelOf, rogueLevel, sneakAttackDice } from './rules.js';
+import { activePassives, type FeaturePassive } from './featurePassives.js';
+import { resolveFeatureDc, resolveFeatureNumber } from './featureActions.js';
 
 /**
  * Rogue Cunning Strike / Devious Strikes and Barbarian Brutal Strike (SRD 5.2.1): options the
@@ -103,5 +105,66 @@ export function brutalOnHit(keys: string[], ctx: Ctx): OnHitEffect[] {
     else if (k === 'sundering')
       out.push({ label: 'Brutal Strike · Sundering Blow', effect: fx(ctx, { name: 'Sundering Blow', note: 'Đòn kế của sinh vật khác vào nó +5 trúng', ...until }) });
   }
+  return out;
+}
+
+// ---- sneak steal (a subclass passive: `FeaturePassive.sneakSteal`) ----
+
+const AB_LABEL: Record<Ability, string> = { str: 'STR', dex: 'DEX', con: 'CON', int: 'INT', wis: 'WIS', cha: 'CHA' };
+
+export const SNEAK_STEAL_SACRIFICES: { key: SneakStealSacrifice; name: string; vi: string }[] = [
+  { key: 'hp', name: 'HP', vi: 'Tung 1d6: mục tiêu mất bấy nhiêu HP (necrotic), bạn hồi đúng bấy nhiêu' },
+  { key: 'temp', name: 'HP tạm', vi: 'Lấy hết HP tạm của mục tiêu (bạn giữ tối đa cấp Rogue + DEX mod)' },
+  { key: 'weapon', name: 'Vũ khí', vi: 'Mục tiêu đánh rơi vũ khí đang cầm: bạn cầm luôn hoặc ném xa tối đa 30 ft (không áp dụng vũ khí cần attune)' },
+  { key: 'buff', name: 'Buff', vi: 'Một buff ma thuật trên mục tiêu chuyển sang bạn trong thời gian còn lại (DM gỡ khỏi mục tiêu)' },
+];
+
+/** The sheet's sneak steal, resolved for its level (amount, save DC), or null without the feature. */
+export function sneakStealOf(sheet: CharacterSheet): { spec: NonNullable<FeaturePassive['sneakSteal']>; amount: number; dc: number; tempHpCap: number } | null {
+  const p = activePassives(sheet).find((x) => x.passive.sneakSteal);
+  const spec = p?.passive.sneakSteal;
+  if (!p || !spec) return null;
+  const lvl = classLevelOf(sheet, p.feature.class) || sheet.level;
+  let amount = 0;
+  let best = -1;
+  for (const [k, v] of Object.entries(spec.amountByLevel)) {
+    const n = Number(k);
+    if (n <= lvl && n > best) {
+      best = n;
+      amount = v;
+    }
+  }
+  if (!amount) return null;
+  return {
+    spec,
+    amount,
+    dc: resolveFeatureDc(spec.dc as never, sheet),
+    tempHpCap: Math.max(0, resolveFeatureNumber(spec.tempHpCap, sheet, p.feature.class)),
+  };
+}
+
+/**
+ * The on-hit steal a Sneak Attack carries (null when the sheet can't steal, or `already`: this
+ * target was stolen from in this combat). Everything happens only if the target fails the save.
+ */
+export function sneakStealOnHit(sheet: CharacterSheet, pick: 'ac' | Ability, sacrifice: SneakStealSacrifice | undefined, ctx: Ctx): OnHitEffect | null {
+  const st = sneakStealOf(sheet);
+  if (!st) return null;
+  const n = st.amount;
+  const what = pick === 'ac' ? 'AC' : AB_LABEL[pick];
+  const until = { expiresRound: ctx.round + st.spec.rounds };
+  const lose: Partial<ActiveEffect> = pick === 'ac' ? { acBonus: -n } : { abilityScoreMod: { ability: pick, amount: -n } };
+  const gain: Partial<ActiveEffect> = pick === 'ac' ? { acBonus: n } : { abilityScoreMod: { ability: pick, amount: n } };
+  const out: OnHitEffect = {
+    label: `${st.spec.label} · ${what} ${n}${sacrifice ? ` + ${SNEAK_STEAL_SACRIFICES.find((x) => x.key === sacrifice)?.name}` : ''}`,
+    save: { ability: st.spec.save, dc: st.dc },
+    effect: fx(ctx, { name: `${st.spec.label}: bị trộm ${what} −${n}`, note: 'trong 1 phút', stolenBy: ctx.sheetId, ...lose, ...until }),
+    // one name per stolen stat: a second steal of the same stat replaces it (gains don't stack)
+    selfEffect: fx(ctx, { name: `${st.spec.label}: ${what} trộm được`, note: 'Cùng chỉ số trộm từ nhiều kẻ địch không cộng dồn', ...gain, ...until }),
+  };
+  if (sacrifice === 'hp') out.drain = { dice: '1d6', type: 'necrotic' };
+  if (sacrifice === 'temp') out.stealTempHp = st.tempHpCap;
+  if (sacrifice === 'weapon') out.note = 'nếu trượt save: đánh rơi vũ khí đang cầm (bạn cầm hoặc ném xa ≤ 30 ft)';
+  if (sacrifice === 'buff') out.note = 'nếu trượt save: một buff ma thuật của nó chuyển sang bạn (DM gỡ khỏi mục tiêu)';
   return out;
 }
