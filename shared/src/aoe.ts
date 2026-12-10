@@ -193,10 +193,12 @@ export function aoeTokenIds(
   aim: Pt,
   tokens: AoeToken[],
   casterId?: string,
+  /** The caster's size in cells when it isn't among `tokens` (a stored area). */
+  casterSpan?: number,
 ): string[] {
   const caster = casterId ? tokens.find((t) => t.id === casterId) : undefined;
   const len = spec.size / FT;
-  const geo = aoeGeometry(spec, anchor, origin, aim, caster?.span ?? 1);
+  const geo = aoeGeometry(spec, anchor, origin, aim, caster?.span ?? casterSpan ?? 1);
   const hits: string[] = [];
   for (const t of tokens) {
     if (t.id === casterId && anchor === 'self') continue;

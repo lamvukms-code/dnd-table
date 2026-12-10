@@ -422,6 +422,7 @@ export function derivedActions(sheet: CharacterSheet): SheetAction[] {
       actionType: 'action' as const,
       attackBonus: toHit,
       damage: withMod(dmgMod),
+      abilityDamageMod: Math.max(0, mod),
       damageType: it.damageType || '',
       extraDamage: (it.weaponExtraDamage ?? []).map((p) => ({ ...p })),
       weaponTraits: it.weaponTraits?.length ? [...it.weaponTraits] : undefined,
@@ -455,6 +456,7 @@ export function derivedActions(sheet: CharacterSheet): SheetAction[] {
         // the flexible two-weapon style allows a one-handed ranged weapon in the off hand
         attackRange: flexOff ? range : 'melee',
         damage: withMod(offMod),
+        abilityDamageMod: hasStyle(sheet, 'two-weapon-fighting') ? Math.max(0, mod) : 0,
         description: [
           nick
             ? 'Nick: đòn thêm của vũ khí Light, đánh trong hành động Attack (không tốn Bonus Action), 1 lần/lượt'
@@ -506,6 +508,7 @@ export function unarmedAction(sheet: CharacterSheet): SheetAction {
       actionType: 'action',
       attackBonus: strMod + sheet.proficiencyBonus,
       damage: strMod ? `${feat.die}${strMod > 0 ? '+' : ''}${strMod}` : feat.die,
+      abilityDamageMod: Math.max(0, strMod),
       damageType: feat.type ?? 'bludgeoning',
       range: '5 ft',
       source: 'weapon',
@@ -520,6 +523,7 @@ export function unarmedAction(sheet: CharacterSheet): SheetAction {
     actionType: 'action',
     attackBonus: strMod + sheet.proficiencyBonus,
     damage: String(Math.max(1, 1 + strMod)),
+    abilityDamageMod: Math.max(0, strMod),
     damageType: 'bludgeoning',
     range: '5 ft',
     source: 'weapon',
@@ -600,7 +604,7 @@ export function actionDamageParts(
   opts?: { monkFlurryActive?: boolean },
 ): DamagePart[] {
   const parts: DamagePart[] = [];
-  if (action.damage) parts.push({ dice: action.damage, type: action.damageType || '' });
+  if (action.damage) parts.push({ dice: action.damage, type: action.damageType || '', ...(action.abilityDamageMod != null ? { abilityBonus: action.abilityDamageMod } : {}) });
   for (const e of action.extraDamage ?? []) parts.push({ ...e });
 
   const isAttack = typeof action.attackBonus === 'number';
@@ -874,6 +878,7 @@ export function monkUnarmedAction(sheet: CharacterSheet): SheetAction | null {
     actionType: 'action',
     attackBonus: toHit,
     damage: dmg,
+    abilityDamageMod: Math.max(0, abMod),
     damageType: 'bludgeoning',
     range: '5 ft',
     source: 'weapon',

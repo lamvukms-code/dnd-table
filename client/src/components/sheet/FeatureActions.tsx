@@ -68,7 +68,10 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
   const turnIndex = useStore((s) => s.room?.initiative.turnIndex ?? 0);
   const inCombat = useStore((s) => !!s.room?.initiative.running);
   const tokens = useStore((s) => s.room?.tokens ?? []);
+  const sheets = useStore((s) => s.room?.sheets ?? []);
   if (!actions.length) return null;
+  /** The party's side: a character's token or one a player controls. */
+  const isAlly = (id: string) => sheets.some((x) => x.tokenId === id) || !!tokens.find((t) => t.id === id)?.controllerId;
 
   function run(a: FeatureAction) {
     if (a.kind === 'form') {
@@ -116,12 +119,12 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
     const tgt = a.target === 'self' ? self : targetId || undefined;
     const needsTarget =
       a.kind !== 'summon' &&
-      (a.kind === 'attack' || a.kind === 'damage' || a.kind === 'save' || a.kind === 'drain' || a.kind === 'stealTempHp' || ((a.kind === 'effect' || a.kind === 'heal' || a.kind === 'tempHp') && a.target !== 'self'));
+      (a.kind === 'attack' || a.kind === 'damage' || a.kind === 'save' || a.kind === 'drain' || a.kind === 'stealTempHp' || ((a.kind === 'effect' || (a.kind === 'heal' && !a.area) || a.kind === 'tempHp') && a.target !== 'self'));
     if (needsTarget && !tgt) {
       useStore.setState({ error: 'Chọn mục tiêu ở ô 🎯 Mục tiêu trước.' });
       return;
     }
-    if (a.kind !== 'aoe' && !self && (a.kind === 'attack' || a.kind === 'summon' || a.target === 'self')) {
+    if (a.kind !== 'aoe' && !self && (a.kind === 'attack' || a.kind === 'summon' || a.kind === 'zone' || (a.kind === 'heal' && a.area) || a.target === 'self')) {
       useStore.setState({ error: 'Nhân vật chưa có token trên bản đồ.' });
       return;
     }
@@ -228,9 +231,76 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
       case 'damage':
         void damageRoll(`${label}${tgtName ? ` → ${tgtName}` : ''}`, parts, tgt!, { sheetId: sheet.id, tokenId: self });
         break;
-      case 'heal':
-        void healRoll(label, dice || '0', tgt!, sheet.id);
+      case 'heal': {
+        const spec = a.area ? parseArea(a.area) : null;
+        if (!spec) {
+          void healRoll(label, dice || '0', tgt!, sheet.id);
+          break;
+        }
+        // one roll heals every ally caught in the area
+        beginAoe({
+          label,
+          spec,
+          anchor: defaultAnchor(spec, a.rangeFeet ?? 0, !a.rangeFeet),
+          casterTokenId: self,
+          rangeFeet: a.rangeFeet ?? 0,
+          onConfirm: (ids) => {
+            let n = 0;
+            try {
+              n = rollNotation(dice || '0').total;
+            } catch {
+              n = 0;
+            }
+            const allies = ids.filter(isAlly);
+            for (const id of allies) void healRoll(`${label} (${dice} = ${n})`, String(n), id, sheet.id);
+            if (!allies.length) useStore.setState({ error: `${a.label}: không có đồng minh nào trong vùng.` });
+          },
+        });
         break;
+      }
+      case 'zone': {
+        const spec = parseArea(a.area);
+        if (!spec) {
+          useStore.setState({ error: `${a.label}: dữ liệu vùng chưa đúng ("${a.area ?? ''}").` });
+          return;
+        }
+        const z = a.zone ?? {};
+        const anchor = defaultAnchor(spec, a.rangeFeet ?? 0, !a.rangeFeet);
+        beginAoe({
+          label,
+          spec,
+          anchor,
+          casterTokenId: self,
+          rangeFeet: a.rangeFeet ?? 0,
+          allowEmpty: true,
+          onConfirm: (_ids, _aoeId, where) => {
+            if (!where) return;
+            send({
+              t: 'addHazard',
+              hazard: {
+                label: z.label ?? a.label,
+                cx: where.origin.x,
+                cy: where.origin.y,
+                radiusFt: spec.size,
+                save: a.save?.ability ?? 'dex',
+                dc: a.save ? resolveFeatureDc(a.save.dc, sheet) : 0,
+                dice: dice || '',
+                type: a.type ?? '',
+                halfOnSave: a.save?.halfOnSave,
+                noSave: !a.save,
+                ignoreResist: z.ignoreResist,
+                spare: z.spare,
+                blindInside: z.blindInside,
+                untilRound: z.rounds && inCombat ? round + z.rounds : undefined,
+                area: { spec, anchor, origin: where.origin, aim: where.aim, span: where.span },
+                sourceTokenId: self,
+                sourceSheetId: sheet.id,
+              },
+            });
+          },
+        });
+        break;
+      }
       case 'drain': {
         // the target loses what was rolled and the character heals the same
         let n = 0;
@@ -322,7 +392,7 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
           title={[a.cost ? `tốn ${a.cost === 'action' ? 'action' : a.cost === 'bonus' ? 'bonus action' : 'reaction'}` : '', featureActionDice(a, sheet, classKey) ? featureActionDice(a, sheet, classKey) + (a.type ? ` ${a.type}` : '') : '', a.summon ? `AC ${resolveFeatureNumber(a.summon.ac, sheet, classKey)}, HP ${resolveFeatureNumber(a.summon.hp, sheet, classKey)}` : '', a.save ? `${a.save.ability.toUpperCase()} save DC ${resolveFeatureDc(a.save.dc, sheet)}` : ''].filter(Boolean).join(' · ')}
           onClick={() => run(a)}
         >
-          {a.kind === 'form' ? ((sheet.activeForm ?? '').toLowerCase() === (a.form ?? '').toLowerCase() ? '◉' : '○') : a.kind === 'surge' ? '⚡' : a.kind === 'poolHeal' ? '✚' : a.kind === 'attack' ? '⚔' : a.kind === 'aoe' ? '🔺' : a.kind === 'save' ? '🎯' : a.kind === 'heal' || a.kind === 'drain' ? '✚' : a.kind === 'tempHp' || a.kind === 'stealTempHp' ? '🛡' : a.kind === 'summon' ? '👼' : '✦'} {a.label}
+          {a.kind === 'form' ? ((sheet.activeForm ?? '').toLowerCase() === (a.form ?? '').toLowerCase() ? '◉' : '○') : a.kind === 'surge' ? '⚡' : a.kind === 'poolHeal' ? '✚' : a.kind === 'attack' ? '⚔' : a.kind === 'aoe' ? '🔺' : a.kind === 'zone' ? '🌀' : a.kind === 'save' ? '🎯' : a.kind === 'heal' || a.kind === 'drain' ? '✚' : a.kind === 'tempHp' || a.kind === 'stealTempHp' ? '🛡' : a.kind === 'summon' ? '👼' : '✦'} {a.label}
         </button>
       ))}
     </span>

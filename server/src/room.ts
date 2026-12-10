@@ -78,6 +78,7 @@ import {
   resolveFeatureFormula,
   resolveFeatureDc,
   creatureTypeMatches,
+  weakenDamageParts,
   resolveFeatureNumber,
   spellAttackBonus,
   hasStyle,
@@ -378,6 +379,7 @@ export class Room {
     this.syncEffectScores();
     this.syncLinkedAc();
     this.syncLightConditions();
+    this.syncHazardBlind();
     this.enforceConditionImmunity();
     // God's Bane undying / permanent-kill notes queued during damage, logged after the damage lines.
     for (const label of this.pendingBaneLogs.splice(0)) this.systemLog(label);
@@ -484,6 +486,26 @@ export class Room {
         target.effects = [...(target.effects ?? []), { id: nanoid(8), name: 'Slasher (chí mạng)', sourceTokenId: attackerTok.id, rollDisadvantage: ['attack'], untilSourceTurnStart: true, expiresRound: round + 1 } as ActiveEffect];
       }
     }
+  }
+
+  /** Weakened attacker: its weapon damage loses the ability modifier (the rolled total drops by as much).
+   *  A character's part says how much (`abilityBonus`); a stat block's is read off its flat bonus. */
+  private weakenAttack(action: Extract<ClientAction, { t: 'attack' | 'damage' }>): void {
+    const sheet = action.attackerSheetId ? this.state.sheets.find((x) => x.id === action.attackerSheetId) : undefined;
+    const tok = action.attackerTokenId ? this.state.tokens.find((t) => t.id === action.attackerTokenId) : sheet?.tokenId ? this.state.tokens.find((t) => t.id === sheet.tokenId) : undefined;
+    const fx = tok?.effects?.find((e) => e.weakened);
+    if (!tok || !fx || !action.damageParts?.length) return;
+    const monster = !sheet && !this.linkedSheet(tok) ? tok.statblock?.abilities : undefined;
+    const { parts, removed } = weakenDamageParts(action.damageParts, monster);
+    if (!removed) return;
+    action.damageParts = parts;
+    const drop = (r: { total: number; faces: number[] }) => ({ ...r, total: Math.max(0, r.total - removed) });
+    if (action.t === 'attack') {
+      if (action.external?.partTotals?.[0]) action.external = { ...action.external, partTotals: [drop(action.external.partTotals[0]), ...action.external.partTotals.slice(1)] };
+    } else if (action.external?.[0]) {
+      action.external = [drop(action.external[0]), ...action.external.slice(1)];
+    }
+    this.pendingBaneLogs.push(`🥀 ${tok.label} · ${fx.name}: sát thương không cộng chỉ số (−${removed})`);
   }
 
   /** A parry reaction's AC bonus: its formula, or the Proficiency Bonus. */
@@ -2059,9 +2081,9 @@ export class Room {
         t.effects = (t.effects ?? []).filter((e) => !gone.includes(e));
         for (const e of gone) this.systemLog(`${t.label}: hết ${e.name}`);
       }
-      const ending = (this.state.hazards ?? []).filter((h) => h.sourceTokenId === token.id);
+      const ending = (this.state.hazards ?? []).filter((h) => h.sourceTokenId === token.id && !(h.untilRound && this.state.initiative.round < h.untilRound));
       if (ending.length) {
-        this.state.hazards = (this.state.hazards ?? []).filter((h) => h.sourceTokenId !== token.id);
+        this.state.hazards = (this.state.hazards ?? []).filter((h) => !ending.includes(h));
         for (const h of ending) this.systemLog(`${h.label}: vùng tan (đầu lượt ${token.label})`);
       }
       this.deathSaveTick(token);
@@ -2412,23 +2434,48 @@ export class Room {
 
   /** Is the token inside the hazard circle (any part of its footprint)? */
   private inHazard(t: Token, h: Hazard): boolean {
+    if (h.area) return aoeTokenIds(h.area.spec, h.area.anchor, h.area.origin, h.area.aim, [{ id: t.id, x: t.x, y: t.y, span: tokenSpan(t) }], undefined, h.area.span).includes(t.id);
     return aoeTokenIds({ shape: 'sphere', size: h.radiusFt }, 'point', { x: h.cx, y: h.cy }, { x: h.cx, y: h.cy }, [
       { id: t.id, x: t.x, y: t.y, span: tokenSpan(t) },
     ]).includes(t.id);
   }
 
+  /** Whether a lingering area leaves this token alone (its source; and the source's side for `allies`). */
+  private hazardSpares(h: Hazard, t: Token): boolean {
+    if (!h.spare || !h.sourceTokenId) return false;
+    if (t.id === h.sourceTokenId) return true;
+    const src = this.state.tokens.find((x) => x.id === h.sourceTokenId);
+    return h.spare === 'allies' && !!src && this.isPlayerSide(src) === this.isPlayerSide(t);
+  }
+
+  /** Magical darkness of lingering areas: blinded while inside (not spared), gone once out or the area ends. */
+  private syncHazardBlind(): void {
+    const dark = (this.state.hazards ?? []).filter((h) => h.blindInside);
+    for (const t of this.state.tokens) {
+      const want = dark.filter((h) => this.inHazard(t, h) && !this.hazardSpares(h, t));
+      const has = (t.effects ?? []).filter((e) => e.hazardId);
+      const stale = has.filter((e) => !want.some((h) => h.id === e.hazardId));
+      const add = want.filter((h) => !has.some((e) => e.hazardId === h.id));
+      if (!stale.length && !add.length) continue;
+      t.effects = [
+        ...(t.effects ?? []).filter((e) => !stale.includes(e)),
+        ...add.map((h) => ({ id: nanoid(8), name: `${h.label}: mù`, condition: 'blinded' as ConditionType, hazardId: h.id, note: 'Đứng trong bóng tối phép' })),
+      ];
+    }
+  }
+
   /** A creature caught by a lingering area: its save, then the damage (half on a success if the area says so). */
   private hazardHit(t: Token, h: Hazard, why: string): void {
-    if (t.godsBaneBlade || (h.hitThisTurn ?? []).includes(t.id)) return;
+    if (t.godsBaneBlade || (h.hitThisTurn ?? []).includes(t.id) || this.hazardSpares(h, t) || !h.dice) return;
     h.hitThisTurn = [...(h.hitThisTurn ?? []), t.id];
-    const s = this.rollTokenSave(t, h.save, h.dc, false, undefined, undefined, h.magical);
+    const s = h.noSave ? { pass: false, total: 0, modeNote: '' } : this.rollTokenSave(t, h.save, h.dc, false, undefined, undefined, h.magical);
     let rolled = 0;
     try {
       rolled = rollNotation(h.dice).total;
     } catch {
       return;
     }
-    const out = resolveDamageParts([{ part: { dice: h.dice, type: h.type }, raw: rolled }], this.effectiveDefenses(t));
+    const out = resolveDamageParts([{ part: { dice: h.dice, type: h.type, ignoreResist: h.ignoreResist }, raw: rolled }], this.effectiveDefenses(t));
     const dealt = s.pass ? (h.halfOnSave ? Math.floor(out.totalFinal / 2) : 0) : out.totalFinal;
     const took = dealt > 0 ? this.applyDamage(t, dealt, { types: [h.type] }) : { applied: 0, absorbed: 0 };
     this.pushRoll({
@@ -2436,7 +2483,7 @@ export class Room {
       ts: Date.now(),
       actorId: 'system',
       actorName: 'Hệ thống',
-      label: `${h.label} (${why}) → ${t.label}: ${h.save.toUpperCase()} cứu ${s.total}${s.modeNote} vs DC ${h.dc} ${s.pass ? '✔' : '✘'} — ${dealt} ${h.type}`,
+      label: h.noSave ? `${h.label} (${why}) → ${t.label}: ${dealt} ${h.type}${h.ignoreResist ? ' (bỏ qua kháng)' : ''}` : `${h.label} (${why}) → ${t.label}: ${h.save.toUpperCase()} cứu ${s.total}${s.modeNote} vs DC ${h.dc} ${s.pass ? '✔' : '✘'} — ${dealt} ${h.type}`,
       result: externalRollResult(h.dice, { total: rolled, faces: [] }),
       damage: { targetTokenId: t.id, targetName: t.label, amount: took.applied, raw: out.totalRaw, damageType: h.type, notes: damageBreakdownNotes(out) },
     });
@@ -3303,6 +3350,7 @@ export class Room {
       }
 
       case 'damage': {
+        this.weakenAttack(action);
         const target = this.state.tokens.find((tk) => tk.id === action.targetTokenId);
         if (!target) return 'Không tìm thấy token mục tiêu';
         if (target.godsBaneBlade) return "God's Bane không thể bị nhắm tới / gây sát thương";
@@ -3661,11 +3709,15 @@ export class Room {
 
       case 'addHazard': {
         const h = action.hazard;
-        if (!h || typeof h.radiusFt !== 'number' || !h.dice) return 'Vùng không hợp lệ';
+        if (!h || typeof h.radiusFt !== 'number' || (!h.dice && !h.blindInside)) return 'Vùng không hợp lệ';
         const src = h.sourceTokenId ? this.state.tokens.find((t) => t.id === h.sourceTokenId) : undefined;
         if (!isDm && src && src.controllerId !== actor.id && this.linkedSheet(src)?.ownerId !== actor.id) return 'Không phải phép của bạn';
         (this.state.hazards ??= []).push({ ...h, id: nanoid(8), hitThisTurn: [] });
-        this.systemLog(`🌀 ${h.label}: vùng ${h.radiusFt}ft tồn tại tới đầu lượt sau của người ra phép (vào hoặc kết thúc lượt trong vùng: save ${h.save.toUpperCase()} DC ${h.dc})`);
+        {
+          const until = h.untilRound ? `tới hết vòng ${h.untilRound}` : 'tới đầu lượt sau của người tạo';
+          const hit = !h.dice ? '' : h.noSave ? ` (vào hoặc kết thúc lượt trong vùng: ${h.dice} ${h.type}${h.ignoreResist ? ', bỏ qua kháng' : ''})` : ` (vào hoặc kết thúc lượt trong vùng: save ${h.save.toUpperCase()} DC ${h.dc})`;
+          this.systemLog(`🌀 ${h.label}: vùng ${h.area ? '' : `${h.radiusFt}ft `}tồn tại ${until}${hit}${h.blindInside ? ' · bóng tối: sinh vật trong vùng bị mù' : ''}`);
+        }
         this.touch();
         break;
       }
@@ -3897,6 +3949,7 @@ export class Room {
       }
 
       case 'attack': {
+        this.weakenAttack(action);
         if (!action.targetTokenId) return this.freeAttack(actor, action, isDm);
         const target = this.state.tokens.find((tk) => tk.id === action.targetTokenId);
         if (!target) return 'Target token not found';

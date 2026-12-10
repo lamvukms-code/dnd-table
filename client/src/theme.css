@@ -525,6 +525,9 @@ label { color: var(--muted); }
 .oa-prompt button.link { color: #e8cfa8; }
 
 /* lingering spell areas + pick-a-point */
+.hazard-layer { z-index: 2; }
+.hazard-shape { fill: rgba(170, 70, 230, 0.18); stroke: #c06bff; stroke-width: 2; stroke-dasharray: 6 4; }
+.hazard-shape.dark { fill: rgba(8, 6, 14, 0.62); stroke: #6b5a8a; }
 .hazard-ring {
   position: absolute;
   border-radius: 50%;

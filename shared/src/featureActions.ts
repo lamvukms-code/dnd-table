@@ -14,7 +14,11 @@ import { rollNotation } from './dice.js';
 export interface FeatureAction {
   label: string;
   /** surge: one more Action this turn (Action Surge). poolHeal: heal an amount the player picks, paid from the use pool (Lay On Hands). */
-  kind: 'attack' | 'damage' | 'save' | 'aoe' | 'effect' | 'tempHp' | 'heal' | 'summon' | 'form' | 'surge' | 'poolHeal' | 'drain' | 'stealTempHp';
+  kind: 'attack' | 'damage' | 'save' | 'aoe' | 'effect' | 'tempHp' | 'heal' | 'summon' | 'form' | 'surge' | 'poolHeal' | 'drain' | 'stealTempHp' | 'zone';
+  /** zone: a lingering area placed with the `area` template (a wall, a sphere of darkness…). Damage = `dice`
+   *  (of `type`) on entering / ending a turn inside; `save` (or none = always), `rounds` = how long
+   *  (default: until the start of the character's next turn). heal + `area`: one roll heals every ally inside. */
+  zone?: { label?: string; noSave?: boolean; ignoreResist?: boolean; spare?: 'source' | 'allies'; blindInside?: boolean; rounds?: number };
   /** form: the form this button puts the character in (`sheet.activeForm`); passives with `whileForm` follow it. */
   form?: string;
   /** On a `pick` feature: this option can be learned only from this class level on. */
@@ -119,6 +123,14 @@ export interface FeatureEffect {
   noOpportunityAttacks?: boolean;
   /** Damage at the start of each of the bearer's turns (burning); `diceByLevel` grows with the source's class level. */
   turnDamage?: { dice: string; type: string; diceByLevel?: Record<number, string> };
+  /** Weakened: the bearer's attacks add no ability modifier to their damage. */
+  weakened?: boolean;
+  /** The bearer can't take reactions. */
+  noReactions?: boolean;
+  /** Half walking speed. */
+  speedHalf?: boolean;
+  /** Ends at the end of the current turn of the character who applied it. */
+  untilEndOfYourTurn?: boolean;
 }
 
 const ABILITIES: Ability[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
@@ -284,9 +296,13 @@ export function buildFeatureEffect(
     noOpportunityAttacks: e.noOpportunityAttacks,
     turnDamage: e.turnDamage ? { dice: featureActionDice(e.turnDamage, sheet, classKey), type: e.turnDamage.type } : undefined,
     speedPenalty: e.speedPenalty,
+    speedHalf: e.speedHalf,
+    noReactions: e.noReactions,
+    weakened: e.weakened,
+    untilSourceTurnEnds: e.untilEndOfYourTurn && sheet.tokenId ? 1 : undefined,
     critMin: e.critMin,
     endsAfterOwnTurns: e.untilEndOfTurn ? 1 : undefined,
-    sourceTokenId: e.untilYourNextTurn ? sheet.tokenId || undefined : undefined,
+    sourceTokenId: e.untilYourNextTurn || e.untilEndOfYourTurn ? sheet.tokenId || undefined : undefined,
     untilSourceTurnStart: e.untilYourNextTurn && sheet.tokenId ? true : undefined,
     expiresRound: e.rounds ? round + e.rounds : undefined,
     save:

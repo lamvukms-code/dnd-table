@@ -79,6 +79,8 @@ export interface DamagePart {
   rerollLowest?: number;
   /** This part ignores the target's resistance (Boon of Irresistible Offense). */
   ignoreResist?: boolean;
+  /** How much of the flat bonus in `dice` is the attacker's ability modifier (taken off while it is weakened). */
+  abilityBonus?: number;
 }
 
 /**
@@ -151,6 +153,8 @@ export interface SheetAction {
   weaponTraits?: WeaponTrait[];
   /** Weapon Mastery this attack applies (the character masters the weapon). */
   mastery?: { kind: import('./weaponMastery.js').WeaponMasteryKind; mod: number; dc: number };
+  /** The ability modifier included in `damage` (0 when none / negative) — removed while the attacker is weakened. */
+  abilityDamageMod?: number;
   /** Base damage dice without the ability modifier (Cleave's extra attack). */
   baseDamage?: string;
   /** Damage dice treat 1–2 as this (Great Weapon Fighting). */
@@ -748,6 +752,10 @@ export interface ActiveEffect {
   saveDisadvantage?: Ability[];
   /** The bearer can't take reactions. */
   noReactions?: boolean;
+  /** Weakened: the bearer's attacks add no ability modifier to their damage. */
+  weakened?: boolean;
+  /** Placed by a lingering area while the bearer is inside it (removed when it leaves or the area ends). */
+  hazardId?: string;
   /** Disadvantage on checks with these skills. */
   checkDisadvantage?: string[];
   /** Put on the target by this sheet's sneak steal: the same enemy is stolen from once per combat. */
@@ -1675,6 +1683,18 @@ export interface Hazard {
   magical?: boolean;
   /** Tokens already caught this turn (once per creature per turn). */
   hitThisTurn?: string[];
+  /** Any template shape (a wall = a line): replaces the circle of `radiusFt` around (cx, cy). */
+  area?: { spec: import('./aoe.js').AreaSpec; anchor: import('./aoe.js').AreaAnchor; origin: { x: number; y: number }; aim: { x: number; y: number }; span?: number };
+  /** No save: the damage always lands. */
+  noSave?: boolean;
+  /** The damage ignores resistance. */
+  ignoreResist?: boolean;
+  /** Who it never touches: its source, or its source and the source's side. */
+  spare?: 'source' | 'allies';
+  /** Creatures inside (not spared) are blinded while they stay in (magical darkness). */
+  blindInside?: boolean;
+  /** Lasts until this round instead of ending at the start of the source's next turn. */
+  untilRound?: number;
 }
 
 /** The active combatant left a hostile creature's reach: that creature may use its reaction. */

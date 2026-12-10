@@ -27,6 +27,7 @@ export * from './initiativeOrder.js';
 export * from './attackReach.js';
 export * from './monsterActions.js';
 export * from './featureActions.js';
+export * from './weakened.js';
 export * from './featurePassives.js';
 export * from './divineSmite.js';
 export * from './alwaysPrepared.js';

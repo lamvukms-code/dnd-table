@@ -292,7 +292,7 @@ function BattleMapImpl() {
         .map((t) => ({ id: t.id, x: t.x, y: t.y, span: SIZE_CELLS[t.size] })),
       aoe.casterTokenId,
     );
-    return { geo, hitIds, cCentre, clamped };
+    return { geo, hitIds, cCentre, clamped, where: { origin, aim, span: cSpan } };
   })();
 
   const [selected, setSelected] = useState<string | null>(null);
@@ -1018,7 +1018,7 @@ function BattleMapImpl() {
             if (!aoe || !aoeView) return;
             e.stopPropagation();
             e.preventDefault();
-            confirmAoe(aoeView.hitIds);
+            confirmAoe(aoeView.hitIds, aoeView.where);
           }}
           onDragOver={(e) => {
             const types = e.dataTransfer.types;
@@ -1101,7 +1101,23 @@ function BattleMapImpl() {
             </>
           )}
 
-          {(hazards ?? []).map((h) => (
+          {(hazards ?? []).some((h) => h.area) && (
+            <svg className="aoe-layer hazard-layer" width={map.cols * CELL} height={map.rows * CELL}>
+              {(hazards ?? []).filter((h) => h.area).map((h) => {
+                const g = aoeGeometry(h.area!.spec, h.area!.anchor, h.area!.origin, h.area!.aim, h.area!.span ?? 1);
+                return g.kind === 'circle' ? (
+                  <circle key={h.id} className={`hazard-shape ${h.blindInside ? 'dark' : ''}`} cx={g.cx * CELL} cy={g.cy * CELL} r={g.r * CELL}>
+                    <title>{h.label}</title>
+                  </circle>
+                ) : (
+                  <polygon key={h.id} className={`hazard-shape ${h.blindInside ? 'dark' : ''}`} points={g.pts.map((p) => `${p.x * CELL},${p.y * CELL}`).join(' ')}>
+                    <title>{h.label}</title>
+                  </polygon>
+                );
+              })}
+            </svg>
+          )}
+          {(hazards ?? []).filter((h) => !h.area).map((h) => (
             <div
               key={h.id}
               className="hazard-ring"
@@ -1715,6 +1731,13 @@ function EffectsPanel({ token }: { token: Token }) {
           }
         >
           + nguyền Vòng tay Bạo lực
+        </button>
+        <button
+          className="link"
+          title="Suy yếu: đòn của nó không cộng chỉ số vào sát thương (server tự trừ). Gỡ tay khi hết."
+          onClick={() => add({ name: 'Suy yếu', weakened: true, note: 'Đòn không cộng chỉ số vào sát thương' })}
+        >
+          + Suy yếu
         </button>
         <select value={cond} onChange={(e) => setCond(e.target.value as ConditionType | '')}>
           <option value="">+ trạng thái…</option>

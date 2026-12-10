@@ -192,7 +192,16 @@ export interface AoeMode {
   casterTokenId?: string;
   /** Casting range for point-anchored templates (0 = none). */
   rangeFeet?: number;
-  onConfirm: (targetIds: string[], aoeId: string) => void;
+  onConfirm: (targetIds: string[], aoeId: string, where?: AoeWhere) => void;
+  /** Confirm even with nobody inside (a lingering area placed on empty ground). */
+  allowEmpty?: boolean;
+}
+
+/** Where a confirmed template lies (to keep it on the map as a lingering area). */
+export interface AoeWhere {
+  origin: { x: number; y: number };
+  aim: { x: number; y: number };
+  span: number;
 }
 
 interface StoreState {
@@ -281,7 +290,7 @@ interface StoreState {
   setPickPoint: (p: { promptId: string; label: string; anchorTokenId: string; maxFeet: number } | null) => void;
   beginAoe: (mode: AoeMode) => void;
   cancelAoe: () => void;
-  confirmAoe: (targetIds: string[]) => void;
+  confirmAoe: (targetIds: string[], where?: AoeWhere) => void;
   /** Roll initiative (via dddice) and put the result on the top initiative bar. */
   rollInitiativeForMe: (
     name: string,
@@ -1078,15 +1087,15 @@ export const useStore = create<StoreState>((set, get) => {
     setPickPoint: (p) => set({ pickPoint: p }),
     beginAoe: (mode) => set({ aoe: mode, castingSpell: null }),
     cancelAoe: () => set({ aoe: null }),
-    confirmAoe: (targetIds) => {
+    confirmAoe: (targetIds, where) => {
       const mode = get().aoe;
       if (!mode) return;
       set({ aoe: null });
-      if (targetIds.length === 0) {
+      if (targetIds.length === 0 && !mode.allowEmpty) {
         set({ error: 'Không có token nào trong vùng — hủy.' });
         return;
       }
-      mode.onConfirm(targetIds, `aoe-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`);
+      mode.onConfirm(targetIds, `aoe-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, where);
     },
     bestiaryFocus: null,
     openBestiary: (id) => set({ bestiaryFocus: id }),
