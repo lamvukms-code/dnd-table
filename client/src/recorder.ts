@@ -104,6 +104,8 @@ type DisplayMediaOpts = DisplayMediaStreamOptions & {
   selfBrowserSurface?: 'include' | 'exclude';
   systemAudio?: 'include' | 'exclude';
   surfaceSwitching?: 'include' | 'exclude';
+  monitorTypeSurfaces?: 'include' | 'exclude';
+  windowAudio?: 'exclude' | 'window' | 'system';
 };
 
 /** Step 1 when the computer's sound comes from a screen share: must be its own click (a browser rule). */
@@ -111,10 +113,13 @@ export async function captureSystemAudioFromScreen(): Promise<MediaStream> {
   const blocked = mediaBlockedReason();
   if (blocked) throw new Error(blocked);
   const s = await navigator.mediaDevices.getDisplayMedia({
-    video: true,
+    // open the picker on "Entire screen" (the only choice that carries the whole computer's sound)
+    video: { displaySurface: 'monitor' },
     audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
     systemAudio: 'include',
     selfBrowserSurface: 'exclude',
+    monitorTypeSurfaces: 'include',
+    windowAudio: 'system',
   } as DisplayMediaOpts);
   s.getVideoTracks().forEach((t) => t.stop()); // only the sound is wanted
   if (!s.getAudioTracks().length) {

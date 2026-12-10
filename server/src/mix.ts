@@ -20,6 +20,16 @@ export const FFMPEG = process.env.FFMPEG_PATH || 'ffmpeg';
 /** Per-track filter chain (exported for tests and for tuning). */
 export const CLEAN_FILTER = 'highpass=f=80,afftdn=nr=12:nf=-45:tn=1,dynaudnorm=f=300:g=15:p=0.9:m=8';
 
+/**
+ * The video's own sound (DM mic + the computer's sound: Discord, the table's effects) as one more
+ * input: it carries the players who have no track of their own (Discord on a phone, no mic in the
+ * browser). Cleaned and levelled harder than a track (phone voices come in quiet and narrow), then
+ * ducked whenever a tracked voice is talking, because those voices are in it too, a little late
+ * (Discord's delay) — mixing both would sound doubled.
+ */
+export const ROOM_FILTER = 'highpass=f=100,afftdn=nr=10:nf=-40:tn=1,dynaudnorm=f=250:g=11:p=0.85:m=12';
+export const ROOM_DUCK = 'sidechaincompress=threshold=0.015:ratio=12:attack=10:release=450:makeup=1';
+
 /** Tempo factor that maps a track's real length onto the wall-clock time it covered, or null. */
 export function tempoFix(fileSec: number, startMs: number, endMs: number): number | null {
   const wall = (endMs - startMs) / 1000;
@@ -29,7 +39,7 @@ export function tempoFix(fileSec: number, startMs: number, endMs: number): numbe
   return Math.abs(r - 1) < 0.00002 ? null : r; // under 20 ppm (~0.3 s in 4 h): not worth a resample
 }
 
-export function buildMixArgs(folder: string, m: TracksManifest, durations: number[], videoSec = 0): string[] {
+export function buildMixArgs(folder: string, m: TracksManifest, durations: number[], videoSec = 0, videoAudio = false): string[] {
   const args = ['-y', '-hide_banner', '-nostats'];
   const hasVideo = !!m.video && existsSync(join(folder, m.video));
   if (hasVideo) args.push('-i', join(folder, m.video!));
@@ -46,8 +56,18 @@ export function buildMixArgs(folder: string, m: TracksManifest, durations: numbe
     return `[${first + i}:a]${f.join(',')}[t${i}]`;
   });
   const inputs = m.tracks.map((_, i) => `[t${i}]`).join('');
-  const mix = `${inputs}amix=inputs=${m.tracks.length}:normalize=0:dropout_transition=0,alimiter=limit=0.9,pan=stereo|c0=c0|c1=c0,asplit=2[mv][ma]`;
-  const graph = [...chains, mix].join(';');
+  const tail = 'alimiter=limit=0.9,pan=stereo|c0=c0|c1=c0,asplit=2[mv][ma]';
+  const parts = [...chains];
+  if (hasVideo && videoAudio) {
+    // tracks summed → [voices] for the mix + [sc] as the key that ducks the room sound
+    parts.push(`${inputs}amix=inputs=${m.tracks.length}:normalize=0:dropout_transition=0,asplit=2[voices][sc]`);
+    parts.push(`[0:a]aresample=48000,aformat=channel_layouts=mono,${ROOM_FILTER}[room0]`);
+    parts.push(`[room0][sc]${ROOM_DUCK}[room]`);
+    parts.push(`[voices][room]amix=inputs=2:normalize=0:dropout_transition=0,${tail}`);
+  } else {
+    parts.push(`${inputs}amix=inputs=${m.tracks.length}:normalize=0:dropout_transition=0,${tail}`);
+  }
+  const graph = parts.join(';');
   args.push('-filter_complex', graph);
   if (hasVideo) {
     args.push('-map', '0:v', '-map', '[mv]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart');
@@ -80,6 +100,12 @@ function run(cmd: string, args: string[]): Promise<{ code: number; err: string }
   });
 }
 
+/** Does the file have a sound stream? */
+export async function hasAudioStream(file: string): Promise<boolean> {
+  const { err } = await run(FFMPEG, ['-hide_banner', '-i', file]);
+  return /Stream #\d+:\d+.*: Audio:/.test(err);
+}
+
 /** Real length of a media file in seconds (MediaRecorder files carry no duration header: remux to null). */
 export async function mediaSeconds(file: string): Promise<number> {
   const { err } = await run(FFMPEG, ['-hide_banner', '-nostats', '-i', file, '-c', 'copy', '-f', 'null', '-']);
@@ -98,7 +124,8 @@ export async function mixSession(folder: string): Promise<{ ok: boolean; out?: s
   if (!m.tracks.length) return null;
   const durations = await Promise.all(m.tracks.map((t) => mediaSeconds(join(folder, 'tracks', t.file))));
   const videoSec = m.video && existsSync(join(folder, m.video)) ? await mediaSeconds(join(folder, m.video)) : 0;
-  const args = buildMixArgs(folder, m, durations, videoSec);
+  const videoAudio = videoSec > 0 && process.env.MIX_ROOM_AUDIO !== 'off' && (await hasAudioStream(join(folder, m.video!)));
+  const args = buildMixArgs(folder, m, durations, videoSec, videoAudio);
   const t0 = Date.now();
   const { code, err } = await run(FFMPEG, args);
   const lines = [
@@ -115,5 +142,5 @@ export async function mixSession(folder: string): Promise<{ ok: boolean; out?: s
     return { ok: false, note: missing ? 'Không tìm thấy ffmpeg (cài ffmpeg hoặc đặt FFMPEG_PATH)' : 'ffmpeg báo lỗi, xem tracks/mix.log' };
   }
   const out = m.video ? join(folder, 'buoi-choi-ban-dung.mp4') : join(folder, 'tieng-sach.m4a');
-  return { ok: true, out, note: `${m.tracks.length} track` };
+  return { ok: true, out, note: `${m.tracks.length} track${videoAudio ? ' + tiếng Discord' : ''}` };
 }

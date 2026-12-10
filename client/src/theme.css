@@ -603,6 +603,7 @@ label { color: var(--muted); }
 .voice-row select { flex: 1; min-width: 0; }
 .voice-note { margin: 0; opacity: 0.75; font-size: 12px; line-height: 1.35; }
 .voice-err { margin: 0; color: #ff8b7b; }
+.voice-ok { margin: 0; color: #9fd8a6; }
 .voice-meter { position: relative; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
 .voice-level { position: absolute; inset: 0 auto 0 0; background: #8a8170; transition: width 60ms linear; }
 .voice-level.talking { background: #6fd38a; }

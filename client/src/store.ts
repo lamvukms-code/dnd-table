@@ -1134,6 +1134,17 @@ export const useStore = create<StoreState>((set, get) => {
       if (!cast || !room) return;
       const { sheetId, spell } = cast;
       const sheet = room.sheets.find((s) => s.id === sheetId);
+      // Out of the spell's range (a single-target pick, not an area): a player picks again; the DM is asked.
+      if (sheet && !opts?.aoeId && !opts?.skipConc && !opts?.paid) {
+        const why = spellOutOfRange(room, sheet, spell, targetTokenId, cast.meta ?? []);
+        if (why) {
+          if (!get().isDm()) {
+            set({ error: `${why}. Chọn mục tiêu gần hơn (hoặc bấm Huỷ).` });
+            return; // still casting: the player can click another token
+          }
+          if (!window.confirm(`${why}. Vẫn đúc?`)) return;
+        }
+      }
       set({ castingSpell: null });
       if (!sheet) return;
       const castAtLevel = cast.castAtLevel && cast.castAtLevel > spell.level ? cast.castAtLevel : undefined;
@@ -1663,4 +1674,23 @@ export function attackRangeBlock(
     atk,
     tgt,
   );
+}
+
+/** Why a single-target spell can't reach this token (null = in range, self / unknown range, no tokens). */
+export function spellOutOfRange(
+  room: RoomState,
+  sheet: Pick<CharacterSheet, 'tokenId'>,
+  spell: { name: string; range?: string },
+  targetTokenId: string,
+  meta: string[],
+): string | null {
+  if (/bản thân|self/i.test(spell.range ?? '')) return null;
+  let feet = parseRangeFeet(spell.range);
+  if (!feet) return null;
+  if (meta.includes('distant')) feet = feet > 5 ? feet * 2 : 30;
+  const from = room.tokens.find((t) => t.id === sheet.tokenId);
+  const to = room.tokens.find((t) => t.id === targetTokenId);
+  if (!from || !to || from.id === to.id) return null;
+  const d = edgeFeet(from, tokenSpan(from), to, tokenSpan(to));
+  return d > feet ? `${spell.name}: mục tiêu cách ${d} ft — ngoài tầm phép (${feet} ft)` : null;
 }

@@ -31,7 +31,7 @@ export function RecBadge() {
   const rec = useStore((s) => s.room?.recording);
   const isDm = useStore((s) => s.isDm());
   const [now, setNow] = useState(Date.now());
-  useSyncExternalStore(micTrack.subscribe, () => `${micTrack.status}|${micTrack.error}|${micTrack.silent}`);
+  useSyncExternalStore(micTrack.subscribe, () => `${micTrack.status}|${micTrack.error}|${micTrack.silent}|${micTrack.switchedTo}|${micTrack.noLiveMic}`);
   useSyncExternalStore(voice.subscribe, () => `${voice.settings.recordMic}|${voice.settings.deviceId}`);
   const recordMic = voice.settings.recordMic;
   const [seen, setSeen] = useState(() => {
@@ -71,7 +71,9 @@ export function RecBadge() {
           : mic === 'error'
             ? '🎙 lỗi'
             : '';
-  const warnKey = recordMic && (mic === 'error' || silent) ? `${rec.since}|${mic}|${silent}` : '';
+  const switched = recordMic ? micTrack.switchedTo : '';
+  const warnKey =
+    recordMic && (mic === 'error' || silent || switched) ? `${rec.since}|${mic}|${silent}|${switched}|${micTrack.noLiveMic}` : '';
   const showNotice = !isDm && (seen !== rec.since || (!!warnKey && warnSeen !== warnKey));
   const dismiss = () => {
     setWarnSeen(warnKey);
@@ -107,7 +109,19 @@ export function RecBadge() {
             <span>Mic của bạn không được ghi riêng (chỉ có tiếng qua Discord trên máy DM).</span>
           )}
           {recordMic && mic === 'error' && <span className="voice-err">⚠ {micTrack.error}</span>}
-          {silent && (
+          {switched && !silent && (
+            <span className="voice-ok">
+              🎙 Mic cũ của bạn không thu được tiếng nên app đã tự chuyển sang: <b>{switched}</b>. Nếu sai mic, chọn lại trong 🎙 cài đặt giọng nói.
+            </span>
+          )}
+          {silent && micTrack.noLiveMic && (
+            <span className="voice-err">
+              ⚠ Không mic nào trên máy này thu được tiếng. Thường do Windows chặn: Cài đặt → Quyền riêng tư &amp; bảo mật → Micro → bật
+              &quot;Truy cập micro&quot; và &quot;Cho phép ứng dụng máy tính truy cập micro&quot;, rồi bấm &quot;🎙 Bật mic&quot;. Giọng bạn vẫn vào video qua
+              Discord.
+            </span>
+          )}
+          {silent && !micTrack.noLiveMic && (
             <span className="voice-err">
               ⚠ Mic của bạn đang không thu được chút tiếng nào. Nếu bạn đã nói mà vẫn thấy dòng này: kiểm tra mic có cắm / bị tắt
               không, Windows → Cài đặt → Quyền riêng tư → Micro (cho phép ứng dụng máy tính), hoặc chọn đúng mic trong 🎙 cài đặt
@@ -115,8 +129,8 @@ export function RecBadge() {
             </span>
           )}
           <span className="rec-notice-btns">
-            {recordMic && mic === 'error' && (
-              <button className="primary" onClick={() => void micTrack.start(rec.since, voice.settings.deviceId)}>
+            {recordMic && (mic === 'error' || micTrack.noLiveMic) && (
+              <button className="primary" onClick={() => void micTrack.start(rec.since, voice.settings.deviceId, true)}>
                 🎙 Bật mic
               </button>
             )}

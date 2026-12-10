@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RollLogEntry } from '@dnd-table/shared';
 import { Recordings, TRACK_GRACE_MS, type TracksManifest } from './recordings.js';
-import { CLEAN_FILTER, buildMixArgs, tempoFix } from './mix.js';
+import { CLEAN_FILTER, ROOM_DUCK, ROOM_FILTER, buildMixArgs, tempoFix } from './mix.js';
 
 const dirs = () => {
   const root = mkdtempSync(join(tmpdir(), 'dnd-rec-'));
@@ -141,6 +141,28 @@ describe('clean mix', () => {
     expect(graph).toContain('[t0][t1]amix=inputs=2:normalize=0');
     expect(args.some((a) => a.endsWith('tieng-sach.m4a'))).toBe(true);
     expect(args).not.toContain('-c:v');
+  });
+});
+
+describe('clean mix with the Discord sound', () => {
+  it('adds the video sound, cleaned and ducked under the tracked voices', () => {
+    const root = mkdtempSync(join(tmpdir(), 'dnd-mix-'));
+    writeFileSync(join(root, 'v.mp4'), 'x');
+    const m: TracksManifest = {
+      since: 0,
+      video: 'v.mp4',
+      tracks: [{ file: '01-a.webm', participantId: 'a', label: 'a', startMs: 0, endMs: 60_000, bytes: 1 }],
+    };
+    const graph = (va: boolean) => {
+      const args = buildMixArgs(root, m, [60], 60, va);
+      return args[args.indexOf('-filter_complex') + 1];
+    };
+    const g = graph(true);
+    expect(g).toContain('[t0]amix=inputs=1:normalize=0:dropout_transition=0,asplit=2[voices][sc]');
+    expect(g).toContain(`[0:a]aresample=48000,aformat=channel_layouts=mono,${ROOM_FILTER}[room0]`);
+    expect(g).toContain(`[room0][sc]${ROOM_DUCK}[room]`);
+    expect(g).toContain('[voices][room]amix=inputs=2');
+    expect(graph(false)).not.toContain('[0:a]');
   });
 });
 

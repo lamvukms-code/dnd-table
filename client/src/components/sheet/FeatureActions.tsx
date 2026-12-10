@@ -1,4 +1,5 @@
 import {
+  attackOutOfReach,
   actionDamageParts,
   buildFeatureEffect,
   defaultAnchor,
@@ -100,6 +101,19 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
       useStore.setState({ error: 'Nhân vật chưa có token trên bản đồ.' });
       return;
     }
+    // an attack feature must reach its target (melee: 5 ft; ranged: its range when the feature gives one)
+    const featRangeText = a.kind === 'attack' && a.range === 'ranged' && a.rangeFeet ? `${a.rangeFeet}/${a.rangeFeet} ft` : undefined;
+    if (a.kind === 'attack' && tgt && self) {
+      const why = attackOutOfReach(
+        { attackRange: a.range ?? 'melee', rangeText: featRangeText ?? (a.range === 'ranged' ? undefined : '5 ft') },
+        tokens.find((t) => t.id === self),
+        tokens.find((t) => t.id === tgt),
+      );
+      if (why) {
+        if (!useStore.getState().isDm()) return useStore.setState({ error: `${a.label}: ${why}.` });
+        if (!window.confirm(`${a.label}: ${why}. Vẫn đánh?`)) return;
+      }
+    }
     if (a.cost && !spendEconomy(self, a.cost)) return;
     if ((a.spendsUse ?? true) && spendUse) {
       if (!spendUse(1, extra)) return;
@@ -138,6 +152,7 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
           attackerTokenId: self,
           attackRange: a.range ?? 'melee',
           attackKind: 'weapon',
+          rangeText: featRangeText ?? (a.range === 'ranged' ? undefined : '5 ft'),
         });
         if (a.weapon) onWeaponFired?.();
         break;

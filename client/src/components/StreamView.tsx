@@ -97,34 +97,54 @@ export function StreamView() {
     systemChoice === 'none' ? { kind: 'none' } : systemChoice === 'screen' ? { kind: 'screen' } : { kind: 'device', deviceId: systemChoice };
   const needScreenStep = system.kind === 'screen' && !screenAudio?.active;
 
-  async function grabScreenAudio() {
+  async function grabScreenAudio(): Promise<MediaStream | null> {
     setMsg('');
     try {
       const s = await captureSystemAudioFromScreen();
       s.getAudioTracks()[0]?.addEventListener('ended', () => setScreenAudio(null));
       setScreenAudio(s);
+      return s;
     } catch (err) {
       setMsg(`⚠ ${(err as Error).message}`);
+      return null;
     }
   }
 
+  /**
+   * One button: when the computer's sound comes from a screen share and there is none yet, ask for it
+   * first, then go straight on to the tab share. The browser may want a fresh click for the second
+   * picker (its "user gesture" ran out while the first one was open): then the button says so.
+   */
   async function start() {
     if (!stageRef.current) return;
     setBusy(true);
     setMsg('');
+    let sys = screenAudio?.active ? screenAudio : null;
+    if (system.kind === 'screen' && !sys) {
+      sys = await grabScreenAudio();
+      if (!sys) {
+        setBusy(false);
+        return;
+      }
+    }
     const rec = new SessionRecorder({
       onLevel: (src, db) => (levelRef.current[src] = db),
       onStatus: setUpload,
       onEnded: () => void stop(),
     });
     try {
-      await rec.start(stageRef.current, { mic: prefs.mic, micDeviceId: prefs.micDeviceId, system }, screenAudio ?? undefined);
+      await rec.start(stageRef.current, { mic: prefs.mic, micDeviceId: prefs.micDeviceId, system }, sys ?? undefined);
       recRef.current = rec;
       setRecState({ since: rec.since });
       setUpload({ uploadedMb: 0, pending: 0 });
     } catch (err) {
       const e = err as Error;
-      setMsg(`⚠ ${e.name === 'NotAllowedError' ? 'Chưa cho phép chia sẻ tab / mic' : e.message}`);
+      const needClick = e.name === 'InvalidStateError' || /gesture|activation/i.test(e.message);
+      setMsg(
+        needClick
+          ? '✔ Đã có tiếng máy — bấm ⏺ Bắt đầu quay thêm một lần để chọn tab này'
+          : `⚠ ${e.name === 'NotAllowedError' ? 'Chưa cho phép chia sẻ tab / mic' : e.message}`,
+      );
     } finally {
       setBusy(false);
     }
@@ -220,16 +240,18 @@ export function StreamView() {
                 <option value="none">Không thu tiếng máy</option>
               </select>
             </label>
-            {system.kind === 'screen' &&
-              (screenAudio?.active ? (
-                <span className="rec-ok">✔ Đã có tiếng máy</span>
-              ) : (
-                <button onClick={() => void grabScreenAudio()} title='Chọn "Toàn bộ màn hình" và tick "Chia sẻ âm thanh hệ thống"'>
-                  ① Lấy tiếng máy
-                </button>
-              ))}
-            <button className="rec-start" disabled={busy || !room || needScreenStep || !fmt} onClick={() => void start()}>
-              {system.kind === 'screen' ? '② ' : ''}⏺ Bắt đầu quay
+            {system.kind === 'screen' && screenAudio?.active && <span className="rec-ok">✔ Đã có tiếng máy</span>}
+            <button
+              className="rec-start"
+              disabled={busy || !room || !fmt}
+              onClick={() => void start()}
+              title={
+                needScreenStep
+                  ? 'Hộp chọn 1: "Toàn bộ màn hình" + tick "Chia sẻ âm thanh hệ thống" (lấy tiếng Discord). Hộp chọn 2: bấm Chia sẻ tab này.'
+                  : 'Bấm Chia sẻ tab này trong hộp chọn của trình duyệt'
+              }
+            >
+              ⏺ Bắt đầu quay
             </button>
           </>
         )}

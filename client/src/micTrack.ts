@@ -1,5 +1,5 @@
 import { storedCredentials } from './store.js';
-import { mediaBlockedReason } from './voice.js';
+import { mediaBlockedReason, voice } from './voice.js';
 
 /**
  * Clean per-person audio: while the DM records, this tab records its own mic (no network in the way,
@@ -68,6 +68,12 @@ class MicTrack {
   silent = false;
   private meterCtx: AudioContext | null = null;
   private meterTimer = 0;
+  /** After the mic went silent: the other mic this tab switched to by itself (its label). */
+  switchedTo = '';
+  /** After the mic went silent: no mic on this machine gives any signal (the OS blocks them all). */
+  noLiveMic = false;
+  /** The recording already tried the other mics (once per recording: no switching loop). */
+  private rescuedFor = 0;
 
   subscribe = (f: () => void): (() => void) => {
     this.listeners.add(f);
@@ -87,9 +93,9 @@ class MicTrack {
   }
 
   /** Start recording for the DM's recording that began at `since` (server ms). */
-  start(since: number, deviceId?: string): Promise<void> {
+  start(since: number, deviceId?: string, force = false): Promise<void> {
     this.want = since;
-    return this.run(() => this.doStart(since, deviceId));
+    return this.run(() => this.doStart(since, deviceId, force));
   }
 
   /** Stop: last chunk, uploads, close the track. */
@@ -98,10 +104,14 @@ class MicTrack {
     return this.run(() => this.doStop());
   }
 
-  private async doStart(since: number, deviceId?: string): Promise<void> {
+  private async doStart(since: number, deviceId?: string, force = false): Promise<void> {
     if (this.want !== since) return; // superseded while waiting in line
-    if (this.status === 'recording' && this.since === since) return;
+    if (this.status === 'recording' && this.since === since && !force) return;
     await this.doStop();
+    if (this.since !== since) {
+      this.switchedTo = '';
+      this.noLiveMic = false;
+    }
     this.since = since;
     this.status = 'starting';
     this.error = '';
@@ -185,10 +195,45 @@ class MicTrack {
         if (silent !== this.silent) {
           this.silent = silent;
           this.notify();
+          if (silent) void this.rescue();
         }
       }, 250);
     } catch {
       /* no Web Audio: no warning */
+    }
+  }
+
+  /**
+   * The mic gives digital silence (06/12: a whole session of -91 dB from one player — the default
+   * input was a dead / virtual device, or the OS blocked it): try the other mics on this machine, and
+   * if one has signal, carry on recording from it (a new segment of this person's track) and remember
+   * it. Once per recording.
+   */
+  private async rescue(): Promise<void> {
+    const since = this.since;
+    if (this.rescuedFor === since || this.status !== 'recording') return;
+    this.rescuedFor = since;
+    const current = this.stream?.getAudioTracks()[0]?.getSettings().deviceId;
+    let devices: MediaDeviceInfo[] = [];
+    try {
+      devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== current);
+    } catch {
+      return;
+    }
+    for (const d of devices) {
+      if (this.want !== since || !this.silent) return; // stopped, or the mic came back by itself
+      const peak = await probePeak(d.deviceId);
+      if (peak >= SILENT_PEAK) {
+        this.switchedTo = d.label || 'mic khác';
+        voice.update({ deviceId: d.deviceId });
+        this.notify();
+        await this.start(since, d.deviceId, true);
+        return;
+      }
+    }
+    if (this.want === since && this.silent) {
+      this.noLiveMic = true;
+      this.notify();
     }
   }
 
@@ -252,6 +297,35 @@ class MicTrack {
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     this.rec = null;
+  }
+}
+
+/** Loudest sample a mic gives over `ms` (0 when it can't be opened or Web Audio can't run). */
+async function probePeak(deviceId: string, ms = 1500): Promise<number> {
+  let stream: MediaStream | null = null;
+  let ctx: AudioContext | null = null;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId }, echoCancellation: true, noiseSuppression: false, autoGainControl: false } });
+    ctx = new AudioContext();
+    await ctx.resume().catch(() => undefined);
+    if (ctx.state !== 'running') return 0;
+    const an = ctx.createAnalyser();
+    an.fftSize = 2048;
+    ctx.createMediaStreamSource(stream).connect(an);
+    const buf = new Float32Array(an.fftSize);
+    let peak = 0;
+    const end = performance.now() + ms;
+    while (performance.now() < end) {
+      await new Promise((r) => setTimeout(r, 100));
+      an.getFloatTimeDomainData(buf);
+      for (const v of buf) peak = Math.max(peak, Math.abs(v));
+    }
+    return peak;
+  } catch {
+    return 0;
+  } finally {
+    stream?.getTracks().forEach((t) => t.stop());
+    void ctx?.close().catch(() => undefined);
   }
 }
 

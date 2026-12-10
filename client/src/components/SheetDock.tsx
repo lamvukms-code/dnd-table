@@ -49,7 +49,6 @@ import {
   proficiencyByLevel,
   rageDamageBonus,
   rageMax,
-  RIDER_PRESETS,
   rogueLevel,
   saveBonus,
   MAX_LEVEL,
@@ -835,7 +834,6 @@ function BasicTab({ draft, commit }: EditorCtx) {
   const attackRoll = useStore((s) => s.attackRoll);
   const damageRoll = useStore((s) => s.damageRoll);
   const rollInitiativeForMe = useStore((s) => s.rollInitiativeForMe);
-  const applyEffect = useStore((s) => s.applyEffect);
   const spendEconomy = useStore((s) => s.spendEconomy);
   const removeEffect = useStore((s) => s.removeEffect);
   const grapple = useStore((s) => s.grapple);
@@ -1407,34 +1405,6 @@ function BasicTab({ draft, commit }: EditorCtx) {
                 </span>
               )}
             </span>
-          )}
-          {targetId && (
-            <label className="tb-mark">
-              Đánh dấu
-              <select
-                className="play-keep"
-                value=""
-                onChange={(e) => {
-                  const p = RIDER_PRESETS.find((x) => x.name === e.target.value);
-                  if (!p) return;
-                  applyEffect(targetId, {
-                    id: '',
-                    name: p.name,
-                    sourceSheetId: draft.id,
-                    concentration: p.concentration,
-                    rider: p.rider,
-                  });
-                }}
-                title="Áp Hex / Hunter's Mark lên mục tiêu (tự lo concentration)"
-              >
-                <option value="">— chiêu —</option>
-                {RIDER_PRESETS.map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {p.name} ({p.rider.dice})
-                  </option>
-                ))}
-              </select>
-            </label>
           )}
         </div>
         {(() => {
