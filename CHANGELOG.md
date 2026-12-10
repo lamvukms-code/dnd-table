@@ -21,7 +21,7 @@ All notable changes to this project are documented here. Format follows
   (speed 30 ft, no AC/HP, never a target) with its own initiative turn at 20 (loses ties) and a 5 ft aura
   (gold ring on the map). People's Will now needs the aura (or the God's Bane weapon item itself), applies
   to any damage a sworn PC deals (attack, manual damage, save spells) and strips a divinity layer off a
-  Great One; at most 3 layers per round per Great One. The blade's own attack (DM button): 1d8, auto-hit
+  outer god; at most 3 layers per round per outer god. The blade's own attack (DM button): 1d8, auto-hit
   + People's Will vs tagged creatures, a +0 attack roll otherwise; attacks with the weapon item count as
   the blade's. New `undying` creature trait (bestiary + inspector): down instead of dead unless a God's
   Bane attack kills it, revived by the panel's long-rest button. New `divine` weapon trait (item picker

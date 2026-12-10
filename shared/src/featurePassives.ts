@@ -410,7 +410,7 @@ export function passiveUnarmoredAc(sheet: CharacterSheet, shieldBonus: number): 
   return best;
 }
 
-/** Medium-armor ability swap (Marauder Momentum: CON instead of DEX, max +2). */
+/** Medium-armor ability swap (e.g. a subclass feature: CON instead of DEX, max +2). */
 export function passiveMediumArmorMod(sheet: CharacterSheet): { mod: number; source: string } | null {
   let best: { mod: number; source: string } | null = null;
   for (const p of activePassives(sheet)) {
@@ -475,7 +475,7 @@ export function passiveExtraAttack(sheet: CharacterSheet): boolean {
   return activePassives(sheet).some((p) => p.passive.extraAttack);
 }
 
-/** Unarmed strike damage die from a feature (Earthbreaker Overwhelming Power). */
+/** Unarmed strike damage die from a feature (e.g. a subclass that raises the unarmed die). */
 export function passiveUnarmedDie(sheet: CharacterSheet): { die: string; type?: string; source: string } | null {
   for (const p of activePassives(sheet)) {
     const u = p.passive.unarmed;

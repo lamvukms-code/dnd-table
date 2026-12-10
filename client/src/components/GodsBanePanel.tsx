@@ -99,15 +99,15 @@ export function GodsBanePanel({ onClose }: { onClose: () => void }) {
             </p>
             <ul className="hint gb-rules">
               <li>
-                Người đã thề (không bị chối bỏ) đứng trong <strong>hào quang 5 ft</strong> của kiếm: mọi sát thương gây lên Great One / tay sai / thợ
-                săn sa ngã được +N Lực, 1 lần/lượt, bỏ qua kháng/miễn/DR. Với Great One: cả khi trượt, và bóc 1 tầng thần tính.
+                Người đã thề (không bị chối bỏ) đứng trong <strong>hào quang 5 ft</strong> của kiếm: mọi sát thương gây lên ngoại thần / tay sai / thợ
+                săn sa ngã được +N Lực, 1 lần/lượt, bỏ qua kháng/miễn/DR. Với ngoại thần: cả khi trượt, và bóc 1 tầng thần tính.
               </li>
               <li>Chịu ít hơn N sát thương mỗi lần từ các sinh vật đó; +N cứu chống Mê hoặc / Khiếp sợ — không cần đứng gần kiếm.</li>
               <li>
                 Đòn của chính kiếm (lượt riêng, initiative 20, thua khi hoà): 1d8, tự trúng + N vào sinh vật mang dấu; sinh vật khác phải đánh
                 trúng (+0) và không có N. Cầm vũ khí God's Bane đánh = đòn của kiếm (bóc tầng, phá bất tử, giết vĩnh viễn sinh vật bất diệt).
               </li>
-              <li>Tối đa {MAX_STRIPS_PER_ROUND} tầng thần tính / vòng / Great One (ngoài initiative không giới hạn).</li>
+              <li>Tối đa {MAX_STRIPS_PER_ROUND} tầng thần tính / vòng / ngoại thần (ngoài initiative không giới hạn).</li>
               <li>Vũ khí thần thánh đánh sinh vật đứng trong 5 ft của kiếm: bất lợi.</li>
               <li>Bị kiếm chối bỏ: mất mọi lợi ích; vẫn đánh được bằng vũ khí God's Bane nhưng −N, không tự trúng. Lần thứ 4 → phá thề vĩnh viễn.</li>
             </ul>

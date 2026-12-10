@@ -60,7 +60,7 @@ export const WEAPON_TRAITS: WeaponTrait[] = ['magical', 'silvered', 'moongilded'
 export const WEAPON_TRAIT_VI: Record<WeaponTrait, string> = {
   magical: 'phép',
   silvered: 'bạc',
-  moongilded: 'moongilded',
+  moongilded: 'moonsteel',
   divine: 'thần thánh',
   godsBane: "God's Bane",
 };
@@ -926,7 +926,7 @@ export interface Spell {
     /** The bearer rolls death saves with advantage. */
     deathSaveAdvantage?: boolean;
   };
-  /** Damage spells whose hit also forces a save for a rider effect (Electrify: CON or stunned). */
+  /** Damage spells whose hit also forces a save for a rider effect (e.g. CON save or stunned). */
   followSave?: { ability: Ability; effect: { name: string; condition?: ConditionType; note?: string; expiresInRounds?: number } };
   /** Save spells: targets within this many feet of the caster save with disadvantage. */
   saveDisadvantageWithin?: number;
@@ -1687,7 +1687,7 @@ export interface SkyMoon {
 /** God's Bane target categories: the god-like boss, its servants, and fallen hunters. */
 export type BaneTag = 'greatOne' | 'minion' | 'fallen';
 export const BANE_TAGS: BaneTag[] = ['greatOne', 'minion', 'fallen'];
-export const BANE_TAG_VI: Record<BaneTag, string> = { greatOne: 'Great One', minion: 'Tay sai', fallen: 'Thợ săn sa ngã' };
+export const BANE_TAG_VI: Record<BaneTag, string> = { greatOne: 'Ngoại thần', minion: 'Tay sai', fallen: 'Thợ săn sa ngã' };
 
 /** One sworn party member. `rejections` counts how often the blade rejected them (0–3); a 4th makes them
  *  `oathbroken` for good (only a DM override clears it). */

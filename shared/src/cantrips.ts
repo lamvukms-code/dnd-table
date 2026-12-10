@@ -95,7 +95,7 @@ export interface CantripDef {
   guidance: string;
   /** Book / setting of a spell registered from local data; unset = SRD. */
   source?: string;
-  /** Damage spells whose hit also forces a save for a rider effect (Electrify: CON or stunned). */
+  /** Damage spells whose hit also forces a save for a rider effect (e.g. CON save or stunned). */
   followSave?: { ability: Ability; effect: { name: string; condition?: ConditionType; note?: string; expiresInRounds?: number } };
   /** Re-used on later turns without a slot while it lasts (Call Lightning, Witch Bolt…). */
   recast?: SpellRecast;

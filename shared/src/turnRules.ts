@@ -41,7 +41,7 @@ export function attacksPerAction(sheet: CharacterSheet): number {
   // Thirsting / Devouring Blade: extra attacks while a pact weapon is in hand
   const pact = passiveMax(sheet, 'pactExtraAttack');
   if (pact > best && sheet.inventory.some((it) => it.pactWeapon && it.equipped)) best = pact;
-  // Sanguine Chapter 17 (Blood Frenzy): three attacks while bloodied.
+  // a level-17 subclass feature: three attacks while bloodied.
   if (jaegerBloodFrenzy(sheet) && best < 3) best = 3;
   return best;
 }

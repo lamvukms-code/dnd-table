@@ -403,7 +403,7 @@ export function derivedActions(sheet: CharacterSheet): SheetAction[] {
     }
     if (flexible.includes(it)) {
       dmgMod += 1;
-      notes.push('Flexible Fighting +1 sát thương (đánh hai tay)');
+      notes.push('Đánh hai tay linh hoạt +1 sát thương');
     }
     if (ranged && hasProp(info, 'thrown') && hasStyle(sheet, 'thrown-weapon-fighting')) {
       dmgMod += 2;
@@ -452,14 +452,14 @@ export function derivedActions(sheet: CharacterSheet): SheetAction[] {
         id: `offhand:${it.id}`,
         name: `${it.name} (tay phụ)`,
         actionType: nick ? 'free' : 'bonus',
-        // Flexible Fighting allows a one-handed ranged weapon in the off hand
+        // the flexible two-weapon style allows a one-handed ranged weapon in the off hand
         attackRange: flexOff ? range : 'melee',
         damage: withMod(offMod),
         description: [
           nick
             ? 'Nick: đòn thêm của vũ khí Light, đánh trong hành động Attack (không tốn Bonus Action), 1 lần/lượt'
             : flexOff
-              ? 'Flexible Fighting: đòn thêm bằng vũ khí một tay còn lại (Bonus Action, sau khi đánh bằng hành động Attack)'
+              ? 'Đánh hai tay linh hoạt: đòn thêm bằng vũ khí một tay còn lại (Bonus Action, sau khi đánh bằng hành động Attack)'
               : 'Đòn thêm của vũ khí Light (sau khi đánh bằng vũ khí Light khác bằng hành động Attack)',
           hasStyle(sheet, 'two-weapon-fighting') ? 'Two-Weapon Fighting: có cộng điểm chỉ số' : 'không cộng điểm chỉ số vào sát thương',
           ...notes.filter((n) => !n.startsWith('Dueling')),
@@ -1076,7 +1076,7 @@ export function extraAttackClasses(sheet: CharacterSheet): string[] {
     .filter((c) => {
       const key = (c.name ?? '').trim().toLowerCase();
       if (c.level >= 5 && EXTRA_ATTACK_CLASSES.includes(key)) return true;
-      // a subclass feature granting Extra Attack (Circle of Symbiosis lv 6)
+      // a subclass feature granting Extra Attack (e.g. at subclass level 6)
       if (activePassives(sheet).some((p) => p.passive.extraAttack && key.includes(p.feature.class))) return true;
       return customExtraAttack(key).some(([lvl, n]) => n >= 2 && c.level >= lvl);
     })
@@ -1707,7 +1707,7 @@ export function computeArmorClass(sheet: CharacterSheet): AcResult {
     // Unarmored Defense: Barbarian 10 + DEX + CON (shield allowed), Monk 10 + DEX + WIS (no shield).
     let ac = 10 + dexMod + shieldBonus;
     let source = shield ? 'không giáp + khiên' : 'không giáp';
-    // subclass unarmored formulas (Living Nightmare: 11 + DEX + CON)
+    // subclass unarmored formulas (e.g. 11 + DEX + CON)
     const feat = passiveUnarmoredAc(sheet, shieldBonus);
     if (feat && feat.ac > ac) {
       ac = feat.ac;
@@ -1738,7 +1738,7 @@ export function computeArmorClass(sheet: CharacterSheet): AcResult {
     // Medium Armor Master: DEX up to +3
     const cap = Math.max(2, ...activePassives(sheet).map((p) => p.passive.mediumArmorDexCap ?? 0));
     dexPart = Math.min(dexMod, cap);
-    const alt = passiveMediumArmorMod(sheet); // Marauder Momentum: CON (max +2) instead of DEX
+    const alt = passiveMediumArmorMod(sheet); // a subclass feature: CON (max +2) instead of DEX
     if (alt && alt.mod > dexPart) {
       dexPart = alt.mod;
       swap = ` (${alt.source})`;

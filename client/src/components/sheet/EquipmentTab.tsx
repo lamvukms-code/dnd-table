@@ -354,7 +354,7 @@ export function EquipmentTab({ draft, commit }: EditorCtx) {
                       </label>
                     ))}
                     {(godsBaneOn || it.weaponTraits?.includes('godsBane')) && (
-                      <label className="check" title="Vũ khí God's Bane của nhóm (chỉ 1 thanh, DM đánh dấu) — đòn bằng nó bóc thần tính Great One">
+                      <label className="check" title="Vũ khí God's Bane của nhóm (chỉ 1 thanh, DM đánh dấu) — đòn bằng nó bóc thần tính ngoại thần">
                         <input
                           type="checkbox"
                           checked={it.weaponTraits?.includes('godsBane') ?? false}
