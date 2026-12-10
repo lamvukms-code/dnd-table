@@ -7,6 +7,7 @@ import {
   parseArea,
   resolveFeatureAttack,
   resolveFeatureDc,
+  creatureTypeMatches,
   resolveFeatureFormula,
   resolveFeatureNumber,
   monkFocusMax,
@@ -291,7 +292,7 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
           casterTokenId: self,
           rangeFeet: a.rangeFeet ?? 0,
           onConfirm: (ids, aoeId) =>
-            ids.forEach((id) =>
+            ids.filter((id) => typeOk(tokens.find((t) => t.id === id), a.onlyTypes)).forEach((id) =>
               send({
                 t: 'spellSave',
                 targetTokenId: id,
@@ -301,6 +302,7 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
                 damageOnFail: parts.length ? parts : undefined,
                 damageHalfOnSave: save.halfOnSave,
                 aoeId,
+                onlyTypes: a.onlyTypes,
                 sourceSheetId: sheet.id,
                 effectOnFail: effect(),
               }),
@@ -325,6 +327,13 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
       ))}
     </span>
   );
+}
+
+/** Whether a token in an area counts for a type-limited effect: characters (no stat block) never do;
+ *  monsters by their type line — a player's view has none, so the server makes the final call. */
+function typeOk(t: { statblock?: { meta?: string } } | undefined, types: string[] | undefined): boolean {
+  if (!types?.length) return true;
+  return !!t?.statblock && creatureTypeMatches(t.statblock.meta, types);
 }
 
 /** Sheet changes a button makes besides its roll (or why it can't be used now). */

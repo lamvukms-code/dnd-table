@@ -110,6 +110,8 @@ export interface FeaturePassive {
   noLongRangePenalty?: boolean;
   /** Advantage on death saving throws (Durable). */
   deathSaveAdvantage?: boolean;
+  /** Allies (not the character) within this many feet — by class level — have advantage on death saves. */
+  auraDeathSave?: Record<number, number>;
   /** In heavy armor, bludgeoning / piercing / slashing damage from an attack is lower by the Proficiency Bonus. */
   heavyArmorReduce?: boolean;
   /** Medium armor adds DEX up to this instead of 2 (Medium Armor Master). */
@@ -181,6 +183,12 @@ export interface FeatureReaction {
   spendUseOnDamage?: boolean;
   /** stepAway: feet moved away (default 5). */
   feet?: number;
+  /** parry: works against any attack (ranged, spells), no Finesse weapon needed. */
+  anyAttack?: boolean;
+  /** parry: the AC bonus (formula, default the Proficiency Bonus). */
+  ac?: string;
+  /** parry: an attack that still hits makes the attacker save or take this effect (until the end of its next turn). */
+  stillHit?: { ability: Ability; dc: string | number; name: string; condition?: string; note?: string };
 }
 
 export interface FeatureRider {
@@ -194,8 +202,10 @@ export interface FeatureRider {
   whileRaging?: boolean;
   /** Once-per-turn / spend-a-use riders: the player arms it on the sheet, it's disarmed once the damage is rolled. */
   armed?: boolean;
-  /** Arming spends one use of the feature's own pool. */
+  /** Arming spends one use of the feature's own pool (or of its `usesFrom` feature's). */
   spendsUse?: boolean;
+  /** Riders sharing a group are alternatives: arming one disarms the others (and gives their use back). */
+  group?: string;
   /** Added to the attack roll while armed (e.g. −5 to hit, +10 damage). */
   attackMod?: number;
   /** Only with a Heavy weapon the character is proficient with. */
@@ -653,10 +663,23 @@ export function passiveMax(sheet: CharacterSheet | undefined, key: 'pactExtraAtt
 }
 
 /** The reactions to melee attacks the sheet has now, with the feature they come from. */
-export function passiveReactions(sheet: CharacterSheet): { featureId: string; name: string; reaction: FeatureReaction; classKey: string; uses?: SubclassFeatureDef['uses'] }[] {
+export function passiveReactions(sheet: CharacterSheet): { featureId: string; name: string; reaction: FeatureReaction; classKey: string; uses?: SubclassFeatureDef['uses']; poolId: string; poolName: string }[] {
   return activePassives(sheet)
     .filter((p) => p.passive.reaction)
-    .map((p) => ({ featureId: p.feature.id, name: p.feature.name.replace(/\s*\((invocation|feat)\)$/, ''), reaction: p.passive.reaction!, classKey: p.feature.class, uses: p.feature.uses }));
+    .map((p) => {
+      // a feature without a pool of its own may spend another feature's (`usesFrom`)
+      const from = (p.feature as { usesFrom?: string }).usesFrom;
+      const pool = from ? DEFS.find((d) => d.id === from && d.uses) : undefined;
+      return {
+        featureId: p.feature.id,
+        name: p.feature.name.replace(/\s*\((invocation|feat)\)$/, ''),
+        reaction: p.passive.reaction!,
+        classKey: p.feature.class,
+        uses: pool ? pool.uses : p.feature.uses,
+        poolId: pool ? pool.id : p.feature.id,
+        poolName: pool ? pool.name : p.feature.name,
+      };
+    });
 }
 
 /** Advantage on this save from a feature (Danger Sense). The caller checks Incapacitated. */
@@ -728,6 +751,26 @@ export function auraSaveBonusFor<T extends { id: string; x: number; y: number; s
     if (!best || aura.bonus > best.bonus) best = { bonus: aura.bonus, name: `${aura.name} (${sheet.name})` };
   }
   return best;
+}
+
+/** An aura giving `target` advantage on death saves (from another character on its side, within reach). */
+export function auraDeathSaveFor<T extends { id: string; effects?: { condition?: string }[] }>(
+  target: T,
+  sources: { sheet: CharacterSheet; token: T }[],
+  distanceFeet: (a: T, b: T) => number,
+  sameSide: (a: T, b: T) => boolean,
+): string | null {
+  for (const { sheet, token } of sources) {
+    if (token.id === target.id) continue;
+    for (const p of activePassives(sheet)) {
+      const feet = p.passive.auraDeathSave ? byLevel(p.passive.auraDeathSave, p.classLevel) ?? 0 : 0;
+      if (feet <= 0) continue;
+      if ((token.effects ?? []).some((e) => e.condition && ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'].includes(e.condition))) continue;
+      if (!sameSide(token, target) || distanceFeet(token, target) > feet) continue;
+      return `${p.feature.name} (${sheet.name})`;
+    }
+  }
+  return null;
 }
 
 /** A spell the sheet casts without a slot: 'atWill', 'daily' (once per long rest), or null. */

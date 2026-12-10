@@ -204,6 +204,8 @@ export type ClientAction =
       damageHalfOnSave?: boolean;
       /** Same id on every target of one AoE cast → the damage dice are rolled once. */
       aoeId?: string;
+      /** Only creatures of these types are affected (others in the area are skipped). */
+      onlyTypes?: string[];
       sourceSheetId?: string;
       sourceTokenId?: string;
       /** Forced roll mode for this save (e.g. disadvantage within 5 ft); effects' save advantage still applies. */

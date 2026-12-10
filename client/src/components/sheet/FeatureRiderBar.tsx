@@ -61,7 +61,15 @@ export function FeatureRiderBar({ sheet, commit }: { sheet: CharacterSheet; comm
   const setRiders = (r: DamageRider[]) => commit({ ...sheet, damageRiders: smiteRider ? [...r, smiteRider] : r });
   const upd = (id: string, patch: Partial<DamageRider>) => setRiders(mine.map((r) => (r.id === id ? { ...r, ...patch } : r)));
 
-  function toggleFeat(id: string, featureId: string, spendsUse?: boolean, spendsPactSlot?: boolean) {
+  /** The feature whose use pool a rider spends: its own, or its `usesFrom` feature's. */
+  function poolOf(featureId: string) {
+    const all = [...SUBCLASS_DEFS, ...featFeatureDefs(sheet)];
+    const def = all.find((d) => d.id === featureId);
+    const from = def?.usesFrom ? all.find((d) => d.id === def.usesFrom && d.uses) : undefined;
+    return from ?? def;
+  }
+
+  function toggleFeat(id: string, featureId: string, spendsUse?: boolean, spendsPactSlot?: boolean, group?: string) {
     const on = armed.has(id);
     // a smite fed by a Pact Magic slot: arming spends one, un-arming before the swing gives it back
     let pactSlots = sheet.pactSlots;
@@ -69,15 +77,26 @@ export function FeatureRiderBar({ sheet, commit }: { sheet: CharacterSheet; comm
       if (!on && pactSlots.used >= pactSlots.max && !window.confirm('Hết ô Pact Magic. Vẫn bật?')) return;
       pactSlots = { ...pactSlots, used: Math.max(0, Math.min(pactSlots.max, pactSlots.used + (on ? -1 : 1))) };
     }
-    const next = on ? [...armed].filter((x) => x !== id) : [...armed, id];
-    let uses = used;
+    let next = on ? [...armed].filter((x) => x !== id) : [...armed, id];
+    let uses = { ...used };
+    // alternatives (same group): arming one disarms the others and gives their use back
+    if (!on && group) {
+      for (const o of feats) {
+        if (o.id === id || o.rider.group !== group || !next.includes(o.id)) continue;
+        next = next.filter((x) => x !== o.id);
+        const op = o.rider.spendsUse ? poolOf(o.featureId) : undefined;
+        if (op) uses = { ...uses, [op.id]: Math.max(0, (uses[op.id] ?? 0) - 1) };
+      }
+    }
     if (spendsUse) {
-      const def = SUBCLASS_DEFS.find((d) => d.id === featureId) ?? featFeatureDefs(sheet).find((d) => d.id === featureId);
-      const max = def?.uses ? subclassUsesMax(def.uses.max, sheet) : 0;
-      const u = used[featureId] ?? 0;
-      if (!on && max && u >= max && !window.confirm(`${def?.name}: đã hết lượt dùng. Vẫn bật?`)) return;
-      // arming spends a use, un-arming before the swing gives it back
-      uses = { ...used, [featureId]: Math.max(0, u + (on ? -1 : 1)) };
+      const def = poolOf(featureId);
+      if (def) {
+        const max = def.uses ? subclassUsesMax(def.uses.max, sheet) : 0;
+        const u = uses[def.id] ?? 0;
+        if (!on && max && u >= max && !window.confirm(`${def.name}: đã hết lượt dùng. Vẫn bật?`)) return;
+        // arming spends a use, un-arming before the swing gives it back
+        uses = { ...uses, [def.id]: Math.max(0, u + (on ? -1 : 1)) };
+      }
     }
     commit({ ...sheet, featureRidersArmed: next, subclassUses: uses, ...(spendsPactSlot ? { pactSlots } : {}) });
   }
@@ -119,7 +138,7 @@ export function FeatureRiderBar({ sheet, commit }: { sheet: CharacterSheet; comm
               key={r.id}
               className={`cf-btn fr-chip ${on ? 'on' : ''}`}
               title={`Năng lực, 1 lần/lượt: bật trước khi tung ${cond}${r.rider.spendsUse ? ' (tốn 1 lượt dùng)' : ''}`}
-              onClick={() => toggleFeat(r.id, r.featureId, r.rider.spendsUse, r.rider.spendsPactSlot)}
+              onClick={() => toggleFeat(r.id, r.featureId, r.rider.spendsUse, r.rider.spendsPactSlot, r.rider.group)}
             >
               ⚔ {r.label}
               {r.rider.attackMod ? ` ${r.rider.attackMod > 0 ? '+' : ''}${r.rider.attackMod} trúng /` : ''} +{r.dice}

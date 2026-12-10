@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -41,6 +41,7 @@ describe('dynamic fog on the server', () => {
 
 describe('effect hints on the roll log', () => {
   it('an attack and its damage carry who / whom / how', () => {
+    const dice = vi.spyOn(Math, 'random').mockReturnValue(0.5); // no natural 1: the +100 attack always hits
     const room = new Room(join(mkdtempSync(join(tmpdir(), 'room-fx-')), 'room.json'), join(tmpdir(), 'none-bestiary.json'));
     room.state.tokens.push(
       { id: 'bear', label: 'Bear', x: 0, y: 0, size: 'large', color: '#fff', hidden: false, currentHp: 30, maxHp: 30, armorClass: 11 } as Token,
@@ -50,5 +51,6 @@ describe('effect hints on the roll log', () => {
     const fx = room.state.rollLog.filter((l) => l.fx).map((l) => l.fx);
     expect(fx.length).toBe(2);
     expect(fx[0]).toMatchObject({ from: 'bear', to: 'pc', name: 'Bite', range: 'melee', kind: 'weapon', types: ['piercing'] });
+    dice.mockRestore();
   });
 });

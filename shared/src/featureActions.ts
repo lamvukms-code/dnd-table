@@ -41,6 +41,8 @@ export interface FeatureAction {
   /** aoe: template text ("cone 30", "15-foot cube", "cầu 10ft") and range in feet for point templates. */
   area?: string;
   rangeFeet?: number;
+  /** aoe: only creatures of these types (from the stat block's type line) roll the save. */
+  onlyTypes?: string[];
   range?: 'melee' | 'ranged';
   /** effect placed on the target (effect kind), or on a failed save (save / aoe). */
   effect?: FeatureEffect;
@@ -150,6 +152,12 @@ export function resolveFeatureFormula(expr: string, sheet: CharacterSheet, class
 }
 
 /** Save DC for a feature: 'spell', 'dc:con', 'dc:int|con' (the better), or a fixed number. */
+/** Whether a stat block's type line ("Medium Beast, Unaligned") names one of `types`; no line = unknown = yes. */
+export function creatureTypeMatches(meta: string | undefined, types: string[]): boolean {
+  const m = (meta ?? '').toLowerCase();
+  return !m || types.some((x) => new RegExp(`\\b${x.toLowerCase()}`).test(m));
+}
+
 export function resolveFeatureDc(spec: string | number, sheet: CharacterSheet): number {
   if (typeof spec === 'number') return spec;
   if (spec === 'spell') return spellSaveDc(sheet) ?? 8 + sheet.proficiencyBonus;

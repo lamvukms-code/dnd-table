@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -35,7 +35,12 @@ const shoot = (notation: string, labels: string[]): ClientAction => ({
   damageParts: [{ dice: '1', type: 'piercing' }, ...labels.map((l) => ({ dice: '1', type: 'fire', label: l }))],
 });
 
-afterEach(() => registerSpeciesDefs([]));
+// a fixed d20 of 11: no natural 1 / 20 to turn a ±100 roll around
+beforeEach(() => vi.spyOn(Math, 'random').mockReturnValue(0.5));
+afterEach(() => {
+  registerSpeciesDefs([]);
+  vi.restoreAllMocks();
+});
 
 describe('armed riders on a targeted attack', () => {
   it('a hit carrying the rider disarms it (its type was rolled: "Burst (fire)"), and spends a one-shot sheet rider', () => {

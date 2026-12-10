@@ -72,9 +72,13 @@ import {
   passiveCheckFloor,
   exploredMark,
   auraSaveBonusFor,
+  auraDeathSaveFor,
   barbarianLevel,
   subclassUsesMax,
   resolveFeatureFormula,
+  resolveFeatureDc,
+  creatureTypeMatches,
+  resolveFeatureNumber,
   spellAttackBonus,
   hasStyle,
   shieldEquipped,
@@ -247,6 +251,10 @@ interface Parry {
   tokenId: string;
   by: string;
   ac: number;
+  /** a feature use spent with the reaction (Conduit…): the sheet's pool id */
+  poolId?: string;
+  /** an attack that still hits: the attacker saves or takes this effect */
+  stillHit?: { ability: Ability; dc: number; name: string; condition?: string; note?: string };
 }
 
 interface SelfCut {
@@ -476,6 +484,20 @@ export class Room {
         target.effects = [...(target.effects ?? []), { id: nanoid(8), name: 'Slasher (chí mạng)', sourceTokenId: attackerTok.id, rollDisadvantage: ['attack'], untilSourceTurnStart: true, expiresRound: round + 1 } as ActiveEffect];
       }
     }
+  }
+
+  /** A parry reaction's AC bonus: its formula, or the Proficiency Bonus. */
+  private parryAc(sheet: CharacterSheet, r: { reaction: { ac?: string }; classKey: string }): number {
+    return r.reaction.ac ? Math.max(0, resolveFeatureNumber(r.reaction.ac, sheet, r.classKey)) : sheet.proficiencyBonus;
+  }
+
+  /** An ally's aura giving this token advantage on death saves (its name), or null. */
+  private auraDeathSave(token: Token): string | null {
+    const sources = this.state.sheets.flatMap((s) => {
+      const t = s.tokenId ? this.state.tokens.find((x) => x.id === s.tokenId) : undefined;
+      return t ? [{ sheet: s, token: t }] : [];
+    });
+    return auraDeathSaveFor(token, sources, (a, b) => edgeFeet(a, tokenSpan(a), b, tokenSpan(b)), (a, b) => this.isPlayerSide(a) === this.isPlayerSide(b));
   }
 
   /** The best save aura (Aura of Protection) covering this token, from the characters on the map. */
@@ -817,7 +839,8 @@ export class Room {
   private deathSaveTick(token: Token): void {
     const sheet = this.linkedSheet(token);
     if (!sheet || !rollsDeathSaves(sheet.currentHp, sheet.deathSaves)) return;
-    const advSrc = !!token.effects?.some((e) => e.deathSaveAdvantage) || passiveHas(sheet, 'deathSaveAdvantage');
+    const aura = this.auraDeathSave(token);
+    const advSrc = !!token.effects?.some((e) => e.deathSaveAdvantage) || passiveHas(sheet, 'deathSaveAdvantage') || !!aura;
     const disSrc = !!token.effects?.some((e) => e.deathSaveDisadvantage);
     const adv = advSrc && !disSrc;
     const dis = disSrc && !advSrc;
@@ -840,7 +863,7 @@ export class Room {
       ts: Date.now(),
       actorId: 'system',
       actorName: 'Hệ thống',
-      label: `☠ ${sheet.name}: death save ${r.total}${adv ? ` (lợi thế ${a1}/${a2})` : ''} — ${what} (${this.deathTally(r.ds)})${tail}`,
+      label: `☠ ${sheet.name}: death save ${r.total}${adv ? ` (lợi thế ${a1}/${a2}${aura ? ` · ${aura}` : ''})` : ''} — ${what} (${this.deathTally(r.ds)})${tail}`,
       result: externalRollResult('1d20', { total: r.total, faces: [d20] }),
     });
     if (r.outcome === 'revive') this.applyHeal(token, 1);
@@ -2649,20 +2672,25 @@ export class Room {
       }
     }
     // the target's own reactions to a melee attack (a counter-attack, a step away), from its features
-    const own: { featureId: string; name: string; style: 'counter' | 'stepAway' | 'halve' | 'reduce' | 'parry'; sheet: CharacterSheet }[] = [];
+    const own: { featureId: string; name: string; style: 'counter' | 'stepAway' | 'halve' | 'reduce' | 'parry'; sheet: CharacterSheet; why?: string }[] = [];
     const tSheet = this.linkedSheet(target);
     if (tSheet && attacker && this.canReact(target, {})) {
       const types = (action.damageParts ?? []).map((p) => (p.type || '').toLowerCase());
       for (const r of passiveReactions(tSheet)) {
         const k = r.reaction.kind;
         // a counter / step away answers melee attacks only; Deflect-style cuts need a matching damage type
-        if ((k === 'counter' || k === 'stepAway' || k === 'parry') && action.attackRange !== 'melee') continue;
-        // a parry needs a Finesse weapon in hand
-        if (k === 'parry' && !tSheet.inventory.some((it) => it.type === 'weapon' && it.equipped && hasProp(weaponInfo(it), 'finesse'))) continue;
+        if ((k === 'counter' || k === 'stepAway' || (k === 'parry' && !r.reaction.anyAttack)) && action.attackRange !== 'melee') continue;
+        // a parry needs a Finesse weapon in hand (unless the feature works without one)
+        if (k === 'parry' && !r.reaction.anyAttack && !tSheet.inventory.some((it) => it.type === 'weapon' && it.equipped && hasProp(weaponInfo(it), 'finesse'))) continue;
         if (k === 'reduce' && r.reaction.types && !passiveHas(tSheet, 'deflectAnyType') && !types.some((t) => r.reaction.types!.includes(t))) continue;
         const max = r.uses ? subclassUsesMax(r.uses.max, tSheet) : Infinity;
-        if ((tSheet.subclassUses?.[r.featureId] ?? 0) >= max) continue;
-        own.push({ featureId: r.featureId, name: r.name, style: k, sheet: tSheet });
+        if ((tSheet.subclassUses?.[r.poolId] ?? 0) >= max) continue;
+        const pAc = k === 'parry' ? this.parryAc(tSheet, r) : 0;
+        const why =
+          k === 'parry' && (r.reaction.anyAttack || r.poolId !== r.featureId)
+            ? `${attacker.label} đang tấn công bạn — nếu trúng, +${pAc} AC cho đòn này (tốn reaction${r.poolId !== r.featureId ? ` + 1 lượt ${r.poolName}` : ''} khi đòn lẽ ra trúng)`
+            : undefined;
+        own.push({ featureId: r.featureId, name: r.name, style: k, sheet: tSheet, why });
       }
     }
     if (!found.length && !styles.length && !own.length) return false;
@@ -2679,8 +2707,8 @@ export class Room {
         actionName: o.name,
         triggerTokenId: attacker?.id,
         triggerName: attacker?.label,
-        why:
-          o.style === 'counter'
+        why: o.why ??
+          (o.style === 'counter'
             ? `${by} đang đánh cận chiến bạn — phản đòn trước khi đòn trúng`
             : o.style === 'stepAway'
               ? `${by} đang đánh cận chiến bạn — lùi ra trước khi đòn trúng`
@@ -2688,7 +2716,7 @@ export class Room {
                 ? `${by} đang đánh cận chiến bạn — nếu trúng, +${o.sheet.proficiencyBonus} AC cho đòn này (tốn reaction khi đòn lẽ ra trúng)`
                 : o.style === 'halve'
                 ? `${by} đang tấn công bạn — nếu trúng, chỉ nhận nửa sát thương (tốn reaction khi trúng)`
-                : `${by} đang tấn công bạn — nếu trúng, giảm sát thương (tốn reaction khi trúng)`,
+                : `${by} đang tấn công bạn — nếu trúng, giảm sát thương (tốn reaction khi trúng)`),
         holdsAttack: holdId,
         style: o.style,
         ownerId: o.sheet.ownerId,
@@ -2740,7 +2768,7 @@ export class Room {
     const r = sheet ? passiveReactions(sheet).find((x) => x.featureId === p.featureId) : undefined;
     if (!sheet || !attacker || !r) return null;
     const spendUse = () => {
-      if (r.uses) sheet.subclassUses = { ...(sheet.subclassUses ?? {}), [r.featureId]: (sheet.subclassUses?.[r.featureId] ?? 0) + 1 };
+      if (r.uses) sheet.subclassUses = { ...(sheet.subclassUses ?? {}), [r.poolId]: (sheet.subclassUses?.[r.poolId] ?? 0) + 1 };
     };
     this.spendReaction(me, {});
     if (r.reaction.kind === 'stepAway') {
@@ -3489,7 +3517,16 @@ export class Room {
           const r = this.state.tokens.find((t) => t.id === p.tokenId);
           const held = p.holdsAttack ? this.heldAttacks.get(p.holdsAttack) : undefined;
           if (action.use && r && held && this.canReact(r, {}) && p.style === 'parry') {
-            held.parry = { tokenId: r.id, by: `${p.tokenName} · ${p.actionName}`, ac: this.linkedSheet(r)?.proficiencyBonus ?? 2 };
+            const sheet = this.linkedSheet(r);
+            const rx = sheet ? passiveReactions(sheet).find((x) => x.featureId === p.featureId) : undefined;
+            const st = rx?.reaction.stillHit;
+            held.parry = {
+              tokenId: r.id,
+              by: `${p.tokenName} · ${p.actionName}`,
+              ac: sheet && rx ? this.parryAc(sheet, rx) : sheet?.proficiencyBonus ?? 2,
+              poolId: rx && rx.uses ? rx.poolId : undefined,
+              stillHit: st && sheet && rx ? { ...st, dc: typeof st.dc === 'number' ? st.dc : resolveFeatureDc(st.dc, sheet) } : undefined,
+            };
           } else if (action.use && r && held && this.canReact(r, {}) && (p.style === 'halve' || p.style === 'reduce')) {
             // paid only if the attack hits (see the damage step)
             const sheet = this.linkedSheet(r);
@@ -3983,10 +4020,14 @@ export class Room {
         // The client pre-rolled damage for the outcome it saw; a changed roll means the server re-rolls it.
         if (baneNote && action.external) action.external = { ...action.external, partTotals: undefined };
         // Defensive Duelist: the parry chosen before the roll is spent only on an attack that would hit
+        let parryUsed = false;
         if (resume?.parry && resolveAttack(attackRoll, ac).hit) {
           const me = this.state.tokens.find((t) => t.id === resume.parry!.tokenId);
           if (me && this.canReact(me, {})) {
             this.spendReaction(me, {});
+            const ps = resume.parry.poolId ? this.linkedSheet(me) : undefined;
+            if (ps && resume.parry.poolId) ps.subclassUses = { ...(ps.subclassUses ?? {}), [resume.parry.poolId]: (ps.subclassUses?.[resume.parry.poolId] ?? 0) + 1 };
+            parryUsed = true;
             ac += resume.parry.ac;
             this.pendingBaneLogs.push(`🤺 ${resume.parry.by}: +${resume.parry.ac} AC trước đòn này (AC ${ac})`);
           }
@@ -4043,6 +4084,18 @@ export class Room {
             if (s.pass) Object.assign(res, { hit: false, crit: false });
             this.pendingBaneLogs.push(`💨 ${target.label}: ${dodge.from} — DEX cứu ${s.total}${s.modeNote} vs ${attackRoll.total} ${s.pass ? '✔ né được, đòn trượt' : '✘ không né kịp'} (lùi 5–10 ft: dời tay)`);
           }
+        }
+        // a parry that still let the attack through: the attacker saves or takes the feature's effect
+        if (parryUsed && res.hit && resume?.parry?.stillHit && attackerTok) {
+          const st = resume.parry.stillHit;
+          const s = this.rollTokenSave(attackerTok, st.ability, st.dc);
+          if (!s.pass) {
+            attackerTok.effects = [
+              ...(attackerTok.effects ?? []).filter((e) => e.name !== st.name),
+              { id: nanoid(8), name: st.name, condition: st.condition as ConditionType | undefined, note: st.note, untilSourceTurnEnds: this.state.initiative.entries.some((e) => e.isActive && e.tokenId === attackerTok.id) ? 2 : 1, sourceTokenId: attackerTok.id } as ActiveEffect,
+            ];
+          }
+          this.pendingBaneLogs.push(`🌙 ${resume.parry.by}: vẫn trúng → ${attackerTok.label} ${st.ability.toUpperCase()} save ${s.total}${s.modeNote} vs DC ${st.dc} — ${s.pass ? 'đỗ' : `TRƯỢT: ${st.name}`}`);
         }
         if (action.attackKind === 'spell' && attackerTok) this.offerReactionsOf('spellCast', attackerTok, attackerTok, `${attackerTok.label} ra phép`);
         const mechCrit = res.hit && atkMechs.length ? mechanicAutoCrit(atkMechs, action.actionName, { targetGrappledBySelf: this.grappledBy(target, attackerTok) }) : null;
@@ -4966,6 +5019,8 @@ export class Room {
           if (caster) this.offerReactionsOf('spellCast', caster, caster, `${caster.label} ra phép`);
         }
         if (target.godsBaneBlade) break; // never a target: an area spell just skips the blade
+        // a type-limited effect (beasts and monstrosities only…): characters and other types are skipped
+        if (action.onlyTypes?.length && (this.linkedSheet(target) || !target.statblock || !creatureTypeMatches(target.statblock.meta, action.onlyTypes))) break;
         const ownsSource =
           (action.sourceSheetId &&
             this.state.sheets.some(
