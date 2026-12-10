@@ -1,6 +1,6 @@
 import { Fragment, memo, useEffect, useRef, useState } from 'react';
 import { useStore } from '../store.js';
-import { MOONS, moonByKey, rollMoon, type MoonDef } from '../moons.js';
+import { MOONS, hasMoonTable, moonByKey, rollMoon, type MoonDef } from '../moons.js';
 import { moonRules, moonWhoMatches, partyMadnessDc } from '@dnd-table/shared';
 import { moonSubjectOf } from '../moonClient.js';
 
@@ -108,15 +108,17 @@ function MoonReminders({ moonKey, moonName }: { moonKey: string; moonName: strin
   );
 }
 
-/** Top-bar chip for the moon in the sky; opens the moon card. The DM picks / rolls / sets it. */
+/** Top-bar chip for the moon(s) in the sky; opens the moon card. The DM picks / rolls / sets them. */
 function MoonChipImpl() {
   const sky = useStore((s) => s.room?.moon ?? null);
+  const sky2 = useStore((s) => s.room?.moon2 ?? null);
   const isDm = useStore((s) => s.isDm());
   const send = useStore((s) => s.send);
   const [open, setOpen] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const moon = moonByKey(sky?.key);
+  const moon2 = moon ? moonByKey(sky2?.key) : undefined;
 
   useEffect(() => {
     if (!open) return;
@@ -128,57 +130,82 @@ function MoonChipImpl() {
   }, [open]);
 
   if (!MOONS.length || (!isDm && !sky)) return null;
-  const shown = moonByKey(preview) ?? moon;
-  const raise = (m: MoonDef | null) => {
-    send({ t: 'setMoon', moon: m ? { key: m.key, name: m.name } : null });
+  const peek = moonByKey(preview);
+  const shown = peek ? [peek] : [moon, moon2].filter((m): m is MoonDef => !!m);
+  const raise = (m: MoonDef | null, slot?: 2) => {
+    send({ t: 'setMoon', moon: m ? { key: m.key, name: m.name } : null, ...(slot ? { slot } : {}) });
     setPreview(null);
+  };
+  const up = [moon?.key, moon2?.key].filter((k): k is string => !!k);
+  const table = hasMoonTable();
+  const roll = (slot?: 2) => {
+    const r = rollMoon(up);
+    if (!r) return;
+    const where = slot === 2 ? ` mọc cùng ${moon!.name}` : ' mọc';
+    if (window.confirm(`d${r.die} = ${r.roll} → ${r.moon.name}. Cho trăng này${where}?`)) raise(r.moon, slot);
   };
 
   return (
     <div className="moon-wrap" ref={ref}>
       <button
         className={`moon-chip ${moon ? 'up' : ''}`}
-        style={moon?.tint ? { ['--moon' as string]: moon.tint } : undefined}
-        title={moon ? `${moon.name} — bấm xem hiệu ứng` : 'Chưa có Eldritch Moon — bấm để chọn'}
+        style={moon?.tint ? { ['--moon' as string]: moon.tint, ['--moon2' as string]: moon2?.tint ?? moon.tint } : undefined}
+        title={moon ? `${moon.name}${moon2 ? ` và ${moon2.name}` : ''} — bấm xem` : 'Chưa có Outer Moon — bấm để chọn'}
         onClick={() => setOpen((v) => !v)}
       >
-        {moon?.image ? <img src={moon.image} alt="" /> : <span className="moon-empty">☾</span>}
-        <span className="moon-name">{moon ? moon.name : 'Không trăng'}</span>
+        {moon?.image ? (
+          <span className="moon-pair">
+            <img src={moon.image} alt="" />
+            {moon2?.image && <img src={moon2.image} alt="" />}
+          </span>
+        ) : (
+          <span className="moon-empty">☾</span>
+        )}
+        <span className="moon-name">{moon ? (moon2 ? `${moon.name} ⚔ ${moon2.name}` : moon.name) : 'Không trăng'}</span>
       </button>
       {open && (
         <div className="moon-pop">
-          {shown ? <MoonCard moon={shown} isDm={isDm} /> : <p className="hint">Đêm nay không có Eldritch Moon.</p>}
+          {!peek && moon2 && <p className="moon-war">⚔ Hai trăng cùng mọc: hai ngoại thần đang đánh nhau.</p>}
+          {shown.length ? shown.map((m) => <MoonCard key={m.key} moon={m} isDm={isDm} />) : <p className="hint">Đêm nay không có Outer Moon.</p>}
           {isDm && (
             <div className="moon-dm">
               <div className="moon-grid">
                 {MOONS.map((m) => (
                   <button
                     key={m.key}
-                    className={`${m.key === sky?.key ? 'on' : ''} ${m.key === preview ? 'peek' : ''}`}
+                    className={`${m.key === moon?.key ? 'on' : ''} ${m.key === moon2?.key ? 'on2' : ''} ${m.key === preview ? 'peek' : ''}`}
                     title={`${m.name}${m.short ? ` — ${m.short}` : ''}`}
                     style={{ ['--moon' as string]: m.tint ?? '#c9b27a' }}
-                    onClick={() => setPreview(m.key)}
+                    onClick={() => setPreview(m.key === preview ? null : m.key)}
                   >
                     {m.image ? <img src={m.image} alt={m.name} /> : m.name}
                   </button>
                 ))}
               </div>
               <div className="moon-actions">
-                {preview && preview !== sky?.key && (
-                  <button className="primary" onClick={() => raise(moonByKey(preview) ?? null)}>
-                    🌕 Cho {moonByKey(preview)?.name} mọc
+                {peek && !up.includes(peek.key) && (
+                  <>
+                    <button className="primary" onClick={() => raise(peek)}>
+                      🌕 Cho {peek.name} mọc{moon ? ` (thay ${moon.name})` : ''}
+                    </button>
+                    {moon && (
+                      <button onClick={() => raise(peek, 2)} title="Hai trăng cùng mọc: hai ngoại thần đang đánh nhau">
+                        ⚔ Cho {peek.name} mọc cùng {moon.name}
+                        {moon2 ? ` (thay ${moon2.name})` : ''}
+                      </button>
+                    )}
+                  </>
+                )}
+                <button title={table ? 'Tung d100 theo bảng trăng' : 'Chọn ngẫu nhiên một trăng chưa mọc'} onClick={() => roll()}>
+                  🎲 {table ? 'Tung d100' : 'Tung ngẫu nhiên'}
+                </button>
+                {moon && !moon2 && (
+                  <button title="Chọn ngẫu nhiên một trăng mọc cùng" onClick={() => roll(2)}>
+                    🎲 Tung trăng thứ hai
                   </button>
                 )}
-                <button
-                  title="Tung d100 theo bảng moon của sách"
-                  onClick={() => {
-                    const r = rollMoon();
-                    if (r && window.confirm(`d100 = ${r.roll} → ${r.moon.name}. Cho trăng này mọc?`)) raise(r.moon);
-                  }}
-                >
-                  🎲 Tung d100
-                </button>
-                {sky && <button onClick={() => raise(null)}>🌑 Cho trăng lặn</button>}
+                {moon && <button onClick={() => raise(null)}>🌑 Cho {moon.name} lặn</button>}
+                {moon2 && <button onClick={() => raise(null, 2)}>🌑 Cho {moon2.name} lặn</button>}
               </div>
             </div>
           )}

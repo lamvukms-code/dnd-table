@@ -172,7 +172,7 @@ export type ClientAction =
   /** Answer an Opportunity Attack offer (`used` = the reaction was spent on it). */
   | { t: 'oaResolve'; id: string; used: boolean }
   /** DM: raise a setting moon (null = no moon / it set). */
-  | { t: 'setMoon'; moon: { key: string; name: string } | null }
+  | { t: 'setMoon'; moon: { key: string; name: string } | null; /** 2 = the second moon (two up at once). */ slot?: 2 }
   | { t: 'levelUpClose' }
   /** A player claims their level-up: +1 level in `classIndex` (default: first class) and a rolled HP
    *  gain. `external` carries the dddice dice (the 2nd one only when the 1st was a 1 — pity reroll). */

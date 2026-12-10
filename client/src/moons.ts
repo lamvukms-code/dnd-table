@@ -34,10 +34,21 @@ export const MOONS: MoonDef[] = Object.values(mods).flatMap((m) => {
 export const moonByKey = (key: string | undefined | null): MoonDef | undefined =>
   key ? MOONS.find((m) => m.key === key) : undefined;
 
-/** Roll d100 on the moon table (falls back to a uniform pick when no ranges are given). */
-export function rollMoon(): { roll: number; moon: MoonDef } | null {
-  if (!MOONS.length) return null;
-  const roll = 1 + Math.floor(Math.random() * 100);
-  const hit = MOONS.find((m) => m.d100 && roll >= m.d100[0] && roll <= m.d100[1]);
-  return { roll, moon: hit ?? MOONS[Math.floor(Math.random() * MOONS.length)] };
+/** True when the moon data carries a d100 table; else moons are picked uniformly. */
+export const hasMoonTable = (): boolean => MOONS.some((m) => m.d100);
+
+/**
+ * Roll for a moon: d100 on the table when the data has one, else a uniform dN over the moons not in
+ * `exclude` (keys already in the sky). `die` says what was rolled.
+ */
+export function rollMoon(exclude: string[] = []): { roll: number; die: number; moon: MoonDef } | null {
+  const pool = MOONS.filter((m) => !exclude.includes(m.key));
+  if (!pool.length) return null;
+  if (hasMoonTable()) {
+    const roll = 1 + Math.floor(Math.random() * 100);
+    const hit = pool.find((m) => m.d100 && roll >= m.d100[0] && roll <= m.d100[1]);
+    if (hit) return { roll, die: 100, moon: hit };
+  }
+  const roll = 1 + Math.floor(Math.random() * pool.length);
+  return { roll, die: pool.length, moon: pool[roll - 1] };
 }

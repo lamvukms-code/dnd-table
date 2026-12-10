@@ -997,6 +997,7 @@ function BattleMapImpl() {
         }}
       >
         <MoonRiseLayer />
+        <MoonRiseLayer slot={2} />
         <CinematicLayer />
         <LevelUpLayer />
         <div

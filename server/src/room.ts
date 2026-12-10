@@ -3581,16 +3581,34 @@ export class Room {
         const m = action.moon;
         if (m && (typeof m.key !== 'string' || typeof m.name !== 'string' || m.key.length > 40 || m.name.length > 80))
           return 'Trăng không hợp lệ';
+        const sysLine = (label: string) =>
+          this.pushRoll({ id: nanoid(8), ts: Date.now(), actorId: 'system', actorName: 'Hệ thống', label, result: externalRollResult('', { total: 0, faces: [] }) });
+        // the second moon (two outer gods at war): no rules of its own, just in the sky and the log
+        if (action.slot === 2) {
+          const main = this.state.moon;
+          if (m && !main) return 'Chưa có trăng nào mọc';
+          if (m && m.key === main!.key) return 'Trăng này đã mọc';
+          const prev2 = this.state.moon2;
+          this.state.moon2 = m ? { key: m.key, name: m.name, since: Date.now() } : null;
+          sysLine(m ? `⚔ ${m.name} mọc cùng ${main!.name}: hai ngoại thần đang đánh nhau` : `🌑 ${prev2?.name ?? 'Trăng thứ hai'} đã lặn`);
+          this.touch();
+          break;
+        }
         const prev = this.state.moon;
+        const second = this.state.moon2;
+        if (!m && second) {
+          // the main moon sets: the second one stays up and takes its place
+          this.state.moon = second;
+          this.state.moon2 = null;
+          sysLine(`🌑 ${prev?.name ?? 'Trăng'} đã lặn, còn ${second.name}`);
+          this.applyMoon();
+          this.touch();
+          break;
+        }
+        if (m && second?.key === m.key) this.state.moon2 = null;
         this.state.moon = m ? { key: m.key, name: m.name, since: Date.now() } : null;
-        this.pushRoll({
-          id: nanoid(8),
-          ts: Date.now(),
-          actorId: 'system',
-          actorName: 'Hệ thống',
-          label: m ? `🌕 Eldritch Moon mọc: ${m.name}` : `🌑 ${prev?.name ?? 'Trăng'} đã lặn`,
-          result: externalRollResult('', { total: 0, faces: [] }),
-        });
+        if (!m) this.state.moon2 = null;
+        sysLine(m ? `🌕 Outer Moon mọc: ${m.name}` : `🌑 ${prev?.name ?? 'Trăng'} đã lặn`);
         this.applyMoon(); // after the line above, so the log reads: moon rises, then what it does
         const rise = m ? moonRules(m.key)?.madness?.onRise : undefined;
         if (rise && this.madnessTables()) {

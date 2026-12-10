@@ -837,3 +837,23 @@ label { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {
   .lvup-rays, .lvup-sparks span { animation: none; display: none; }
 }
+
+/* a second moon up at once (two outer gods at war): it rises off to the side, smaller, title lower */
+.moonrise.slot2 .moonrise-sky, .moonrise.slot2 .moonrise-horizon { display: none; }
+.moonrise.slot2 .moonrise-disc {
+  left: 76%; top: 40%;
+  width: min(30vmin, 320px);
+  margin: calc(min(30vmin, 320px) / -2) 0 0 calc(min(30vmin, 320px) / -2);
+}
+.moonrise.slot2 .moonrise-title { bottom: 9%; }
+.moonrise.slot2 .moonrise-title span { font-size: clamp(20px, 3.6vmin, 38px); }
+/* two moons in the chip: the second sits half over the first */
+.moon-chip .moon-pair { display: flex; }
+.moon-chip .moon-pair img + img { margin-left: -14px; box-shadow: 0 0 0 2px var(--panel), 0 0 10px var(--moon2, var(--moon)); }
+.moon-pop .moon-war { margin: 0 0 10px; text-align: center; font-family: var(--serif); color: #e8c27a; }
+.moon-pop .moon-card + .moon-card { margin-top: 12px; padding-top: 12px; border-top: 1px dashed rgba(201, 178, 122, 0.35); }
+.moon-grid button.on2 { outline: 2px dashed var(--moon); outline-offset: 2px; }
+/* v2 moon art is a disc on a transparent background: no frame, glow follows the disc */
+.moon-card .moon-art[src*="/moons/v2-"] { border: none; border-radius: 50%; box-shadow: none; filter: drop-shadow(0 0 14px color-mix(in srgb, var(--moon) 55%, transparent)); }
+.moon-grid button:has(img[src*="/moons/v2-"]) { aspect-ratio: 1; border-radius: 50%; background: transparent; }
+.moon-grid button img[src*="/moons/v2-"] { object-fit: contain; }

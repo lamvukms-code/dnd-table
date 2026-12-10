@@ -1541,6 +1541,8 @@ export interface RoomState {
   soundboard?: SoundboardState;
   /** The setting moon currently in the sky (DM-set). Keys/names come from the local moon data. */
   moon?: SkyMoon | null;
+  /** A second moon up at the same time (two outer gods at war). Only set while `moon` is up. */
+  moon2?: SkyMoon | null;
   /** Light across the scene (DM-set). Unset = not tracked; with a moon in the sky it counts as moonlight. */
   light?: SceneLight | null;
   /** Open "Opportunity Attack?" offers for the turn in progress (cleared when the turn changes). */
