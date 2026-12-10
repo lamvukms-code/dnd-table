@@ -43,6 +43,8 @@ import {
   type MoonRulesFile,
   registerFeatureDefs,
   registerFeatDefs,
+  registerSpeciesDefs,
+  type SpeciesDef,
   registerInvocationDefs,
   type InvocationDef,
   registerMonsterMechanics,
@@ -118,6 +120,16 @@ if (existsSync(MOON_RULES_FILE)) {
     registerMoonRules(JSON.parse(readFileSync(MOON_RULES_FILE, 'utf8')) as MoonRulesFile);
   } catch (e) {
     console.warn(`Không đọc được ${MOON_RULES_FILE}:`, (e as Error).message);
+  }
+}
+// Local species: traits with mechanics (resistances, riders, HP costs) must agree with the client.
+const SPECIES_FILE = process.env.SPECIES_FILE ?? join(__dirname, '..', '..', 'client', 'src', 'data', 'species.local.json');
+if (existsSync(SPECIES_FILE)) {
+  try {
+    const defs = JSON.parse(readFileSync(SPECIES_FILE, 'utf8')) as unknown;
+    if (Array.isArray(defs)) registerSpeciesDefs(defs as SpeciesDef[]);
+  } catch (e) {
+    console.warn(`Không đọc được ${SPECIES_FILE}:`, (e as Error).message);
   }
 }
 // Local feats with mechanics (passives such as AC / resistances must agree with the client).

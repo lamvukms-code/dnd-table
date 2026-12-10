@@ -1,4 +1,6 @@
 import type { Ability, CharacterSheet, Spell } from './types.js';
+import type { FeaturePassive } from './featurePassives.js';
+import type { FeatureAction } from './featureActions.js';
 import { totalLevelOf, casterTypeOf } from './rules.js';
 import { SRD_SPELLS, spellFromCantrip } from './cantrips.js';
 
@@ -14,8 +16,12 @@ export interface SpeciesFeatureDef {
   description: string;
   /** Character level at which the trait is gained (default 1). */
   level?: number;
-  /** A limited-use pool (rendered as a pip tracker). */
+  /** A limited-use pool (rendered as a pip tracker; spent by the trait's buttons when it has `actions`). */
   uses?: { max: number | 'prof'; recharge: 'short' | 'long' };
+  /** Always-on mechanics, same as a subclass feature's (resistances, speed, riders…). */
+  passive?: FeaturePassive;
+  /** Buttons on the sheet, same as a subclass feature's. */
+  actions?: FeatureAction[];
 }
 
 export interface SpeciesSpellDef {

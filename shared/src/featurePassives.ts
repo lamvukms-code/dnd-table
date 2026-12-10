@@ -6,6 +6,8 @@ import { findInvocationDraft, WARLOCK_INVOCATIONS_DRAFT, type InvocationDef } fr
 import type { FeatureAction } from './featureActions.js';
 import { abilityMod, attackRangeOf, classLevelOf, isUnarmedAction } from './rules.js';
 import { resolveFeatureFormula } from './featureActions.js';
+import { derivedSpeciesFeatures, findSpecies, type SpeciesDef } from './species.js';
+import { hasProp, weaponInfo } from './weaponMastery.js';
 
 /**
  * Passive (always-on) mechanics a class/subclass feature declares in the DM's local data, applied
@@ -140,6 +142,12 @@ export interface FeaturePassive {
   allSkills?: boolean;
   /** A level 1–4 slot is kept when 1d4 matches its level (Boon of Spell Recall). */
   spellRecall?: boolean;
+  /**
+   * HP lost at the end of each of the character's turns while this passive holds (usually with `whileForm`):
+   * `dice` plus `growBy` for every earlier turn in a row (1d6, 1d6+1, 1d6+2…). Plain HP loss: no damage
+   * type, temporary HP doesn't take it. The turn count restarts when the form changes.
+   */
+  turnEndHpLoss?: { dice: string; growBy?: number };
 }
 
 /** A reaction to being attacked in melee, answered by the player before the roll. */
@@ -187,6 +195,8 @@ export interface FeatureRider {
   cantripOnly?: boolean;
   /** Only while the character is in this form ('*' = any form). */
   whileForm?: string;
+  /** Not with a thrown weapon (a ranged rider meant for bows and guns). */
+  noThrown?: boolean;
 }
 
 /** A feat from the DM's local data: the picker entry plus optional mechanics (like a subclass feature). */
@@ -204,6 +214,16 @@ export interface LocalFeatDef extends FeatDef {
 
 let DEFS: SubclassFeatureDef[] = [];
 let FEATS: LocalFeatDef[] = [];
+let SPECIES: SpeciesDef[] = [];
+
+/** Register the local species: traits with `passive` / `actions` work like feat mechanics. */
+export function registerSpeciesDefs(defs: SpeciesDef[]): void {
+  SPECIES = defs;
+}
+
+export function registeredSpeciesDefs(): SpeciesDef[] {
+  return SPECIES;
+}
 
 export function registerFeatureDefs(defs: SubclassFeatureDef[]): void {
   DEFS = defs;
@@ -269,6 +289,24 @@ export function featFeatureDefs(sheet: CharacterSheet): SubclassFeatureDef[] {
     const d = localFeatDef(f.name);
     if (!d || (!d.passive && !d.actions && !d.uses)) continue;
     out.push({ id: `feat:${d.id}`, class: '', subclass: 'feat', level: 0, name: `${d.name} (feat)`, description: d.guidance, passive: d.passive, actions: d.actions, uses: d.uses });
+  }
+  // species traits with mechanics (their buttons spend this pool; plain traits keep the species tracker)
+  const sp = findSpecies(SPECIES, sheet.species);
+  if (sp) {
+    for (const f of derivedSpeciesFeatures(sheet, sp)) {
+      if (!f.passive && !f.actions) continue;
+      out.push({
+        id: `sp:${f.id}`,
+        class: '',
+        subclass: 'species',
+        level: 0,
+        name: `${f.name} (${sp.name})`,
+        description: f.description,
+        passive: f.passive,
+        actions: f.actions,
+        uses: f.actions && f.uses ? { max: f.uses.max, recharge: f.uses.recharge } : undefined,
+      });
+    }
   }
   return out;
 }
@@ -489,6 +527,7 @@ function riderFits(
   if (r.pactWeaponOnly && (kind !== 'weapon' || !sheet || !isPactWeaponAction(sheet, action))) return false;
   if (r.cantripOnly && action.id !== 'cantrip') return false;
   if (r.whileForm && (!sheet || !formOk(sheet, r.whileForm))) return false;
+  if (r.noThrown && sheet && isThrownAction(sheet, action)) return false;
   const scope = r.scope ?? 'weapon';
   if (scope === 'any') return true;
   if (scope === 'spell') return kind === 'spell';
@@ -497,6 +536,13 @@ function riderFits(
   if (scope === 'melee') return attackRangeOf(action) === 'melee';
   if (scope === 'ranged') return attackRangeOf(action) === 'ranged';
   return true;
+}
+
+/** Is this weapon row made with a Thrown weapon? */
+function isThrownAction(sheet: CharacterSheet, action: Pick<SheetAction, 'id'>): boolean {
+  const m = /^(?:weapon|offhand):(.+)$/.exec(action.id);
+  const it = m ? sheet.inventory?.find((i) => i.id === m[1]) : undefined;
+  return !!it && hasProp(weaponInfo(it), 'thrown');
 }
 
 /** Is this weapon row (or off-hand row) made with a pact weapon? */
@@ -516,6 +562,24 @@ export function featureRiderParts(
   return featureRiders(sheet)
     .filter((r) => (!r.rider.armed || armed.has(r.id)) && (!r.rider.whileRaging || !!sheet.raging) && riderFits(r.rider, kind, action, sheet))
     .map((r) => ({ dice: r.dice, type: r.type === 'same' ? primaryType : r.type, label: r.label }));
+}
+
+/**
+ * A rider whose damage type is rolled each time carries "random:a|b|c" as its type until the attack is
+ * actually rolled: call this right before sending the damage (the sheet's preview keeps the spec).
+ */
+export function resolveRandomTypes<P extends { type: string; label?: string }>(parts: P[], rng: () => number = Math.random): P[] {
+  return parts.map((p) => {
+    if (!p.type?.startsWith('random:')) return p;
+    const type = pickRandomType(p.type, rng);
+    return { ...p, type, label: `${p.label ?? 'loại ngẫu nhiên'} (${type})` };
+  });
+}
+
+/** "random:fire|cold|acid" → one of them at random (a rider whose damage type is rolled each time). */
+export function pickRandomType(spec: string, rng: () => number = Math.random): string {
+  const opts = spec.slice('random:'.length).split('|').map((s) => s.trim()).filter(Boolean);
+  return opts.length ? opts[Math.min(opts.length - 1, Math.floor(rng() * opts.length))] : 'force';
 }
 
 /** Attack-roll change from armed riders that fit this attack (e.g. −5). */

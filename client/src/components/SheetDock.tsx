@@ -1712,7 +1712,7 @@ function ActionRow({
   const isAttack = typeof action.attackBonus === 'number' && parts.length > 0;
   const combinedDamage = parts.map((p) => p.dice).join(' + ');
   const damageLabel = parts
-    .map((p) => `${p.dice}${p.type ? ' ' + p.type : ''}`)
+    .map((p) => `${p.dice}${p.type ? ' ' + (p.type.startsWith('random:') ? 'loại ngẫu nhiên' : p.type) : ''}`)
     .join(' + ');
   return (
     <div className={`action-row ${action.source === 'weapon' ? 'derived' : ''}`}>
@@ -2576,7 +2576,11 @@ function SpeciesFeatures({ draft, commit }: EditorCtx) {
               <span className="cf-lvl">{f.level && f.level > 1 ? `L${f.level}` : '•'}</span>
               <span className="cf-body">
                 <strong>{f.name}.</strong> {f.description}
-                {f.uses && (
+                {f.uses && f.actions?.length ? (
+                  <span className="cf-uses">
+                    <em>nút bấm + số lần dùng ở mục năng lực bên dưới</em>
+                  </span>
+                ) : f.uses && (
                   <span className="cf-uses">
                     <FocusPips max={max} used={u} onChange={(n) => setUse(f.id, n)} />
                     <em>hồi khi nghỉ {f.uses.recharge === 'short' ? 'ngắn' : 'dài'}</em>

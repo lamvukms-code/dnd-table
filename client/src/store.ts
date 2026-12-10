@@ -28,6 +28,7 @@ import {
   homebrewCritDamage,
   mergeDefenses,
   rollNotation,
+  resolveRandomTypes,
   levelUpDie,
   needsPityReroll,
   spellAttackBonus,
@@ -534,6 +535,7 @@ export const useStore = create<StoreState>((set, get) => {
     grapple: (p) => rawSend({ t: 'grapple', ...p }),
 
     damageRoll: async (label, damageParts, targetTokenId, attacker, afterHit) => {
+      damageParts = resolveRandomTypes(damageParts);
       let external: { total: number; faces: number[] }[] | undefined;
       if (dddiceActive()) {
         // all damage dice of one hit go together (piercing + psychic land side by side)
@@ -619,6 +621,7 @@ export const useStore = create<StoreState>((set, get) => {
       rerollMiss,      onHit,
       reachFeet,
     }) => {
+      damageParts = resolveRandomTypes(damageParts);
       const room = get().room;
       // Out of reach / range: a player can't make the attack; the DM is asked (monsters, rulings).
       {

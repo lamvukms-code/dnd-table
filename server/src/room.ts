@@ -4,7 +4,7 @@ import { nanoid } from 'nanoid';
 
 /** How many recent level-ups the room keeps for the celebration animation. */
 const LEVEL_UP_FX_KEEP = 8;
-import { addShopPurchase, formatCp, lockFeaturePicks, payFromPurse, shopPriceCp, trickGroups } from '@dnd-table/shared';
+import { activePassives, featureRiders, addShopPurchase, formatCp, lockFeaturePicks, payFromPurse, shopPriceCp, trickGroups } from '@dnd-table/shared';
 import {
   addFaction,
   applyInfluence,
@@ -869,6 +869,54 @@ export class Room {
     this.systemLog(`${token.label}: ${live.name} hết lượt dùng — tự kết thúc`);
   }
 
+  /**
+   * End of the character's turn in a form that costs HP each turn (a passive `turnEndHpLoss`): plain HP
+   * loss, temporary HP doesn't take it, growing by `growBy` each turn in a row. A character at 0 HP drops out of the form.
+   */
+  private formTurnCost(token: Token): void {
+    const sheet = this.linkedSheet(token);
+    if (!sheet) return;
+    const cost = activePassives(sheet).find((p) => p.passive.turnEndHpLoss)?.passive.turnEndHpLoss;
+    const form = sheet.activeForm ?? '';
+    if (!cost) {
+      if (sheet.formTurns) sheet.formTurns = undefined;
+      sheet.formTurnsOf = undefined;
+      return;
+    }
+    if (sheet.currentHp <= 0) {
+      sheet.activeForm = null;
+      sheet.formTurns = undefined;
+      sheet.formTurnsOf = undefined;
+      this.systemLog(`${sheet.name}: bất tỉnh — ${form} tự đóng`);
+      return;
+    }
+    const n = sheet.formTurnsOf === form ? sheet.formTurns ?? 0 : 0;
+    let rolled: number;
+    try {
+      rolled = rollNotation(cost.dice).total;
+    } catch {
+      return;
+    }
+    const loss = rolled + (cost.growBy ?? 0) * n;
+    sheet.formTurns = n + 1;
+    sheet.formTurnsOf = form;
+    // plain HP loss: temp HP is set aside so it doesn't soak it
+    const temp = sheet.tempHp ?? 0;
+    sheet.tempHp = 0;
+    const took = this.applyDamage(token, loss);
+    sheet.tempHp = Math.max(sheet.tempHp ?? 0, temp);
+    this.mirrorSheetToToken(sheet);
+    this.pushRoll({
+      id: nanoid(8),
+      ts: Date.now(),
+      actorId: 'system',
+      actorName: 'Hệ thống',
+      label: `${sheet.name}: ${form || 'cái giá'} — mất ${loss} HP cuối lượt (${cost.dice}${n && cost.growBy ? ` +${(cost.growBy ?? 0) * n}` : ''})`,
+      result: externalRollResult(cost.dice, { total: rolled, faces: [] }),
+      damage: { targetTokenId: token.id, targetName: token.label, amount: took.applied, raw: loss, damageType: 'mất HP', notes: [] },
+    });
+  }
+
   /** Start-of-turn damage from an effect. */
   private applyTurnDamage(token: Token, e: ActiveEffect): void {
     if (!e.turnDamage) return;
@@ -1616,6 +1664,17 @@ export class Room {
     if (sheet.boomingBladeArmed && has('Booming Blade')) sheet.boomingBladeArmed = false;
     if (sheet.jaeger?.armedFinisher && (has('Brutal Finisher') || has('Chasing Finisher') || has('Opportunistic Shot'))) {
       sheet.jaeger = expendJaegerMomentum(sheet);
+    }
+    // armed feature riders and one-shot sheet riders (Smite…) whose damage this hit carried; a rider whose
+    // type was rolled on the way carries "Label (type)"
+    const carried = (label: string) => parts.some((p) => p.label === label || p.label?.startsWith(`${label} (`));
+    if (sheet.featureRidersArmed?.length) {
+      const byId = new Map(featureRiders(sheet).map((r) => [r.id, r.label]));
+      const left = sheet.featureRidersArmed.filter((id) => !carried(byId.get(id) ?? '\u0000'));
+      if (left.length !== sheet.featureRidersArmed.length) sheet.featureRidersArmed = left;
+    }
+    if (sheet.damageRiders?.some((r) => r.once && r.enabled && carried(r.name))) {
+      sheet.damageRiders = sheet.damageRiders.map((r) => (r.once && r.enabled && carried(r.name) ? { ...r, enabled: false } : r));
     }
   }
 
@@ -5143,6 +5202,7 @@ export class Room {
         const startingId = this.state.initiative.entries.find((e) => e.isActive)?.tokenId;
         const ending = endingId && this.state.tokens.find((t) => t.id === endingId);
         if (ending) this.processTurnEffects(ending, 'end-of-turn');
+        if (ending) this.formTurnCost(ending);
         const starting = startingId && this.state.tokens.find((t) => t.id === startingId);
         this.preTurnLegendary = null;
         this.legendaryEndingId = endingId;

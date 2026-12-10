@@ -1,4 +1,4 @@
-import type { SpeciesDef } from '@dnd-table/shared';
+import { registerSpeciesDefs, type SpeciesDef } from '@dnd-table/shared';
 
 /**
  * Species definitions.
@@ -14,3 +14,6 @@ export const SPECIES_DEFS: SpeciesDef[] = Object.values(mods).flatMap((m) => {
   const arr = (m as { default?: unknown }).default;
   return Array.isArray(arr) ? (arr as SpeciesDef[]) : [];
 });
+
+// Traits with mechanics (passive / buttons) are read by shared code, like subclass features.
+registerSpeciesDefs(SPECIES_DEFS);

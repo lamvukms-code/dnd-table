@@ -82,7 +82,7 @@ export function FeatureRiderBar({ sheet, commit }: { sheet: CharacterSheet; comm
     commit({ ...sheet, featureRidersArmed: next, subclassUses: uses, ...(spendsPactSlot ? { pactSlots } : {}) });
   }
 
-  const typeText = (t: string) => (t && t !== 'same' ? ` ${t}` : '');
+  const typeText = (t: string) => (t.startsWith('random:') ? ' (loại ngẫu nhiên)' : t && t !== 'same' ? ` ${t}` : '');
 
   return (
     <div className="rider-bar">

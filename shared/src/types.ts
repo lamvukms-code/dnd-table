@@ -481,6 +481,9 @@ export interface CharacterSheet {
   weaponMasteries?: string[];
   /** A form a feature put the character in (a summoned weapon's mode…): passives with `whileForm` need it. */
   activeForm?: string | null;
+  /** Turns ended in a row in `formTurnsOf` (a form that costs HP each turn: the cost grows with it). */
+  formTurns?: number;
+  formTurnsOf?: string;
   features: Feature[];
   inventory: InventoryItem[];
   currency: Currency;

@@ -1,5 +1,6 @@
 import type { Ability, ActiveEffect, CharacterSheet, ConditionType } from './types.js';
 import { abilityMod, classLevelOf, spellAttackBonus, spellSaveDc } from './rules.js';
+import { rollNotation } from './dice.js';
 
 /**
  * "Feature action": a button a class/subclass/species feature (or an item) declares in the DM's
@@ -47,6 +48,8 @@ export interface FeatureAction {
   extraEffect?: FeatureEffect;
   /** poolHeal: the pool holds dice of this size — the player spends N of them and heals Nd<die> (Boon of Recovery). */
   poolDie?: string;
+  /** HP the character loses when it uses the button (a cost paid in blood). */
+  selfHpLoss?: string;
   /** Focus Points it costs (Superior Defense). */
   focusCost?: number;
   /** Also give back every Focus Point (Uncanny Metabolism). */
@@ -66,6 +69,8 @@ export interface FeatureEffect {
   repeat?: 'end-of-turn' | 'start-of-turn';
   /** AC bonus: a number or a formula ("mod:wis/2", "max1:lvl/3" = at least 1). */
   acBonus?: number | string;
+  /** acBonus by class level ({ 3: '1d4', 5: '1d6' }); dice are rolled once when the effect is placed. */
+  acBonusByLevel?: Record<number, string>;
   acMin?: number;
   /** Unarmored AC base (+ DEX), like Mage Armor's 13. */
   acBase?: number;
@@ -92,6 +97,12 @@ export interface FeatureEffect {
   untilYourNextTurn?: boolean;
   /** Attack rolls against the bearer have advantage while it lasts. */
   attackersAdvantage?: boolean;
+  /** Attack rolls against the bearer have disadvantage while it lasts (Dodge-like). */
+  attackersDisadvantage?: boolean;
+  /** The bearer's movement provokes no Opportunity Attacks (Disengage-like). */
+  noOpportunityAttacks?: boolean;
+  /** Damage at the start of each of the bearer's turns (burning); `diceByLevel` grows with the source's class level. */
+  turnDamage?: { dice: string; type: string; diceByLevel?: Record<number, string> };
 }
 
 const ABILITIES: Ability[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
@@ -170,6 +181,14 @@ export function featureActionDice(a: Pick<FeatureAction, 'dice' | 'diceByLevel'>
   return expr ? resolveFeatureFormula(expr, sheet, classKey) : '';
 }
 
+function rollFormula(dice: string): number {
+  try {
+    return rollNotation(dice).total;
+  } catch {
+    return 0;
+  }
+}
+
 /** Build the ActiveEffect a feature button applies (formulas resolved against the caster's sheet). */
 export function buildFeatureEffect(
   a: Pick<FeatureAction, 'label' | 'effect' | 'save' | 'kind'> & Partial<Pick<FeatureAction, 'dice' | 'diceByLevel'>>,
@@ -180,7 +199,8 @@ export function buildFeatureEffect(
 ): ActiveEffect | undefined {
   const e = a.effect;
   if (!e) return undefined;
-  const acBonus = e.acBonus != null ? resolveFeatureNumber(e.acBonus, sheet, classKey) : undefined;
+  const acExpr = e.acBonusByLevel ? featureActionDice({ diceByLevel: e.acBonusByLevel }, sheet, classKey) : e.acBonus;
+  const acBonus = acExpr == null ? undefined : typeof acExpr === 'string' && /d/i.test(resolveFeatureFormula(acExpr, sheet, classKey)) ? rollFormula(resolveFeatureFormula(acExpr, sheet, classKey)) : resolveFeatureNumber(acExpr, sheet, classKey);
   return {
     id: '',
     name: e.name ?? a.label,
@@ -205,6 +225,9 @@ export function buildFeatureEffect(
     rollAdvantage: e.rollAdvantage,
     attackersAdvantage: e.attackersAdvantage,
     attackersAdvantageKeep: e.attackersAdvantage ? true : undefined,
+    attackersDisadvantage: e.attackersDisadvantage,
+    noOpportunityAttacks: e.noOpportunityAttacks,
+    turnDamage: e.turnDamage ? { dice: featureActionDice(e.turnDamage, sheet, classKey), type: e.turnDamage.type } : undefined,
     speedPenalty: e.speedPenalty,
     critMin: e.critMin,
     endsAfterOwnTurns: e.untilEndOfTurn ? 1 : undefined,

@@ -7,6 +7,7 @@ import {
   parseArea,
   resolveFeatureAttack,
   resolveFeatureDc,
+  resolveFeatureFormula,
   resolveFeatureNumber,
   monkFocusMax,
   wildShapeMax,
@@ -125,6 +126,11 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
     const parts = dice ? [{ dice, type: a.type ?? '' }] : [];
     const effect = () => buildFeatureEffect(a, sheet, classKey, round, featureName);
     const selfToken = tokens.find((t) => t.id === self);
+    // a cost paid in HP (rolled now, on the character's own token)
+    if (a.selfHpLoss && self) {
+      const loss = resolveFeatureFormula(a.selfHpLoss, sheet, classKey);
+      void damageRoll(`${label}: cái giá (mất HP)`, [{ dice: loss, type: '' }], self, { sheetId: sheet.id, tokenId: self });
+    }
 
     switch (a.kind) {
       case 'attack': {
