@@ -3,6 +3,7 @@ import {
   attackKindOf,
   attackRangeOf,
   failCondition,
+  halfOnSave,
   gridFeet,
   legendaryActionCost,
   statblockDamageParts,
@@ -81,7 +82,7 @@ export function DmPromptBanner() {
         dc: a.save.dc,
         label: `${me.label} · ${a.name} → ${target.label}`,
         damageOnFail: parts.length ? parts : undefined,
-        damageHalfOnSave: /half (?:as much )?damage/i.test(a.description ?? ''),
+        damageHalfOnSave: halfOnSave(a.description ?? ''),
         sourceTokenId: me.id,
         effectOnFail: cond ? { id: '', name: a.name, sourceTokenId: me.id, condition: cond, note: 'Từ legendary/lair action; thời hạn xem mô tả' } : undefined,
       });

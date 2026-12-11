@@ -202,6 +202,7 @@ import {
   regenSuppressed,
   actionAvailable,
   failCondition,
+  halfOnSave,
   statblockDamageParts,
   attackRangeOf,
   moonEffectsFor,
@@ -3644,7 +3645,7 @@ export class Room {
         } else if (a.save && victim) {
           const s = this.rollTokenSave(victim, a.save.ability, a.save.dc, false, failCondition(a.description));
           const parts = statblockDamageParts(a, r.statblock).map((x) => ({ dice: x.dice, type: x.type }));
-          const half = /half (?:as much )?damage/i.test(a.description ?? '');
+          const half = halfOnSave(a.description ?? '');
           if (!s.pass || half) {
             if (parts.length) this.mechDamage(victim, parts, `${r.label} · ${a.name}`, { halfOnSave: half });
           }

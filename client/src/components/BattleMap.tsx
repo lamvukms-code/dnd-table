@@ -50,6 +50,7 @@ import {
   actionLimit,
   actionAvailable,
   failCondition,
+  halfOnSave,
   parseMultiattack,
   multiattackOptions,
   multiTargetSpec,
@@ -2028,7 +2029,7 @@ function TokenInspector({
         dc: act.save.dc,
         label,
         damageOnFail: saveFailParts(act, parts),
-        damageHalfOnSave: /half (?:as much )?damage/i.test(act.description ?? ''),
+        damageHalfOnSave: halfOnSave(act.description ?? ''),
         sourceTokenId: token.id,
         actionName: act.name,
         effectOnFail: saveEffect(act),
@@ -2085,7 +2086,7 @@ function TokenInspector({
     if (!spec || !a.save) return;
     const point = /point (?:you|it) choose|point within|within \d+ feet of (?:you|it)/i.test(desc);
     const rangeFeet = Number(/within (\d+) feet/i.exec(desc)?.[1] ?? 0);
-    const half = /half (?:as much )?damage/i.test(desc);
+    const half = halfOnSave(desc);
     const save = a.save;
     if (!spendFor(a, true) || !useLimited(a)) return;
     const effectOnFail = saveEffect(a);
@@ -2861,7 +2862,7 @@ function TokenInspector({
                         dc: a.save!.dc,
                         label: `${base} → ${sbTargetName}`,
                         damageOnFail: saveFailParts(a, parts),
-                        damageHalfOnSave: /half (?:as much )?damage/i.test(a.description ?? ''),
+                        damageHalfOnSave: halfOnSave(a.description ?? ''),
                         sourceTokenId: token.id,
                         actionName: a.name,
                         effectOnFail: saveEffect(a),

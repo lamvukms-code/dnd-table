@@ -98,7 +98,41 @@ export function parseMultiattack(description: string | undefined, actions: Sheet
     }
     return [{ actionId: pick.id, name: pick.name, count }];
   }
-  return [];
+  return parseMultiattackVi(desc, attacks);
+}
+
+// Vietnamese stat blocks: "Hai đòn Longsword", "Một đòn Bite và một đòn Claws", "Bắn 1 phát Crossbow và đánh 1 đòn Mace".
+const VI_COUNT: Record<string, number> = { một: 1, hai: 2, ba: 3, bốn: 4, tư: 4, năm: 5, sáu: 6 };
+const viName = (s: string) => baseName(s).normalize('NFC');
+
+/** The attack a Vietnamese phrase names: exact, the phrase starting with the name, or a short form of a longer name. */
+function viActionByName(phrase: string, attacks: SheetAction[]): SheetAction | undefined {
+  const p = phrase.normalize('NFC').toLowerCase().trim();
+  if (!p) return undefined;
+  const byLen = [...attacks].sort((x, y) => viName(y.name).length - viName(x.name).length);
+  return (
+    byLen.find((a) => viName(a.name) === p) ??
+    byLen.find((a) => p.startsWith(`${viName(a.name)} `)) ??
+    byLen.find((a) => viName(a.name).startsWith(`${p} `))
+  );
+}
+
+function parseMultiattackVi(desc: string, attacks: SheetAction[]): MultiattackStep[] {
+  const steps: MultiattackStep[] = [];
+  // Conditional clauses ("Nếu đang cầm khiên, thêm một đòn Shield Bash") and swaps are not part of the base routine.
+  const sentences = desc.normalize('NFC').split(/[.;]\s*/).filter((s) => !/(?<!\p{L})(?:nếu|thay)(?!\p{L})/iu.test(s));
+  const re = /(?<!\p{L})(một|hai|ba|bốn|tư|năm|sáu|\d+)\s+(?:đòn|phát|lần)(?:\s+(?:tấn công|đánh|bắn))?\s+(.+?)(?=\s*(?:,|\s(?:và|rồi|hoặc|cùng)\s|$))/giu;
+  for (const s of sentences) {
+    for (const m of s.matchAll(re)) {
+      const count = VI_COUNT[m[1].toLowerCase()] ?? Number(m[1]);
+      const hit = viActionByName(m[2], attacks);
+      if (!hit || !count) continue;
+      const prev = steps.find((st) => st.actionId === hit.id);
+      if (prev) prev.count += count;
+      else steps.push({ actionId: hit.id, name: hit.name, count });
+    }
+  }
+  return steps;
 }
 
 // ---------------------------------------------------------------- condition on a failed save
@@ -117,7 +151,43 @@ export function failCondition(description: string | undefined): ConditionType | 
   for (const c of CONDITIONS) {
     if (new RegExp(`\\b${c}\\b`).test(text)) return c;
   }
-  return undefined;
+  return after ? undefined : failConditionVi(d);
+}
+
+/** Vietnamese condition names, matched only inside the failure clause. */
+const VI_CONDITIONS: [ConditionType, RegExp][] = [
+  ['prone', /ngã(?: sấp| nằm)?(?!\p{L})/u],
+  ['restrained', /bị trói(?!\p{L})/u],
+  ['grappled', /bị túm(?!\p{L})|bị ghì(?!\p{L})/u],
+  ['stunned', /choáng(?!\p{L})/u],
+  ['paralyzed', /tê liệt(?!\p{L})/u],
+  ['frightened', /sợ hãi(?!\p{L})|khiếp sợ(?!\p{L})/u],
+  ['charmed', /bị mê hoặc(?!\p{L})|bị quyến rũ(?!\p{L})/u],
+  ['poisoned', /trúng độc(?!\p{L})|nhiễm độc(?!\p{L})/u],
+  ['blinded', /bị mù(?!\p{L})/u],
+  ['deafened', /bị điếc(?!\p{L})/u],
+  ['incapacitated', /mất khả năng hành động(?!\p{L})/u],
+  ['petrified', /hóa đá(?!\p{L})/u],
+  ['unconscious', /bất tỉnh(?!\p{L})/u],
+];
+
+/** "…, trượt thì prone", "Trượt: 27 (6d8) psychic và restrained. Thành công: …" → the condition named in the failure clause. */
+function failConditionVi(description: string): ConditionType | undefined {
+  const d = description.normalize('NFC');
+  const m = /(?<!\p{L})(?:trượt|thất bại)(?:\s+thì)?\s*:?\s*(.*?)(?=(?<!\p{L})(?:thành công|đỗ)(?!\p{L})|\.(?:\s|$)|$)/isu.exec(d);
+  const text = (m?.[1] ?? '').toLowerCase();
+  if (!text) return undefined;
+  const english = CONDITIONS.map((c) => [c, text.search(new RegExp(`\\b${c}\\b`))] as const);
+  const vi = VI_CONDITIONS.map(([c, re]) => [c, text.search(re)] as const);
+  // the first condition the clause names
+  const found = [...english, ...vi].filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1])[0];
+  return found?.[0];
+}
+
+/** Whether a successful save still takes half the damage ("half damage", "Thành công: nửa sát thương"). */
+export function halfOnSave(description: string | undefined): boolean {
+  const d = (description ?? '').normalize('NFC');
+  return /half (?:as much )?damage/i.test(d) || /(?:thành công|đỗ)[^.]*?(?:một )?nửa sát thương|nửa sát thương (?:nếu|khi) (?:thành công|đỗ)/iu.test(d);
 }
 
 // ---------------------------------------------------------------- upcast
@@ -179,6 +249,9 @@ export function multiattackOptions(description: string | undefined, actions: She
   for (const m of d.matchAll(/(?:replace|in place of|instead of)[^.]*?\b(?:with|of)\s+(?:a use of\s+|its\s+|an?\s+)?([A-Z][\w' -]+?)(?:\s+attacks?)?(?=,|\.|\s+if\b|\s+\(|$)/g)) add(swaps, actionByProse(m[1], others));
   for (const m of d.matchAll(/\buse (?:its |his |her )?([A-Z][\w' -]+?) in place of/g)) add(swaps, actionByProse(m[1], others));
   for (const m of d.matchAll(/\bcan use (?:its |his |her )?([A-Z][\w' -]+?) instead of/g)) add(swaps, actionByProse(m[1], others));
+  // "một trong hai có thể thay bằng Grab", "Có thể thay cả ba bằng Fire Breath nếu …"
+  for (const m of d.normalize('NFC').matchAll(/(?<!\p{L})thay(?:\s[^.;]*?)?\s+bằng\s+(?:một\s+(?:đòn|lần|phát)\s+)?([^,.;]+?)(?=\s*(?:[,.;(]|\s(?:nếu|khi)\s|$))/giu))
+    add(swaps, actionByProse(m[1], others));
   // free choice ("makes three attacks", "makes two attacks, using Claw or Bite"): any of its attacks
   if (/\bmakes\s+(?:two|three|four|five|\d+)\s+(?:melee\s+|ranged\s+|weapon\s+)?attacks(?!\s*:)/i.test(d) && !/\b(?:one|two|three)\s+with\s+(?:its|his|her|their)\b/i.test(d))
     for (const a of others) if (typeof a.attackBonus === 'number') add(swaps, a);
