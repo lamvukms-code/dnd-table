@@ -4,11 +4,15 @@ import type { ReactNode } from 'react';
  * The small Markdown subset of the reference notes, rendered as React elements (never raw HTML):
  * paragraphs, `- ` bullets with one nested level, tables, **bold** and *italic*.
  */
-function inline(text: string): ReactNode[] {
+/** Turns plain runs of text into nodes (e.g. location codes into buttons); identity when unset. */
+export type Decorate = (text: string) => ReactNode;
+
+function inline(text: string, deco?: Decorate): ReactNode[] {
+  const d = (t: string) => (deco ? deco(t) : t);
   return text.split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g).map((part, i) => {
-    if (/^\*\*[^*]+\*\*$/.test(part)) return <b key={i}>{part.slice(2, -2)}</b>;
-    if (/^\*[^*]+\*$/.test(part)) return <i key={i}>{part.slice(1, -1)}</i>;
-    return part;
+    if (/^\*\*[^*]+\*\*$/.test(part)) return <b key={i}>{d(part.slice(2, -2))}</b>;
+    if (/^\*[^*]+\*$/.test(part)) return <i key={i}>{d(part.slice(1, -1))}</i>;
+    return <span key={i}>{d(part)}</span>;
   });
 }
 
@@ -20,7 +24,7 @@ const cells = (row: string) =>
     .split('|')
     .map((c) => c.trim());
 
-export function MiniMarkdown({ text }: { text: string }) {
+export function MiniMarkdown({ text, decorate }: { text: string; decorate?: Decorate }) {
   const lines = text.split('\n');
   const out: ReactNode[] = [];
   let i = 0;
@@ -43,7 +47,7 @@ export function MiniMarkdown({ text }: { text: string }) {
               <thead>
                 <tr>
                   {cells(head).map((c, j) => (
-                    <th key={j}>{inline(c)}</th>
+                    <th key={j}>{inline(c, decorate)}</th>
                   ))}
                 </tr>
               </thead>
@@ -52,7 +56,7 @@ export function MiniMarkdown({ text }: { text: string }) {
               {rest.map((r, ri) => (
                 <tr key={ri}>
                   {cells(r).map((c, j) => (
-                    <td key={j}>{inline(c)}</td>
+                    <td key={j}>{inline(c, decorate)}</td>
                   ))}
                 </tr>
               ))}
@@ -74,11 +78,11 @@ export function MiniMarkdown({ text }: { text: string }) {
         <ul key={key++}>
           {items.map((it, j) => (
             <li key={j}>
-              {inline(it.text)}
+              {inline(it.text, decorate)}
               {it.sub.length > 0 && (
                 <ul>
                   {it.sub.map((s, k) => (
-                    <li key={k}>{inline(s)}</li>
+                    <li key={k}>{inline(s, decorate)}</li>
                   ))}
                 </ul>
               )}
@@ -90,7 +94,7 @@ export function MiniMarkdown({ text }: { text: string }) {
     }
     const para: string[] = [];
     while (i < lines.length && lines[i].trim() && !/^\s*[-*]\s+/.test(lines[i]) && !lines[i].trimStart().startsWith('|')) para.push(lines[i++].trim());
-    out.push(<p key={key++}>{inline(para.join(' '))}</p>);
+    out.push(<p key={key++}>{inline(para.join(' '), decorate)}</p>);
   }
   return <div className="md">{out}</div>;
 }
