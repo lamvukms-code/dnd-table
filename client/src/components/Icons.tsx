@@ -189,3 +189,100 @@ export const IconCog = () => (
     <circle cx="12" cy="12" r="6.6" />
   </Svg>
 );
+
+/** Record the session: a film camera. */
+export const IconCamera = () => (
+  <Svg>
+    <rect x="3" y="9" width="12" height="9" rx="1.5" />
+    <path d="M15 12 L21 9 V18 L15 15" />
+    <circle cx="6.5" cy="5.8" r="2.3" />
+    <circle cx="12" cy="5.8" r="2.3" />
+  </Svg>
+);
+
+/** Travel: a compass rose. */
+export const IconCompass = () => (
+  <Svg>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 5 L14 12 L12 19 L10 12 Z" />
+    <path d="M12 5 L14 12 H10 Z" fill="currentColor" strokeWidth={0.8} />
+    <path d="M3 12 H5 M19 12 H21" strokeWidth={1.2} />
+  </Svg>
+);
+
+/** Short rest: a campfire. */
+export const IconCampfire = () => (
+  <Svg>
+    <path d="M12 3.5 C14.5 6.5 16 8.5 16 11 C16 13.5 14.2 15 12 15 C9.8 15 8 13.5 8 11 C8 9.5 9 8.3 10 7.5 C10 9 10.8 10 11.6 10.2 C11.2 8 11.3 5.8 12 3.5 Z" />
+    <path d="M4.5 20.5 L19.5 16.5 M4.5 16.5 L19.5 20.5" strokeWidth={1.8} />
+  </Svg>
+);
+
+/** Long rest: a crescent moon with a star. */
+export const IconCrescent = () => (
+  <Svg>
+    <path d="M15.5 3.5 A8.5 8.5 0 1 0 20.5 15.5 A7 7 0 0 1 15.5 3.5 Z" />
+    <path d="M18 5.5 L18.6 7 L20 7.5 L18.6 8 L18 9.5 L17.4 8 L16 7.5 L17.4 7 Z" fill="currentColor" strokeWidth={0.6} />
+  </Svg>
+);
+
+/** Madness: a spiral eye. */
+export const IconSpiral = () => (
+  <Svg>
+    <path d="M12 12 C12 11 13.5 11 13.5 12.2 C13.5 13.8 11 14.2 10.2 12.6 C9.2 10.6 11 8.6 13.2 8.8 C16 9 17 12.2 15.8 14.4 C14.3 17 10.2 17.3 8 15.2 C5.6 12.8 6.4 8 9.6 6.3 C13 4.5 17.6 5.8 19.3 9.2" />
+  </Svg>
+);
+
+/** Pass time: an hourglass. */
+export const IconHourglass = () => (
+  <Svg>
+    <path d="M6 3 H18 M6 21 H18" />
+    <path d="M7.5 3 C7.5 8 12 9.5 12 12 C12 14.5 7.5 16 7.5 21 M16.5 3 C16.5 8 12 9.5 12 12 C12 14.5 16.5 16 16.5 21" />
+    <path d="M9.5 19 C10 17.5 11 17 12 16.5 C13 17 14 17.5 14.5 19 Z" fill="currentColor" strokeWidth={0.8} />
+  </Svg>
+);
+
+/** The party relic: an upright sword. */
+export const IconSword = () => (
+  <Svg>
+    <path d="M12 2.5 L13.6 5 V15.5 H10.4 V5 Z" />
+    <path d="M7 15.5 H17 M12 15.5 V20 M10.5 21.5 H13.5" />
+    <path d="M12 5.5 V14" strokeWidth={1} />
+  </Svg>
+);
+
+/** Horde swarm: three clawing hands rising from the ground. */
+export const IconHorde = () => (
+  <Svg>
+    <path d="M3 20.5 H21" />
+    <path d="M7 20.5 V13 M5.5 14.5 V11.5 M8.5 14 V11 M7 13 V10" strokeWidth={1.3} />
+    <path d="M12 20.5 V10 M10.5 11.5 V8 M13.5 11 V7.5 M12 10 V6.5" strokeWidth={1.3} />
+    <path d="M17 20.5 V14 M15.5 15.5 V12.5 M18.5 15 V12 M17 14 V11" strokeWidth={1.3} />
+  </Svg>
+);
+
+/** World influence: a balance scale. */
+export const IconScales = () => (
+  <Svg>
+    <path d="M12 3.5 V20 M8 20.5 H16 M5 6.5 H19" />
+    <path d="M5 6.5 L2.5 13 H7.5 Z M19 6.5 L16.5 13 H21.5 Z" strokeWidth={1.2} />
+    <circle cx="12" cy="3.5" r="1" fill="currentColor" stroke="none" />
+  </Svg>
+);
+
+/** Level up: a chevron climbing out of a laurel. */
+export const IconLevelUp = () => (
+  <Svg>
+    <path d="M7 12 L12 7 L17 12 M7 17 L12 12 L17 17" strokeWidth={1.8} />
+    <path d="M4.5 9 C3.5 13 5 17.5 9 20 M19.5 9 C20.5 13 19 17.5 15 20" strokeWidth={1.1} />
+  </Svg>
+);
+
+/** Scenario: an open book with a bookmark ribbon. */
+export const IconOpenBook = () => (
+  <Svg>
+    <path d="M12 6.5 C10 5 7 4.5 3 5 V18.5 C7 18 10 18.5 12 20 C14 18.5 17 18 21 18.5 V5 C17 4.5 14 5 12 6.5 Z" />
+    <path d="M12 6.5 V20" strokeWidth={1.1} />
+    <path d="M16 4.8 V10 L17.2 8.8 L18.4 10 V4.6" strokeWidth={1.1} />
+  </Svg>
+);

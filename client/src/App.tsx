@@ -1,5 +1,23 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { IconDmScreen, IconMap, IconScroll, IconTome } from './components/Icons.js';
+import {
+  IconCamera,
+  IconCampfire,
+  IconCompass,
+  IconCrescent,
+  IconDmScreen,
+  IconHood,
+  IconHorde,
+  IconHourglass,
+  IconLevelUp,
+  IconMap,
+  IconOpenBook,
+  IconScales,
+  IconScroll,
+  IconSkull,
+  IconSpiral,
+  IconSword,
+  IconTome,
+} from './components/Icons.js';
 import { askRename, useStore } from './store.js';
 import { getSfxVolume, playForRollLogEntry, setSfxVolume } from './sound.js';
 import { JoinScreen } from './components/JoinScreen.js';
@@ -203,15 +221,19 @@ export function App() {
 
   const dmItems: TopMenuItem[] = [
     {
-      label: '🎬 Quay buổi chơi',
+      label: 'Quay buổi chơi',
+      icon: <IconCamera />,
+      group: 'Buổi chơi',
       title: 'Mở khung quay: bản đồ theo góc nhìn người chơi + khung nhân vật, ghi hình và tiếng (mic DM + Discord) vào thư mục quay',
       onClick: openStreamWindow,
     },
-    { label: '🗺 Bản đồ & cảnh', title: 'Thư viện bản đồ theo chương', onClick: () => setMapsOpen(true) },
-    { label: '🧭 Di chuyển', title: 'Cho cả nhóm đi tới một địa điểm (hoạt ảnh trên bản đồ thành phố, roll random encounter dọc đường); ghim địa điểm, sửa bảng encounter', onClick: () => setTravelOpen(true) },
-    { label: '👹 Quái (Bestiary)', onClick: () => setBestiaryOpen(true) },
+    { label: 'Bản đồ & cảnh', icon: <IconMap />, group: 'Buổi chơi', title: 'Thư viện bản đồ theo chương', onClick: () => setMapsOpen(true) },
+    { label: 'Di chuyển', icon: <IconCompass />, group: 'Buổi chơi', title: 'Cho cả nhóm đi tới một địa điểm (hoạt ảnh trên bản đồ thành phố, roll random encounter dọc đường); ghim địa điểm, sửa bảng encounter', onClick: () => setTravelOpen(true) },
+    { label: 'Quái (Bestiary)', icon: <IconSkull />, group: 'Buổi chơi', onClick: () => setBestiaryOpen(true) },
     ...(['short', 'long'] as const).map((kind) => ({
-      label: kind === 'short' ? '☕ Nghỉ ngắn cả nhóm' : '🌙 Nghỉ dài cả nhóm',
+      label: kind === 'short' ? 'Nghỉ ngắn' : 'Nghỉ dài',
+      icon: kind === 'short' ? <IconCampfire /> : <IconCrescent />,
+      group: 'Cả nhóm',
       title:
         kind === 'short'
           ? 'Mọi nhân vật đang có token trong cảnh: hồi tài nguyên nghỉ ngắn (hit dice tự tiêu trên sheet), thời gian trôi 1 giờ'
@@ -246,7 +268,9 @@ export function App() {
       },
     })),
     {
-      label: '🌀 Madness cả nhóm',
+      label: 'Save madness',
+      icon: <IconSpiral />,
+      group: 'Cả nhóm',
       title: 'Bắt save madness cho mọi nhân vật người chơi đang có token trong cảnh',
       onClick: () => {
         const st = useStore.getState().room;
@@ -258,25 +282,12 @@ export function App() {
         send({ t: 'madnessSave', targetTokenIds: ids, dc, tier: t === '3' ? 'indefinite' : t === '2' ? 'long' : 'short', label: 'Madness' });
       },
     },
-    ...([
-      ['10 phút', 600],
-      ['1 giờ', 3600],
-      ['8 giờ (nghỉ dài)', 8 * 3600],
-      ['1 ngày', 86400],
-      ['1 tuần', 7 * 86400],
-    ] as const).map(([lbl, sec]) => ({
-      label: `⏳ Qua ${lbl}`,
-      title: `Cho thời gian trong game trôi ${lbl} (madness hết hạn theo đồng hồ này). Đang ở: ${fmtDuration(worldSeconds) || '0'} từ đầu campaign`,
-      onClick: () => send({ t: 'passTime', seconds: sec }),
-    })),
-    { label: "🗡 God's Bane", title: "Bảo vật nhóm (homebrew): bật/tắt, thức tỉnh, token kiếm, N, Cleaving Causality, người tuyên thệ", onClick: () => setGodsBaneOpen(true) },
-    ...(NPC_CATALOG.length > 0 ? [{ label: '🧑 NPC', title: 'NPC của campaign', onClick: () => setNpcOpen(true) }] : []),
-    { label: '🧟 Horde swarm', title: 'Horde swarm: khu định cư cầm cự bằng supplies, mỗi long rest là một đêm horde tấn công (chỉ DM)', onClick: () => setHordeOpen(true) },
-    { label: '🌐 Ảnh hưởng thế giới', title: 'World influence: cán cân 1000 điểm giữa các thế lực, sự kiện và phản ứng (chỉ DM)', onClick: () => setWorldOpen(true) },
     ...(!levelUp
       ? [
           {
-            label: '⬆ Tăng cấp',
+            label: 'Mở thăng cấp',
+            icon: <IconLevelUp />,
+            group: 'Cả nhóm',
             title: 'Mở thăng cấp: mọi người chơi nhận thông báo + nút "Lên cấp" trên sheet (tự roll HP)',
             onClick: () => {
               if (window.confirm('Mở thăng cấp cho TẤT CẢ người chơi? (mỗi người bấm 1 lần để lên 1 cấp)')) levelUpOpen();
@@ -284,6 +295,27 @@ export function App() {
           },
         ]
       : []),
+    {
+      label: 'Qua',
+      icon: <IconHourglass />,
+      group: 'Thời gian',
+      title: `Cho thời gian trong game trôi (madness hết hạn theo đồng hồ này). Đang ở: ${fmtDuration(worldSeconds) || '0'} từ đầu campaign`,
+      chips: ([
+        ['10 phút', '10p', 600],
+        ['1 giờ', '1g', 3600],
+        ['8 giờ (nghỉ dài)', '8g', 8 * 3600],
+        ['1 ngày', '1 ngày', 86400],
+        ['1 tuần', '1 tuần', 7 * 86400],
+      ] as const).map(([lbl, short, sec]) => ({
+        label: short,
+        title: `Cho thời gian trong game trôi ${lbl}`,
+        onClick: () => send({ t: 'passTime', seconds: sec }),
+      })),
+    },
+    { label: "God's Bane", icon: <IconSword />, group: 'Chiến dịch', title: "Bảo vật nhóm (homebrew): bật/tắt, thức tỉnh, token kiếm, N, Cleaving Causality, người tuyên thệ", onClick: () => setGodsBaneOpen(true) },
+    ...(NPC_CATALOG.length > 0 ? [{ label: 'NPC', icon: <IconHood />, group: 'Chiến dịch', title: 'NPC của campaign', onClick: () => setNpcOpen(true) }] : []),
+    { label: 'Horde swarm', icon: <IconHorde />, group: 'Chiến dịch', title: 'Horde swarm: khu định cư cầm cự bằng supplies, mỗi long rest là một đêm horde tấn công (chỉ DM)', onClick: () => setHordeOpen(true) },
+    { label: 'Ảnh hưởng thế giới', icon: <IconScales />, group: 'Chiến dịch', title: 'World influence: cán cân 1000 điểm giữa các thế lực, sự kiện và phản ứng (chỉ DM)', onClick: () => setWorldOpen(true) },
   ];
 
   // Owlbear-style shell: the map fills the window and everything else floats over it — action
@@ -365,7 +397,8 @@ export function App() {
                       setScenarioOpen((v) => !v);
                     }}
                   >
-                    📜<span className="hud-label"> Kịch bản</span>
+                    <IconOpenBook />
+                    <span className="hud-label"> Kịch bản</span>
                   </button>
                   <button title="Bản đồ & cảnh (thư viện theo chương)" onClick={() => setMapsOpen(true)}>
                     <IconMap />
