@@ -2585,6 +2585,7 @@ export class Room {
       {
         id: effectId,
         name: st.name,
+        ...st.patch.effect,
         note: st.patch.note,
         acBonus: st.patch.acBonus,
         expiresRound: st.rounds ? this.state.initiative.round + st.rounds : undefined,
@@ -4351,10 +4352,14 @@ export class Room {
             }
             // Life drain: heals by the damage dealt (of one type when the text says so).
             const ls = lifestealFor(atkMechs, action.actionName);
-            if (ls && (!ls.ifTargetCondition || tokenConditions(target).includes(ls.ifTargetCondition as ConditionType))) {
-              const amount = ls.type
+            const lsOnce = this.oncePerTurn(attackerTok);
+            const lsKey = `lifesteal:${ls?.from ?? ''}`;
+            if (ls && (!ls.ifTargetCondition || tokenConditions(target).includes(ls.ifTargetCondition as ConditionType)) && (!ls.oncePerTurn || lsOnce.once(lsKey))) {
+              const dealt = ls.type
                 ? outcome.parts.filter((p) => p.type.toLowerCase() === ls.type).reduce((n, p) => n + p.final, 0)
                 : applied + took.absorbed;
+              const amount = Math.floor(dealt * (ls.fraction ?? 1));
+              if (ls.oncePerTurn && amount > 0) lsOnce.markOnce(lsKey);
               const healed = amount > 0 ? this.applyHeal(attackerTok, amount) : 0;
               if (healed > 0) this.pendingBaneLogs.push(`🩸 ${attackerTok.label} hút ${healed} HP (${ls.from ?? 'hút máu'})`);
             }

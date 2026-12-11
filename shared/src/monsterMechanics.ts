@@ -1,4 +1,4 @@
-import type { Ability, SceneLight, SheetAction, StatblockTrait, TokenSize } from './types.js';
+import type { Ability, ActiveEffect, SceneLight, SheetAction, StatblockTrait, TokenSize } from './types.js';
 
 /**
  * Monster mechanics as data. Each entry is one rule the engine applies at a fixed hook (attack roll,
@@ -8,6 +8,12 @@ import type { Ability, SceneLight, SheetAction, StatblockTrait, TokenSize } from
  *    (setting content is never committed).
  * `from` names the trait / action the rule came from (the "⚙ tự động" badge in the monster card).
  */
+/** Effect fields a stance may put on its own effect while it lasts. */
+export type StanceEffectPatch = Pick<
+  ActiveEffect,
+  'turnDamage' | 'rollAdvantage' | 'rollDisadvantage' | 'attackersAdvantage' | 'attackersAdvantageKeep' | 'attackersDisadvantage' | 'saveAdvantage'
+>;
+
 export type AttackAdvantageWhen =
   | 'allyAdjacentToTarget' // Pack Tactics
   | 'targetAdjacentToItsAlly' // "within 5 feet of one of that creature's allies"
@@ -29,8 +35,9 @@ export type MonsterMechanic =
   | { kind: 'critExtraDamage'; dice: string; type?: string; meleeOnly?: boolean; from?: string }
   /** A hit grapples the target (escape DC), if it is no bigger than `maxSize`. */
   | { kind: 'onHitGrapple'; actions: string[]; escapeDc: number; maxSize?: TokenSize; from?: string }
-  /** A hit heals the monster by the damage dealt (only damage of `type` when set). */
-  | { kind: 'lifesteal'; actions: string[]; type?: string; ifTargetCondition?: string; from?: string }
+  /** A hit heals the monster by the damage dealt (only damage of `type` when set), times `fraction` (default 1,
+   *  rounded down); `oncePerTurn`: only the first such hit on its turn heals. */
+  | { kind: 'lifesteal'; actions: string[]; type?: string; ifTargetCondition?: string; fraction?: number; oncePerTurn?: boolean; from?: string }
   /** Heals at the start of its turn; `suppressedBy` damage types / traits (fire, acid, moongilded…) taken since its
    *  last turn stop it once. `diesOnlyAtTurnStart`: at 0 HP it isn't dead until a turn starts without regenerating. */
   | { kind: 'regeneration'; hp: string; needsHp?: boolean; suppressedBy?: string[]; diesOnlyAtTurnStart?: boolean; from?: string }
@@ -100,7 +107,8 @@ export type MonsterMechanic =
       actionId?: string;
       uses?: number;
       rounds?: number;
-      patch: { size?: TokenSize; tempHp?: number; diceBump?: number; acBonus?: number; note?: string; mechanics?: MonsterMechanic[] };
+      /** `effect`: extra fields for the stance's effect while it lasts (turn damage, advantage either way…). */
+      patch: { size?: TokenSize; tempHp?: number; diceBump?: number; acBonus?: number; note?: string; mechanics?: MonsterMechanic[]; effect?: StanceEffectPatch };
       endOn?: { type: string; over: number };
       from?: string;
     }
