@@ -2,7 +2,7 @@ import type { EquipmentPreset } from '@dnd-table/shared';
 
 /**
  * The equipment catalog: SRD gear (`/srd/equipment.json`, in the repo) plus the DM's own setting gear
- * (`/campaign/equipment.json`, git-ignored — e.g. a campaign's firearms / trick weapons). The local
+ * (`/campaign/equipment.json`, git-ignored — e.g. a campaign's firearms). The local
  * file is optional; its entries come first so the setting's gear is easy to find.
  */
 let cache: Promise<EquipmentPreset[]> | null = null;

@@ -1,6 +1,5 @@
 import type { CharacterSheet, Coin, Currency, EquipmentPreset, InventoryItem, Shop, ShopItem } from './types.js';
 import { equipmentPresetFromDef } from './equipment.js';
-import { inventoryItemsFromPreset } from './trickWeapons.js';
 
 /**
  * Shops: the DM sets up stores (general goods, smith, armourer, alchemist, magic…) whose stock is
@@ -215,5 +214,5 @@ export function addShopPurchase(inventory: InventoryItem[], item: ShopItem, qty:
     if (same) return inventory.map((i) => (i === same ? { ...i, quantity: i.quantity + qty } : i));
     return [...inventory, { ...equipmentPresetFromDef(p, newId), quantity: qty }];
   }
-  return [...inventory, ...Array.from({ length: qty }, () => inventoryItemsFromPreset(p, newId)).flat()];
+  return [...inventory, ...Array.from({ length: qty }, () => equipmentPresetFromDef(p, newId))];
 }

@@ -26,7 +26,7 @@ export function EquipmentSrdPanel({ onClose }: { onClose: () => void }) {
   const [typeFilter, setTypeFilter] = useState<ItemType | ''>('');
 
   useEffect(() => {
-    // SRD gear + the DM's local setting gear (firearms, trick weapons…)
+    // SRD gear + the DM's local setting gear (firearms…)
     void loadEquipmentCatalog().then(setDefs);
   }, []);
 

@@ -4,7 +4,7 @@ import { nanoid } from 'nanoid';
 
 /** How many recent level-ups the room keeps for the celebration animation. */
 const LEVEL_UP_FX_KEEP = 8;
-import { activePassives, derivedSubclassFeatures, registeredFeatureDefs, featureRiders, addShopPurchase, formatCp, lockFeaturePicks, payFromPurse, shopPriceCp, trickGroups } from '@dnd-table/shared';
+import { activePassives, derivedSubclassFeatures, registeredFeatureDefs, featureRiders, addShopPurchase, formatCp, lockFeaturePicks, payFromPurse, shopPriceCp } from '@dnd-table/shared';
 import {
   addFaction,
   applyInfluence,
@@ -822,27 +822,6 @@ export class Room {
     }
   }
 
-  /** A trick weapon changed form: one log line per weapon, with the effect cue for the wielder's token.
-   *  A sheet hidden from players stays quiet (the line would name its weapon). */
-  private trickSwitchLog(before: CharacterSheet, after: CharacterSheet): void {
-    if (after.hiddenFromPlayers) return;
-    const was = new Map(trickGroups(before).map((g) => [g.group, g.form]));
-    for (const g of trickGroups(after)) {
-      const old = was.get(g.group);
-      if (old === undefined || old === g.form) continue;
-      const tk = after.tokenId ? this.tokenAnywhere(after.tokenId) : undefined;
-      this.pushRoll({
-        id: nanoid(8),
-        ts: Date.now(),
-        actorId: 'system',
-        actorName: after.name,
-        label: `⇄ ${after.name} đổi ${g.name}: ${g.labels[old]} → ${g.labels[g.form]}`,
-        result: externalRollResult('', { total: 0, faces: [] }),
-        fx: tk ? { from: tk.id, to: tk.id, trick: { weapon: g.name, from: g.labels[old], to: g.labels[g.form], fromForm: old, toForm: g.form } } : undefined,
-      });
-    }
-  }
-
   /** Brutal strike (house rule): flat d20 vs DC max(10, half the damage). True = it survives. */
   private brutalStrikeSave(token: Token, damage: number): boolean {
     const dc = brutalStrikeDc(damage);
@@ -1388,7 +1367,7 @@ export class Room {
     if (this.state.rollLog.length > ROLL_LOG_CAP) {
       this.state.rollLog.splice(0, this.state.rollLog.length - ROLL_LOG_CAP);
     }
-    // a log line with no dice behind it (system notes, a trick weapon switching) has nothing for the tray
+    // a log line with no dice behind it (system notes) has nothing for the tray
     if (!entry.result.notation) return;
     this.state.diceTray.entries.push({
       id: nanoid(6),
@@ -5590,7 +5569,6 @@ export class Room {
         }
         this.syncWildShapeSize(existing, incoming);
         this.syncDowned(incoming);
-        if (existing) this.trickSwitchLog(existing, incoming);
         this.touch();
         break;
       }

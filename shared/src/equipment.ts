@@ -82,3 +82,8 @@ export function recognizeArmorItem(it: InventoryItem): InventoryItem {
   const a = SRD_ARMOR[n];
   return a ? { ...it, type: 'armor', armorBase: a.base, armorCategory: a.category, stealthDisadvantage: a.stealth || undefined } : it;
 }
+
+/** The inventory rows to add for a preset (one row). */
+export function inventoryItemsFromPreset(def: EquipmentPreset, newId: () => string): InventoryItem[] {
+  return [equipmentPresetFromDef(def, newId)];
+}

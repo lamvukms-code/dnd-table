@@ -1,4 +1,3 @@
-import { itemInHand } from './trickWeapons.js';
 import type { ActiveEffect, CharacterSheet } from './types.js';
 import { abilityMod, computeArmorClass, sheetClasses, type AcResult } from './rules.js';
 import { classDefaults } from './classDefaults.js';
@@ -78,7 +77,7 @@ export function computeSpeed(sheet: CharacterSheet): { speed: number; notes: str
   const notes: string[] = [];
   const armor = sheet.inventory.find((it) => it.type === 'armor' && it.equipped);
   const heavy = armor?.armorCategory === 'heavy';
-  const shield = sheet.inventory.some((it) => it.type === 'shield' && itemInHand(sheet, it));
+  const shield = sheet.inventory.some((it) => it.type === 'shield' && it.equipped);
   for (const c of sheetClasses(sheet)) {
     const name = (c.name ?? '').trim().toLowerCase();
     if (name === 'barbarian' && c.level >= 5 && !heavy) {

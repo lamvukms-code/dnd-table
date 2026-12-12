@@ -12,7 +12,6 @@ import {
   currencyInGp,
   equipInventoryItem,
   inventoryItemsFromPreset,
-  trickPartActive,
   findCantrip,
   spellFromCantrip,
   type ArmorCategory,
@@ -88,11 +87,8 @@ export function EquipmentTab({ draft, commit }: EditorCtx) {
   // suit of armor / one shield at a time (see `equipInventoryItem`).
   const setItem = (id: string, patch: Partial<InventoryItem>) =>
     commit({ ...draft, inventory: equipInventoryItem(draft.inventory, id, patch) });
-  // a trick weapon goes as a whole (every part of both forms)
-  const removeItem = (id: string) => {
-    const group = draft.inventory.find((it) => it.id === id)?.trick?.group;
-    commit({ ...draft, inventory: draft.inventory.filter((it) => it.id !== id && (!group || it.trick?.group !== group)) });
-  };
+  const removeItem = (id: string) =>
+    commit({ ...draft, inventory: draft.inventory.filter((it) => it.id !== id) });
   const addItem = (type: ItemType) =>
     commit({ ...draft, inventory: [...draft.inventory, blankItem(type)] });
 
@@ -186,21 +182,17 @@ export function EquipmentTab({ draft, commit }: EditorCtx) {
 
       <div className="inventory-list">
         {draft.inventory.map((it) => {
-          // a trick weapon part of the form not in hand: can't be equipped until the weapon switches
-          const asleep = !trickPartActive(draft, it);
           return (
-          <details key={it.id} className={`inv-item ${it.equipped && !asleep ? 'equipped' : ''} ${asleep ? 'trick-off' : ''}`}>
+          <details key={it.id} className={`inv-item ${it.equipped ? 'equipped' : ''}`}>
             <summary>
               <input
                 type="checkbox"
-                checked={it.equipped && !asleep}
-                disabled={asleep}
-                title={asleep ? `Dạng ${it.trick!.formLabel}: đổi dạng vũ khí (nút ⇄ ở tab Hành động) mới dùng được` : 'Trang bị'}
+                checked={it.equipped}
+                title="Trang bị"
                 onClick={(e) => e.stopPropagation()}
                 onChange={(e) => setItem(it.id, { equipped: e.target.checked })}
               />
               <span className="inv-name">{it.name}</span>
-              {it.trick && <span className="inv-meta">{asleep ? '⏸' : '▶'} dạng {it.trick.formLabel}</span>}
               <span className="inv-meta">
                 {ITEM_TYPE_LABEL[it.type]}
                 {it.quantity > 1 || it.type === 'consumable' ? ` ×${it.quantity}` : ''}
@@ -525,7 +517,7 @@ function EquipmentPicker({ onAdd }: { onAdd: (items: InventoryItem[]) => void })
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    // SRD gear + the DM's local setting gear (firearms, trick weapons…)
+    // SRD gear + the DM's local setting gear (firearms…)
     void loadEquipmentCatalog().then(setDefs);
   }, []);
 
