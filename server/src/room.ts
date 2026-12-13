@@ -73,6 +73,8 @@ import {
   passiveConditionImmunities,
   passiveFlagSource,
   passiveMadnessAdvantage,
+  fallDice,
+  fallTraits,
   passiveCheckFloor,
   exploredMark,
   auraSaveBonusFor,
@@ -3783,6 +3785,45 @@ export class Room {
           actorName: actor.name,
           label: `${tk.label} thoát ghì: ${skill} ${total} vs DC ${eff.escapeDc}${modeNote} — ${ok ? 'THOÁT' : 'vẫn bị ghì'}`,
           result: externalRollResult(mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20', { total, faces: mode === 'normal' ? [d20] : [r1, r2], d20Natural: d20 }),
+        });
+        this.touch();
+        break;
+      }
+
+      case 'fall': {
+        const tk = this.state.tokens.find((t) => t.id === action.tokenId);
+        if (!tk) return 'Không tìm thấy token';
+        const sheet = this.linkedSheet(tk);
+        if (!isDm && tk.controllerId !== actor.id && sheet?.ownerId !== actor.id) return 'Không phải token của bạn';
+        const feet = Math.max(0, Math.min(10000, Math.round(Number(action.feet) || 0)));
+        const n = fallDice(feet);
+        const tr = fallTraits(sheet);
+        let raw = 0;
+        const faces: number[] = [];
+        for (let i = 0; i < n; i++) {
+          const f = 1 + Math.floor(Math.random() * 6);
+          faces.push(f);
+          raw += f;
+        }
+        const reduced = Math.max(0, raw - tr.reduce);
+        const out = resolveDamageParts([{ part: { dice: `${n}d6`, type: 'bludgeoning' }, raw: reduced }], this.effectiveDefenses(tk));
+        const dealt = out.totalFinal;
+        const took = dealt > 0 ? this.applyDamage(tk, dealt, { types: ['bludgeoning'] }) : { applied: 0, absorbed: 0 };
+        // lands prone unless it took no damage, or a trait keeps it on its feet
+        const prone = dealt > 0 && !tr.noProne && this.alive(tk) && !tokenConditions(tk).includes('prone');
+        if (prone) tk.effects = [...(tk.effects ?? []), { id: nanoid(8), name: 'Prone (rơi)', condition: 'prone' }];
+        const notes = [
+          tr.reduce ? `−${tr.reduce} (${tr.why.join(', ')})` : '',
+          dealt > 0 && tr.noProne ? `không ngã (${tr.why.join(', ')})` : prone ? 'ngã prone' : '',
+        ].filter(Boolean);
+        this.pushRoll({
+          id: nanoid(8),
+          ts: Date.now(),
+          actorId: actor.id,
+          actorName: actor.name,
+          label: `🪂 ${tk.label} rơi ${feet} ft: ${n}d6 = ${raw}${notes.length ? ` · ${notes.join(' · ')}` : ''} — ${dealt} bludgeoning`,
+          result: externalRollResult(n ? `${n}d6` : '0', { total: raw, faces }),
+          damage: n ? { targetTokenId: tk.id, targetName: tk.label, amount: took.applied, raw: out.totalRaw, damageType: 'bludgeoning', notes: damageBreakdownNotes(out) } : undefined,
         });
         this.touch();
         break;

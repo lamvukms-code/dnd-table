@@ -142,7 +142,7 @@ import { SneakStealChips, StrikeChips } from './sheet/StrikeChips.js';
 import { ArcaneRecoveryPanel, MetamagicBar, SorcererPanel, SpellbookBar, WildShapePanel, type ScribeMode } from './sheet/CasterFeatures.js';
 import { openCharacterBuilder, useCharacterBuilder } from '../characterBuilder.js';
 import { passiveFreeCast, poolFreeCast, counterFeatures, counterMax, countersOnRage } from '@dnd-table/shared';
-import { auraSaveBonusFor, classLevelOf, combineRollModes, conditionRollMode, edgeFeet, tokenConditions, passiveCheckFloor, passiveHas, passiveSaveAdvantage, passiveSkillNotes, tokenSpan } from '@dnd-table/shared';
+import { auraSaveBonusFor, classLevelOf, combineRollModes, conditionRollMode, edgeFeet, tokenConditions, passiveCheckFloor, passiveHas, passiveSaveAdvantage, passiveSkillNotes, jumpDistances, tokenSpan } from '@dnd-table/shared';
 import { canCastAsRitual, isSpellbookSpell, scribeSpell, sorcererLevel, spellbookCounts, wizardLevel } from '@dnd-table/shared';
 import { afterShots, canFire, coverDexSaveBonus, exhaustionPenalty, expendJaegerMomentum, attackKindOf, featFeatureDefs, featureAttackMod, jaegerLevel } from '@dnd-table/shared';
 
@@ -3105,12 +3105,19 @@ function SkillsTab({ draft, commit }: EditorCtx) {
   // the moon's flat bonus counts for passive Perception too (a blizzard: −10)
   const moonPerc = moonCheckBonus(useStore.getState().room?.moon?.key, 'perception', { sheet: draft });
   const perceptionPassive = 10 + skillBonus(draft, 'perception') + (moonPerc?.amount ?? 0);
+  const jump = jumpDistances(draft);
 
   return (
     <div className="skills-tab">
       <div className="st-head">
         <RollModeToggle mode={rollMode} onChange={setRollMode} />
         <span className="hint">Quan sát bị động: {perceptionPassive}</span>
+        <span
+          className="hint"
+          title={`Có đà chạy 10 ft; đứng tại chỗ thì một nửa.${jump.why.length ? ` ×${jump.multiplier} (${jump.why.join(', ')})` : ''}`}
+        >
+          · Nhảy xa {jump.long} ft, cao {jump.high} ft{jump.why.length ? ` (×${jump.multiplier})` : ''}
+        </span>
       </div>
       <table className="skill-table">
         <thead>

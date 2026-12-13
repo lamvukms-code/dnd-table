@@ -164,6 +164,8 @@ export type ClientAction =
   | { t: 'reactResolve'; id: string; use: boolean }
   /** Try to escape a grapple effect (Athletics / Acrobatics vs its escape DC). */
   | { t: 'escapeGrapple'; tokenId: string; effectId: string }
+  /** The token falls `feet` (SRD: 1d6 bludgeoning / 10 ft, max 20d6, lands prone). */
+  | { t: 'fall'; tokenId: string; feet: number }
   /** Answer a pick-a-point request: a cell, or `skip`. */
   | { t: 'resolvePick'; id: string; x?: number; y?: number; skip?: boolean }
   /** Place / remove a lingering spell area. */

@@ -1749,6 +1749,18 @@ function EffectsPanel({ token }: { token: Token }) {
         </button>
         <button
           className="link"
+          title="Rơi từ trên cao (SRD): 1d6 bludgeoning mỗi 10 ft, tối đa 20d6, chạm đất bị prone. Trait giảm sát thương / không ngã được tự tính."
+          onClick={() => {
+            const v = window.prompt(`${token.label} rơi bao nhiêu ft?`, '20');
+            const feet = Number(v);
+            if (!v || !Number.isFinite(feet) || feet <= 0) return;
+            useStore.getState().send({ t: 'fall', tokenId: token.id, feet });
+          }}
+        >
+          🪂 Rơi…
+        </button>
+        <button
+          className="link"
           title="Suy yếu: đòn của nó không cộng chỉ số vào sát thương (server tự trừ). Gỡ tay khi hết."
           onClick={() => add({ name: 'Suy yếu', weakened: true, note: 'Đòn không cộng chỉ số vào sát thương' })}
         >

@@ -40,6 +40,10 @@ export interface FeaturePassive {
   /** Situational advantage the app can't detect (tracking a marked target…): shown by the skill's roll
    *  button as a reminder to roll with advantage. */
   skillNotes?: { skill: string; note: string }[];
+  /** Falling: less damage (N × character level) and / or no prone on landing. */
+  fall?: { reducePerLevel?: number; noProne?: boolean };
+  /** Long / high jump distances multiplied (2 = double). */
+  jumpMultiplier?: number;
   resist?: string[];
   immune?: string[];
   /** Walking speed bonus; `lightArmorOnly`: only in light armor or none. */

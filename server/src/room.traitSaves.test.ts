@@ -14,6 +14,7 @@ const slick: SpeciesDef = {
     { id: 'sl-body', name: 'Clay Body', description: '', passive: { conditionImmune: ['poisoned'] } },
     { id: 'sl-moon', name: 'Moon Blood', description: '', passive: { madnessAdvantageMoons: ['red'] } },
     { id: 'sl-will', name: 'Own Will', description: '', passive: { saveAdvantageVs: ['charmed'] } },
+    { id: 'sl-land', name: 'Soft Landing', description: '', passive: { fall: { reducePerLevel: 5, noProne: true } } },
   ],
 };
 const jaws: SpeciesDef = {
@@ -113,5 +114,19 @@ describe('trait mechanics on the server', () => {
     faces(2, 20);
     cast('frightened');
     expect(lastLog(room).label).toContain('DÍNH');
+  });
+
+  it('falling: 1d6 per 10 ft and prone; a landing trait takes 5 × level off and keeps it standing', () => {
+    const room = setup([pc('a', 'ta', 'Slick'), pc('b', 'tb', 'Other')], [tok('ta'), tok('tb')]);
+    vi.spyOn(Math, 'random').mockReturnValue(0.999); // every d6 a 6
+    expect(room.apply(dm, { t: 'fall', tokenId: 'tb', feet: 30 })).toBeNull();
+    const tb = room.state.tokens.find((t) => t.id === 'tb')!;
+    expect(tb.currentHp).toBe(30 - 18);
+    expect(tb.effects!.some((e) => e.condition === 'prone')).toBe(true);
+    room.apply(dm, { t: 'fall', tokenId: 'ta', feet: 30 });
+    const ta = room.state.tokens.find((t) => t.id === 'ta')!;
+    expect(ta.currentHp).toBe(30 - (18 - 15));
+    expect(ta.effects!.some((e) => e.condition === 'prone')).toBe(false);
+    expect(lastLog(room).label).toContain('Soft Landing');
   });
 });

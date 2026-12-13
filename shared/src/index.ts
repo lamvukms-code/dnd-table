@@ -29,6 +29,7 @@ export * from './monsterActions.js';
 export * from './featureActions.js';
 export * from './weakened.js';
 export * from './featurePassives.js';
+export * from './falling.js';
 export * from './featureCounters.js';
 export * from './pactEyes.js';
 export * from './divineSmite.js';
