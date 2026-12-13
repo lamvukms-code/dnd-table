@@ -28,6 +28,7 @@ import {
   type SheetAction,
 } from '@dnd-table/shared';
 import { useStore } from '../../store.js';
+import { HoverPop } from './HoverPop.js';
 
 /** Buttons sharing a `perTurn` key: the turn ("round|turnIndex") each was last used in, per character. */
 const usedThisTurn = new Map<string, string>();
@@ -47,6 +48,8 @@ const ABILITY_ASK: Record<string, Ability> = { str: 'str', dex: 'dex', con: 'con
 
 interface Props {
   sheet: CharacterSheet;
+  /** The rules text of one button, shown in its hover pop-up (above the cost / dice / DC line). */
+  info?: (a: FeatureAction) => string | undefined;
   /** Class key the feature belongs to ("fighter", "jaeger"…) — `lvl` in formulas is the level in it. */
   classKey?: string;
   featureName: string;
@@ -66,7 +69,7 @@ interface Props {
 }
 
 /** Buttons a feature declares in local data, run through the app's usual attack / save / area flows. */
-export function FeatureActions({ sheet, classKey, featureName, actions, targetId, spendUse, patch, usesLeft, onWeaponFired, setForm }: Props) {
+export function FeatureActions({ sheet, info, classKey, featureName, actions, targetId, spendUse, patch, usesLeft, onWeaponFired, setForm }: Props) {
   const send = useStore((s) => s.send);
   const attackRoll = useStore((s) => s.attackRoll);
   const damageRoll = useStore((s) => s.damageRoll);
@@ -436,16 +439,20 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
 
   return (
     <span className="feature-actions">
-      {actions.map((a, i) => (
+      {actions.map((a, i) => {
+        const meta = [a.cost ? `tốn ${a.cost === 'action' ? 'action' : a.cost === 'bonus' ? 'bonus action' : 'reaction'}` : '', featureActionDice(a, sheet, classKey) ? featureActionDice(a, sheet, classKey) + ((a.unarmedType ? passiveUnarmedDie(sheet)?.type : undefined) ?? a.type ? ` ${(a.unarmedType ? passiveUnarmedDie(sheet)?.type : undefined) ?? a.type}` : '') : '', a.summon ? `AC ${resolveFeatureNumber(a.summon.ac, sheet, classKey)}, HP ${resolveFeatureNumber(a.summon.hp, sheet, classKey)}` : '', a.save ? `${a.save.ability.toUpperCase()} save DC ${resolveFeatureDc(a.save.dc, sheet)}` : ''].filter(Boolean).join(' · ');
+        const text = info?.(a);
+        return (
+        <HoverPop key={i} content={text || meta ? (<>{text && <div>{text}</div>}{meta && <div className="hover-pop-meta">{meta}</div>}</>) : null}>
         <button
-          key={i}
           className="roll-btn sm"
-          title={[a.cost ? `tốn ${a.cost === 'action' ? 'action' : a.cost === 'bonus' ? 'bonus action' : 'reaction'}` : '', featureActionDice(a, sheet, classKey) ? featureActionDice(a, sheet, classKey) + ((a.unarmedType ? passiveUnarmedDie(sheet)?.type : undefined) ?? a.type ? ` ${(a.unarmedType ? passiveUnarmedDie(sheet)?.type : undefined) ?? a.type}` : '') : '', a.summon ? `AC ${resolveFeatureNumber(a.summon.ac, sheet, classKey)}, HP ${resolveFeatureNumber(a.summon.hp, sheet, classKey)}` : '', a.save ? `${a.save.ability.toUpperCase()} save DC ${resolveFeatureDc(a.save.dc, sheet)}` : ''].filter(Boolean).join(' · ')}
           onClick={() => run(a)}
         >
           {a.kind === 'form' ? ((sheet.activeForm ?? '').toLowerCase() === (a.form ?? '').toLowerCase() ? '◉' : '○') : a.kind === 'surge' ? '⚡' : a.kind === 'poolHeal' ? '✚' : a.kind === 'attack' ? '⚔' : a.kind === 'aoe' ? '🔺' : a.kind === 'zone' ? '🌀' : a.kind === 'save' ? '🎯' : a.kind === 'heal' || a.kind === 'drain' ? '✚' : a.kind === 'tempHp' || a.kind === 'stealTempHp' ? '🛡' : a.kind === 'summon' ? '👼' : '✦'} {a.label}
         </button>
-      ))}
+        </HoverPop>
+        );
+      })}
       {actions.some((a) => a.eyes === 'reload') && (
         <span className="muted" title="Đạn trong từng con mắt còn lại (mắt hồi sau short rest thì rỗng, phải Nạp đạn)">
           {' '}👁 {eyeAmmo(sheet).length ? eyeAmmo(sheet).map((n) => `${n}/${eyeShots(sheet)}`).join(' · ') : 'hết mắt'}

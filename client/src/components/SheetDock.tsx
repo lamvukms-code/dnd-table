@@ -1,5 +1,5 @@
 import { TopMenu } from './TopMenu.js';
-import { Fragment, memo, useEffect, useRef, useState } from 'react';
+import { Fragment, memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ABILITIES,
   circletTempHp,
@@ -34,6 +34,7 @@ import {
   rescaleCantripSpell,
   CONDITIONS,
   derivedSubclassFeatures,
+  splitOptionText,
   pickCount,
   type SubclassFeatureDef,
   SRD_FEATS_DRAFT,
@@ -114,6 +115,7 @@ import {
   effectSaveMods,
 } from '@dnd-table/shared';
 import { flashError, useStore } from '../store.js';
+import { HoverPop } from './sheet/HoverPop.js';
 import { TurnActions } from './sheet/TurnActions.js';
 import { StatDiamond } from './InspectorParts.js';
 import { nanoIdish } from '../util.js';
@@ -2784,10 +2786,39 @@ function WeaponMasteryChoose({ draft, commit }: EditorCtx) {
 }
 
 /**
+ * A feature with buttons or pickable options: the row keeps only the text common to all options
+ * (two lines, click to read the whole description); each option's own rules go to the hover
+ * pop-up on its chip (`info(label)`). Without options the description shows as before.
+ */
+function OptionFeatureText({ f, children }: { f: SubclassFeatureDef; children: (info: (label: string) => string | undefined) => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const labels = [...(f.actions ?? []).map((a) => a.label), ...(f.pickOptions ?? []).map((a) => a.label)];
+  if (!labels.length) return <>{f.description}{children(() => undefined)}</>;
+  const opts = [...(f.actions ?? []), ...(f.pickOptions ?? [])];
+  const split = splitOptionText(f.description, labels);
+  const found = Object.keys(split.byLabel).length > 0;
+  // an option's own `desc`, else its piece of the description, else the whole description
+  const info = (label: string) => opts.find((a) => a.label === label)?.desc ?? split.byLabel[label] ?? f.description;
+  const short = found ? split.rest : f.description;
+  return (
+    <>
+      <span
+        className={`cf-desc ${open ? 'open' : 'folded'}`}
+        title={open ? 'Bấm để thu gọn' : 'Bấm để xem đầy đủ; rê chuột vào từng nút để xem chi tiết lựa chọn đó'}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {open ? f.description : short || 'ⓘ chi tiết'}
+      </span>
+      {children(info)}
+    </>
+  );
+}
+
+/**
  * A feature that teaches only some of its options: tick which ones the character knows. A learned
  * option stays learned (the server keeps it too); only the DM can untick one to fix a mistake.
  */
-function FeaturePicker({ f, draft, commit }: EditorCtx & { f: SubclassFeatureDef }) {
+function FeaturePicker({ f, draft, commit, info }: EditorCtx & { f: SubclassFeatureDef; info?: (label: string) => string | undefined }) {
   const isDm = useStore((s) => s.isDm());
   const max = pickCount(f, draft);
   const picked = (draft.featurePicks?.[f.id] ?? []).filter((l) => f.pickOptions!.some((a) => a.label === l));
@@ -2811,10 +2842,12 @@ function FeaturePicker({ f, draft, commit }: EditorCtx & { f: SubclassFeatureDef
         const on = known.includes(a.label);
         const locked = on && !isDm;
         return (
-          <label key={a.label} className={`chk ${on ? 'on' : ''}`} title={locked ? 'Đã học — chỉ DM bỏ được' : ''}>
-            <input type="checkbox" checked={on} disabled={locked || (!on && known.length >= max)} onChange={() => toggle(a.label)} /> {a.label}
-            {locked ? ' 🔒' : ''}
-          </label>
+          <HoverPop key={a.label} content={info?.(a.label) || (locked ? 'Đã học — chỉ DM bỏ được' : null)}>
+            <label className={`chk ${on ? 'on' : ''}`}>
+              <input type="checkbox" checked={on} disabled={locked || (!on && known.length >= max)} onChange={() => toggle(a.label)} /> {a.label}
+              {locked ? ' 🔒' : ''}
+            </label>
+          </HoverPop>
         );
       })}
     </span>
@@ -2862,8 +2895,8 @@ function SubclassFeatures({ draft, commit, targetId }: EditorCtx & { targetId?: 
             <div key={f.id} className="cf-row">
               <span className="cf-lvl">L{f.level}</span>
               <span className="cf-body">
-                <strong>{f.name}.</strong> {f.description}
-                {f.pickOptions && <FeaturePicker f={f} draft={draft} commit={commit} />}
+                <strong>{f.name}.</strong> <OptionFeatureText f={f}>{(info) => (<>
+                {f.pickOptions && <FeaturePicker f={f} draft={draft} commit={commit} info={info} />}
                 {f.uses && (
                   <span className="cf-uses">
                     <FocusPips max={max} used={u} onChange={(n) => setUse(f.id, n)} />
@@ -2880,6 +2913,7 @@ function SubclassFeatures({ draft, commit, targetId }: EditorCtx & { targetId?: 
                 ) : null}
                 {f.actions && f.actions.length > 0 && (
                   <FeatureActions
+                    info={(a) => info(a.label)}
                     sheet={draft}
                     classKey={f.class}
                     featureName={f.name}
@@ -2907,6 +2941,7 @@ function SubclassFeatures({ draft, commit, targetId }: EditorCtx & { targetId?: 
                     usesLeft={pool ? Math.max(0, max - u) : undefined}
                   />
                 )}
+                </>)}</OptionFeatureText>
               </span>
             </div>
           );

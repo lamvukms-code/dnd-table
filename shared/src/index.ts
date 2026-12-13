@@ -58,3 +58,4 @@ export * from './travel.js';
 export * from './brutalStrike.js';
 export * from './storyCues.js';
 export * from './dmMap.js';
+export * from './optionText.js';

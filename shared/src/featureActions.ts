@@ -13,6 +13,8 @@ import { rollNotation } from './dice.js';
  */
 export interface FeatureAction {
   label: string;
+  /** This option's own rules, for the sheet's hover pop-up (else it is cut from the feature's description). */
+  desc?: string;
   /** surge: one more Action this turn (Action Surge). poolHeal: heal an amount the player picks, paid from the use pool (Lay On Hands). */
   kind: 'attack' | 'damage' | 'save' | 'aoe' | 'effect' | 'tempHp' | 'heal' | 'summon' | 'form' | 'surge' | 'poolHeal' | 'drain' | 'stealTempHp' | 'zone';
   /** zone: a lingering area placed with the `area` template (a wall, a sphere of darkness…). Damage = `dice`

@@ -2442,3 +2442,11 @@ label.tp-row > input, label.tp-row > select { flex: 1; min-width: 0; }
 .tpick-card.on .tpick-dist, .tpick-card.on .tpick-meta { color: inherit; }
 .tpick-card.on.far { opacity: 0.85; }
 .inspector.sbx.dock-bottom .sbx-head { padding-top: 10px; }
+
+/* sheet: option rules in a hover pop-up instead of inline (HoverPop / OptionFeatureText) */
+.hover-pop-anchor { display: inline-flex; }
+.hover-pop { position: fixed; z-index: 80; max-width: min(340px, calc(100vw - 16px)); padding: 8px 10px; background: var(--panel-2, #2a2119); color: var(--text, #ece0c8); border: 1px solid var(--accent, #c9a24e); border-radius: 8px; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.55); font-size: 12px; line-height: 1.45; pointer-events: none; white-space: normal; }
+.hover-pop-meta { margin-top: 5px; padding-top: 4px; border-top: 1px solid color-mix(in srgb, var(--line, #4a3b28) 70%, transparent); color: var(--muted, #a8977a); font-size: 11px; }
+.cf-desc { cursor: pointer; }
+.cf-desc.folded { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; opacity: 0.85; }
+.cf-desc.folded:hover { opacity: 1; }
