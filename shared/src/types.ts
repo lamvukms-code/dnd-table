@@ -172,6 +172,8 @@ export interface ClassResource {
   recharge: Recharge;
 }
 
+export type OtherSpeedKind = 'climb' | 'swim' | 'fly';
+
 export interface SpellSlots {
   level: number; // 1..9
   max: number;
@@ -372,6 +374,8 @@ export interface CharacterSheet {
    *  toggles it off themselves (the app doesn't auto-consume it on a specific roll). */
   heroicInspiration?: boolean;
   speed: number;
+  /** Climb / swim / fly speeds (ft): a number, or 'walk' = equal to the walking speed (with class bonuses). */
+  otherSpeeds?: Partial<Record<OtherSpeedKind, number | 'walk'>>;
   initiativeMisc: number;
   /** Action economy. Equipped weapons add derived entries at render time. */
   actions: SheetAction[];

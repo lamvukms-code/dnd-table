@@ -1,4 +1,4 @@
-import type { ActiveEffect, CharacterSheet } from './types.js';
+import type { ActiveEffect, CharacterSheet, OtherSpeedKind } from './types.js';
 import { abilityMod, computeArmorClass, sheetClasses, type AcResult } from './rules.js';
 import { classDefaults } from './classDefaults.js';
 import { passiveAcMin, passiveSpeedBonus } from './featurePassives.js';
@@ -100,6 +100,20 @@ export function computeSpeed(sheet: CharacterSheet): { speed: number; notes: str
   const cls = classSpeedBonus(sheet);
   const feat = passiveSpeedBonus(sheet); // subclass movement (Unencumbered Movement…)
   return { speed: sheet.speed + cls.bonus + feat.bonus, notes: [...cls.notes, ...feat.notes] };
+}
+
+export const OTHER_SPEED_LABEL: Record<OtherSpeedKind, string> = { climb: 'Leo', swim: 'Bơi', fly: 'Bay' };
+
+/** Climb / swim / fly speeds the sheet has, worked out ('walk' follows the walking speed). */
+export function computeOtherSpeeds(sheet: CharacterSheet): { kind: OtherSpeedKind; label: string; speed: number; walk: boolean }[] {
+  const walk = computeSpeed(sheet).speed;
+  const out: { kind: OtherSpeedKind; label: string; speed: number; walk: boolean }[] = [];
+  for (const kind of ['climb', 'swim', 'fly'] as OtherSpeedKind[]) {
+    const v = sheet.otherSpeeds?.[kind];
+    if (v === 'walk') out.push({ kind, label: OTHER_SPEED_LABEL[kind], speed: walk, walk: true });
+    else if (typeof v === 'number' && v > 0) out.push({ kind, label: OTHER_SPEED_LABEL[kind], speed: v, walk: false });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------

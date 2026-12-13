@@ -13,6 +13,8 @@ import {
   barbarianLevel,
   effectiveArmorClass,
   computeSpeed,
+  computeOtherSpeeds,
+  OTHER_SPEED_LABEL,
   hitDicePools,
   attackRangeOf,
   attackOutOfReach,
@@ -1280,7 +1282,18 @@ function BasicTab({ draft, commit }: EditorCtx) {
                 <span className="sbx-slash">/</span>
                 <span className="sheet-hpmax">{draft.maxHp}</span>
               </StatDiamond>
-              <StatDiamond label="Tốc độ" width={96} unit="ft" title={speedInfo.notes.length ? speedInfo.notes.join(', ') : 'Tốc độ đi bộ'}>
+              <StatDiamond
+                label="Tốc độ"
+                width={96}
+                unit={
+                  computeOtherSpeeds(draft).length ? (
+                    <span className="sheet-other-speeds">{computeOtherSpeeds(draft).map((o) => `${o.label.toLowerCase()} ${o.speed}`).join(' · ')}</span>
+                  ) : (
+                    'ft'
+                  )
+                }
+                title={[speedInfo.notes.length ? speedInfo.notes.join(', ') : 'Tốc độ đi bộ', ...computeOtherSpeeds(draft).map((o) => `${o.label} ${o.speed} ft${o.walk ? ' (bằng tốc độ đi bộ)' : ''}`)].join(' · ')}
+              >
                 {speedInfo.speed}
               </StatDiamond>
             </div>
@@ -1316,6 +1329,30 @@ function BasicTab({ draft, commit }: EditorCtx) {
                 </span>
               )}
             </label>
+            {(['climb', 'swim', 'fly'] as const).map((k) => {
+              const v = draft.otherSpeeds?.[k];
+              const setOther = (nv: number | 'walk' | undefined) => {
+                const next = { ...(draft.otherSpeeds ?? {}) };
+                if (nv === undefined) delete next[k];
+                else next[k] = nv;
+                set('otherSpeeds', next);
+              };
+              return (
+                <label key={k} className="edit-only">
+                  Tốc độ {OTHER_SPEED_LABEL[k].toLowerCase()}
+                  <input
+                    type="number"
+                    placeholder="—"
+                    disabled={v === 'walk'}
+                    value={v === 'walk' ? speedInfo.speed : (v ?? '')}
+                    onChange={(e) => setOther(e.target.value === '' || Number(e.target.value) <= 0 ? undefined : Number(e.target.value))}
+                  />
+                  <span className="hint">
+                    <input type="checkbox" checked={v === 'walk'} onChange={(e) => setOther(e.target.checked ? 'walk' : undefined)} /> bằng tốc độ đi bộ
+                  </span>
+                </label>
+              );
+            })}
             <button
               className="roll-btn"
               title="Tung initiative và đưa lên thanh initiative"
