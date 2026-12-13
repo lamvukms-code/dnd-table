@@ -2472,14 +2472,18 @@ function ClassFeatures({ draft, commit }: EditorCtx) {
               <div key={f.id} className="cf-row">
                 <span className="cf-lvl">L{f.level}</span>
                 <span className="cf-body">
-                  <strong>{f.name}.</strong>
-                  {(f.passive || f.actions || f.automation || f.choices) && (
-                    <em className="cf-auto-tag" title="App tự áp năng lực này">
-                      {' '}
-                      ⚙ tự động
-                    </em>
-                  )}{' '}
-                  {f.description}
+                  <FoldedFeatureText
+                    name={f.name}
+                    description={f.description}
+                    tag={
+                      (f.passive || f.actions || f.automation || f.choices) && (
+                        <em className="cf-auto-tag" title="App tự áp năng lực này">
+                          {' '}
+                          ⚙ tự động
+                        </em>
+                      )
+                    }
+                  />
                   {f.id.endsWith('-fighting-style') && <FightingStylePick featureId={f.id} draft={draft} commit={commit} />}
                   {/* one shared list even with two classes that give Weapon Mastery: shown on the first */}
                   {f.id.endsWith('-weapon-mastery') && feats.find((x) => x.id.endsWith('-weapon-mastery')) === f && (
@@ -2624,7 +2628,7 @@ function SpeciesFeatures({ draft, commit }: EditorCtx) {
             <div key={f.id} className="cf-row">
               <span className="cf-lvl">{f.level && f.level > 1 ? `L${f.level}` : '•'}</span>
               <span className="cf-body">
-                <strong>{f.name}.</strong> {f.description}
+                <FoldedFeatureText name={f.name} description={f.description} />
                 {f.uses && f.actions?.length ? (
                   <span className="cf-uses">
                     <em>nút bấm + số lần dùng ở mục năng lực bên dưới</em>
@@ -2782,6 +2786,39 @@ function WeaponMasteryChoose({ draft, commit }: EditorCtx) {
         </select>
       )}
     </div>
+  );
+}
+
+/** Descriptions longer than this fold to two lines (shorter ones read fine inline). */
+const FOLD_AT = 160;
+
+/**
+ * A feature's name + description for the reference lists (class / species): a long description
+ * folds to two lines — the full text pops up on hovering the name, and a click on the text opens
+ * it in place. Short descriptions show as they are.
+ */
+function FoldedFeatureText({ name, description, tag }: { name: string; description?: string; tag?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const text = description ?? '';
+  const long = text.length > FOLD_AT;
+  return (
+    <>
+      <HoverPop content={long && !open ? text : null}>
+        <strong className={long ? 'cf-name has-pop' : 'cf-name'}>{name}.</strong>
+      </HoverPop>
+      {tag}{' '}
+      {long ? (
+        <span
+          className={`cf-desc ${open ? 'open' : 'folded'}`}
+          title={open ? 'Bấm để thu gọn' : 'Bấm để xem đầy đủ (hoặc rê chuột vào tên)'}
+          onClick={() => setOpen((o) => !o)}
+        >
+          {text}
+        </span>
+      ) : (
+        text
+      )}
+    </>
   );
 }
 
