@@ -1,5 +1,5 @@
 import type { Ability, ActiveEffect, CharacterSheet, ConditionType } from './types.js';
-import { abilityMod, classLevelOf, spellAttackBonus, spellSaveDc } from './rules.js';
+import { abilityMod, classLevelOf, spellAttackBonus, spellSaveDc, totalLevelOf } from './rules.js';
 import { rollNotation } from './dice.js';
 
 /**
@@ -37,6 +37,11 @@ export interface FeatureAction {
   diceByLevel?: Record<number, string>;
   /** attack: a weapon-style strike — Rage, feature riders and armed riders apply as on a weapon row. */
   weapon?: boolean;
+  /** Pact eyes: 'reload' fills every eye; 'fire' = one eye fires all its shots (one beam each, `dice` per beam
+   *  ignored: 1d12 necrotic, + CHA with Agonizing Blast); 'reaction' = a single shot. */
+  eyes?: 'reload' | 'fire' | 'reaction';
+  /** Sacrifice a pact eye (spend its Pact Magic slot) to use the button. */
+  spendsEye?: boolean;
   /** aoe: the character itself is never caught (an aura centred on it). */
   spareSelf?: boolean;
   /** attack: deal the damage type the character's unarmed strike has right now (a feature may change it). */
@@ -144,6 +149,12 @@ function termValue(term: string, sheet: CharacterSheet, classKey?: string): numb
   if (term === 'pb') return sheet.proficiencyBonus;
   // the Pact Magic slot level + 1 (a smite that adds 1 die + 1 per slot level)
   if (term === 'pslot1') return (sheet.pactSlots?.level ?? 1) + 1;
+  // the Pact Magic slot level itself, and the cantrip tier (1 / 2 / 3 / 4 at character levels 1 / 5 / 11 / 17)
+  if (term === 'pslot') return sheet.pactSlots?.level ?? 1;
+  if (term === 'ctier') {
+    const l = totalLevelOf(sheet);
+    return l >= 17 ? 4 : l >= 11 ? 3 : l >= 5 ? 2 : 1;
+  }
   if (term === 'lvl') return classKey ? classLevelOf(sheet, classKey) || sheet.level : sheet.level;
   const m = /^mod:(str|dex|con|int|wis|cha)$/.exec(term);
   return m ? abilityMod(sheet.abilities[m[1] as Ability]) : null;
@@ -152,9 +163,11 @@ function termValue(term: string, sheet: CharacterSheet, classKey?: string): numb
 /** Resolve a feature formula into plain dice notation ("1d6+mod:str" → "1d6+3", "2*lvl" → "10"). */
 export function resolveFeatureFormula(expr: string, sheet: CharacterSheet, classKey?: string): string {
   let s = expr.replace(/\s+/g, '');
-  s = s.replace(/(pslot1|pb|lvl|mod:[a-z]{3})\/(\d+)/g, (_, t, n) => String(Math.floor((termValue(t, sheet, classKey) ?? 0) / Number(n))));
-  s = s.replace(/(\d+)\*(pslot1|pb|lvl|mod:[a-z]{3})/g, (_, n, t) => String(Number(n) * (termValue(t, sheet, classKey) ?? 0)));
-  s = s.replace(/(pslot1|pb|lvl|mod:[a-z]{3})/g, (t) => String(termValue(t, sheet, classKey) ?? 0));
+  // "{ctier+pslot}d12": a dice count worked out from terms
+  s = s.replace(/\{([^}]+)\}/g, (_, inner: string) => String(Math.max(0, Math.floor(Number(resolveFeatureFormula(inner, sheet, classKey)) || 0))));
+  s = s.replace(/(pslot1|pslot|ctier|pb|lvl|mod:[a-z]{3})\/(\d+)/g, (_, t, n) => String(Math.floor((termValue(t, sheet, classKey) ?? 0) / Number(n))));
+  s = s.replace(/(\d+)\*(pslot1|pslot|ctier|pb|lvl|mod:[a-z]{3})/g, (_, n, t) => String(Number(n) * (termValue(t, sheet, classKey) ?? 0)));
+  s = s.replace(/(pslot1|pslot|ctier|pb|lvl|mod:[a-z]{3})/g, (t) => String(termValue(t, sheet, classKey) ?? 0));
   // fold constant terms: "1d6+3+-1" → "1d6+2"; "4+3" → "7"
   const parts = s.match(/[+-]?[^+-]+/g) ?? [];
   let flat = 0;

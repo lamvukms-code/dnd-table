@@ -107,3 +107,16 @@ describe('newer template revision (fields renumbered +1, boxes moved)', () => {
     expect(res.sheet.level).toBe(4);
   });
 });
+
+describe('sheetFromPdfFields speed', () => {
+  const monk = (speed: string) =>
+    fields.map((f) => (f.name === 'Infos 13' ? { ...f, value: 'Monk Way of Mercy' } : f.name === 'Infos 116' ? { ...f, value: speed } : f));
+  it('stores the base speed when the printed Speed already counts Unarmored Movement', () => {
+    const s = sheetFromPdfFields(monk('40'), 'owner', id)!.sheet;
+    expect(s.className).toBe('Monk');
+    expect(s.speed).toBe(30);
+  });
+  it('leaves a class with no movement feature alone (control)', () => {
+    expect(sheetFromPdfFields(fields, 'owner', id)!.sheet.speed).toBe(30);
+  });
+});

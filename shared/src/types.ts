@@ -419,6 +419,8 @@ export interface CharacterSheet {
   featureCounters?: Record<string, number>;
   /** When a counter last grew from each source ("<featureId>:attack" → turn key), so it grows once per turn. */
   featureCounterMarks?: Record<string, string>;
+  /** Pact eyes (a Warlock patron): shots left in each eye still there (see pactEyes.ts). */
+  pactEyeAmmo?: number[];
   /** What the sheet is for the table: a player character (default), a companion the DM runs
    *  alongside the party, or an NPC. DM-set; drives grouping in the DM's sheet list. */
   kind?: SheetKind;

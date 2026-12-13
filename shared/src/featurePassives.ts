@@ -71,6 +71,8 @@ export interface FeaturePassive {
   whileForm?: string;
   /** Only while the character is raging. */
   whileRaging?: boolean;
+  /** The character fights with pact eyes instead of casting (see pactEyes.ts). */
+  pactEyes?: boolean;
   /** Only while the counter of feature `id` is at least `min` (see SubclassFeatureDef.counter). */
   whileCounter?: { id: string; min: number };
   /** Start of each of the character's turns while raging: temporary HP (formula, `lvl` = the class level;

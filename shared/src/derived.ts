@@ -71,9 +71,9 @@ function monkSpeedBonus(level: number): number {
   return 0;
 }
 
-/** Walking speed: the sheet's base speed (species) + class movement features. */
-export function computeSpeed(sheet: CharacterSheet): { speed: number; notes: string[] } {
-  let speed = sheet.speed;
+/** Speed the class features add on their own (Monk Unarmored Movement, Barbarian Fast Movement). */
+export function classSpeedBonus(sheet: CharacterSheet): { bonus: number; notes: string[] } {
+  let speed = 0;
   const notes: string[] = [];
   const armor = sheet.inventory.find((it) => it.type === 'armor' && it.equipped);
   const heavy = armor?.armorCategory === 'heavy';
@@ -92,8 +92,14 @@ export function computeSpeed(sheet: CharacterSheet): { speed: number; notes: str
       }
     }
   }
+  return { bonus: speed, notes };
+}
+
+/** Walking speed: the sheet's base speed (species) + class movement features. */
+export function computeSpeed(sheet: CharacterSheet): { speed: number; notes: string[] } {
+  const cls = classSpeedBonus(sheet);
   const feat = passiveSpeedBonus(sheet); // subclass movement (Unencumbered Movement…)
-  return { speed: speed + feat.bonus, notes: [...notes, ...feat.notes] };
+  return { speed: sheet.speed + cls.bonus + feat.bonus, notes: [...cls.notes, ...feat.notes] };
 }
 
 // ---------------------------------------------------------------------------

@@ -5,6 +5,7 @@ import { FIGHTING_STYLE_FEATS } from './fightingStyle.js';
 import { weaponByKind } from './weaponMastery.js';
 import { computeSpellSlots, abilityMod, emptyCurrency } from './rules.js';
 import { withClassSaves } from './classDefaults.js';
+import { classSpeedBonus } from './derived.js';
 import { SRD_SPELLS, spellFromCantrip } from './cantrips.js';
 import { SIRINDOODLES_GEOMETRY } from './sirindoodlesGeometry.js';
 
@@ -402,6 +403,14 @@ export function sheetFromPdfFields(
   const derived = computeSpellSlots(sheet);
   if (derived.length) sheet.spellSlots = derived;
   else if (spellSlotsFromPdf.length) sheet.spellSlots = spellSlotsFromPdf.map((s) => ({ level: s.level, max: s.max, used: 0 }));
+
+  // The sheet's Speed box already counts the class movement features (the character page adds
+  // Unarmored Movement / Fast Movement before printing); the app adds them itself, so keep the base.
+  const moveBonus = classSpeedBonus(sheet);
+  if (moveBonus.bonus && sheet.speed - moveBonus.bonus >= 20) {
+    report.push(`Speed trên PDF ${sheet.speed} ft đã gồm ${moveBonus.notes.join(', ')}: lưu tốc độ gốc ${sheet.speed - moveBonus.bonus} ft, app tự cộng lại.`);
+    sheet.speed -= moveBonus.bonus;
+  }
 
   report.unshift(
     `${name} — ${className || '?'}${subclass ? ` (${subclass})` : ''} cấp ${level}`,

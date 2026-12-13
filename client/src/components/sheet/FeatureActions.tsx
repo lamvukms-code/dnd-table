@@ -1,5 +1,12 @@
 import {
   passiveUnarmedDie,
+  eyeAmmo,
+  eyeBeamDice,
+  eyeCount,
+  eyeShots,
+  fireEye,
+  reloadEyes,
+  sacrificeEye,
   attackOutOfReach,
   actionDamageParts,
   activePassives,
@@ -190,6 +197,25 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
     switch (a.kind) {
       case 'attack': {
         const bonus = resolveFeatureAttack(a.attack, sheet);
+        if (a.eyes === 'fire' || a.eyes === 'reaction') {
+          // one eye fires every shot it holds: separate beams, each its own attack roll
+          const shot = fireEye(sheet, a.eyes === 'reaction');
+          const beams = typeof shot === 'string' ? 0 : shot.beams;
+          for (let i = 0; i < beams; i++)
+            void attackRoll({
+              label: `${label}${beams > 1 ? ` (tia ${i + 1}/${beams})` : ''}${tgtName ? ` → ${tgtName}` : ''}`,
+              attackBonus: bonus,
+              rollMode: 'normal',
+              damageParts: [{ dice: eyeBeamDice(sheet), type: a.type ?? 'necrotic' }],
+              targetTokenId: tgt!,
+              attackerSheetId: sheet.id,
+              attackerTokenId: self,
+              attackRange: 'ranged',
+              attackKind: 'spell',
+              rangeText: featRangeText,
+            });
+          break;
+        }
         // A weapon-style strike (claws, mutated arms…) picks up Rage, feature riders and armed riders
         // exactly like an equipped weapon row does.
         const row: SheetAction = {
@@ -332,6 +358,7 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
         }
         break;
       case 'effect': {
+        if (a.eyes === 'reload') send({ t: 'roll', label: `${label}: nạp đầy ${eyeCount(sheet)} mắt`, notation: '0' });
         const fx = effect();
         // the same effect again on the same token replaces the old one (gains don't stack)
         const prev = tokens.find((t) => t.id === tgt)?.effects?.find((x) => fx && x.name === fx.name && x.sourceSheetId === sheet.id);
@@ -419,6 +446,11 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
           {a.kind === 'form' ? ((sheet.activeForm ?? '').toLowerCase() === (a.form ?? '').toLowerCase() ? '◉' : '○') : a.kind === 'surge' ? '⚡' : a.kind === 'poolHeal' ? '✚' : a.kind === 'attack' ? '⚔' : a.kind === 'aoe' ? '🔺' : a.kind === 'zone' ? '🌀' : a.kind === 'save' ? '🎯' : a.kind === 'heal' || a.kind === 'drain' ? '✚' : a.kind === 'tempHp' || a.kind === 'stealTempHp' ? '🛡' : a.kind === 'summon' ? '👼' : '✦'} {a.label}
         </button>
       ))}
+      {actions.some((a) => a.eyes === 'reload') && (
+        <span className="muted" title="Đạn trong từng con mắt còn lại (mắt hồi sau short rest thì rỗng, phải Nạp đạn)">
+          {' '}👁 {eyeAmmo(sheet).length ? eyeAmmo(sheet).map((n) => `${n}/${eyeShots(sheet)}`).join(' · ') : 'hết mắt'}
+        </span>
+      )}
     </span>
   );
 }
@@ -433,6 +465,23 @@ function typeOk(t: { statblock?: { meta?: string } } | undefined, types: string[
 /** Sheet changes a button makes besides its roll (or why it can't be used now). */
 function resourcePatch(a: FeatureAction, sheet: CharacterSheet): Partial<CharacterSheet> | string {
   const out: Partial<CharacterSheet> = {};
+  // pact eyes: sacrifice one, reload them, or fire one
+  let cur = sheet;
+  if (a.spendsEye) {
+    const r = sacrificeEye(cur);
+    if (typeof r === 'string') return r;
+    Object.assign(out, r);
+    cur = { ...cur, ...r };
+  }
+  if (a.eyes === 'reload') {
+    if (!eyeCount(cur)) return 'không còn con mắt nào';
+    Object.assign(out, reloadEyes(cur));
+  }
+  if (a.eyes === 'fire' || a.eyes === 'reaction') {
+    const r = fireEye(cur, a.eyes === 'reaction');
+    if (typeof r === 'string') return r;
+    Object.assign(out, r.patch);
+  }
   if (a.focusCost) {
     const left = monkFocusMax(sheet) - (sheet.focusUsed ?? 0);
     if (left < a.focusCost) return `cần ${a.focusCost} Focus Points (còn ${left})`;
