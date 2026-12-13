@@ -27,6 +27,12 @@ export interface FeatureAction {
   pickLevel?: number;
   /** Action economy spent (default: none). */
   cost?: 'action' | 'bonus' | 'reaction';
+  /** The button also takes the Dash action, paid with its `cost` (Action / Bonus Action): the
+   *  character's token gets its Speed again as movement this turn. */
+  dash?: boolean;
+  /** Usable only while the character's own token carries an effect of one of these names (a dance,
+   *  a stance); the DM is asked instead of refused. */
+  whileEffect?: string[];
   /** Spend one use of the feature's own `uses` pool (default true when the feature has one). */
   spendsUse?: boolean;
   /** 'self' = the character's own token; default the sheet's current target. */

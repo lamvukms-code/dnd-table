@@ -1,4 +1,4 @@
-import type { Ability, CharacterSheet, DamagePart, Defenses, SheetAction } from './types.js';
+import type { Ability, ActiveEffect, CharacterSheet, DamagePart, Defenses, SheetAction } from './types.js';
 import { emptyDefenses } from './types.js';
 import { classMechanicDefs, derivedSubclassFeatures, registerReplacingDefs, type SubclassFeatureDef } from './classFeatures.js';
 import { SRD_FEATS_DRAFT, type FeatDef } from './feats.draft.js';
@@ -239,6 +239,16 @@ export interface FeatureRider {
   /** On a hit the attacker regains HP equal to the damage of this rider and of the parts labelled in `healsAlso`. */
   healsSelf?: boolean;
   healsAlso?: string[];
+  /** Only while the character's own token carries an effect of one of these names (a dance, a stance):
+   *  can't be armed without it, and adds nothing to an attack made without it. */
+  whileEffect?: string[];
+}
+
+/** Does this token carry an effect named one of `names` (case and spacing ignored)? No list = always. */
+export function effectActive(effects: ActiveEffect[] | undefined, names: string[] | undefined): boolean {
+  if (!names?.length) return true;
+  const want = new Set(names.map((n) => n.trim().toLowerCase()));
+  return (effects ?? []).some((e) => want.has((e.name ?? '').trim().toLowerCase()));
 }
 
 /** A feat from the DM's local data: the picker entry plus optional mechanics (like a subclass feature). */
@@ -608,9 +618,16 @@ export function featureRiderParts(
   kind: 'weapon' | 'spell',
   action: Pick<SheetAction, 'id' | 'attackRange' | 'range' | 'description'>,
   primaryType: string,
+  effects?: ActiveEffect[],
 ): DamagePart[] {
   const armed = new Set(sheet.featureRidersArmed ?? []);
-  const on = featureRiders(sheet).filter((r) => (!r.rider.armed || armed.has(r.id)) && (!r.rider.whileRaging || !!sheet.raging) && riderFits(r.rider, kind, action, sheet));
+  const on = featureRiders(sheet).filter(
+    (r) =>
+      (!r.rider.armed || armed.has(r.id)) &&
+      (!r.rider.whileRaging || !!sheet.raging) &&
+      effectActive(effects, r.rider.whileEffect) &&
+      riderFits(r.rider, kind, action, sheet),
+  );
   const heal = new Set(on.filter((r) => r.rider.healsSelf).flatMap((r) => [r.label, ...(r.rider.healsAlso ?? [])]));
   return on.map((r) => ({ dice: r.dice, type: r.type === 'same' ? primaryType : r.type, label: r.label, ...(heal.has(r.label) ? { healsAttacker: true } : {}) }));
 }

@@ -11,6 +11,7 @@ import {
   actionDamageParts,
   activePassives,
   buildFeatureEffect,
+  effectActive,
   defaultAnchor,
   featureActionDice,
   parseArea,
@@ -76,6 +77,7 @@ export function FeatureActions({ sheet, info, classKey, featureName, actions, ta
   const healRoll = useStore((s) => s.healRoll);
   const beginAoe = useStore((s) => s.beginAoe);
   const spendEconomy = useStore((s) => s.spendEconomy);
+  const tokenDash = useStore((s) => s.tokenDash);
   const round = useStore((s) => s.room?.initiative.round ?? 1);
   const turnIndex = useStore((s) => s.room?.initiative.turnIndex ?? 0);
   const inCombat = useStore((s) => !!s.room?.initiative.running);
@@ -153,6 +155,13 @@ export function FeatureActions({ sheet, info, classKey, featureName, actions, ta
         if (!window.confirm(`${a.label}: ${why}. Vẫn đánh?`)) return;
       }
     }
+    // a button that belongs to a dance / stance: only while its effect is on the character's token
+    if (a.whileEffect?.length && !effectActive(tokens.find((t) => t.id === self)?.effects, a.whileEffect)) {
+      const why = `chỉ dùng được khi đang có ${a.whileEffect.join(' / ')}`;
+      if (!useStore.getState().isDm()) return useStore.setState({ error: `${a.label}: ${why}.` });
+      if (!window.confirm(`${a.label}: ${why}. Vẫn dùng?`)) return;
+    }
+    if (a.dash && !self) return useStore.setState({ error: 'Nhân vật chưa có token trên bản đồ.' });
     // once per turn for a group of buttons (in combat)
     const turnKey = `${sheet.id}|${a.perTurn}`;
     const turnNow = `${round}|${turnIndex}`;
@@ -172,7 +181,10 @@ export function FeatureActions({ sheet, info, classKey, featureName, actions, ta
       ability = ABILITY_ASK[(raw ?? '').trim().toLowerCase().slice(0, 3)];
       if (!ability) return;
     }
-    if (a.cost && !spendEconomy(self, a.cost)) return;
+    // Dash pays its own Action / Bonus Action and gives the token its Speed again this turn
+    if (a.dash && (a.cost === 'action' || a.cost === 'bonus')) {
+      if (!tokenDash(self!, a.cost)) return;
+    } else if (a.cost && !spendEconomy(self, a.cost)) return;
     if ((a.spendsUse ?? true) && spendUse) {
       if (!spendUse(1, extra)) return;
     } else if (Object.keys(extra).length) patch?.(extra);

@@ -614,7 +614,7 @@ export function actionDamageParts(
 
   for (const p of riderParts(sheet, kind, { unarmed: isUnarmedAction(action), range: attackRangeOf(action), primaryType })) parts.push(p);
   // class/subclass feature riders (standing ones, plus the once-per-turn ones the player armed)
-  for (const p of featureRiderParts(sheet, kind, action, primaryType)) parts.push(p);
+  for (const p of featureRiderParts(sheet, kind, action, primaryType, effects)) parts.push(p);
   // effect-borne extra damage on the bearer's own attacks (Wood Wose · Gnarled Thorns)
   for (const p of effectAttackRiders(effects, action)) parts.push({ dice: p.dice, type: p.type, label: p.label });
 

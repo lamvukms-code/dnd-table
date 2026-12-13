@@ -2172,6 +2172,8 @@ function ClassFeatures({ draft, commit }: EditorCtx) {
   const activateWoodWose = useStore((s) => s.activateWoodWose);
   const spendEconomy = useStore((s) => s.spendEconomy);
   const spendTurn = (kind: 'action' | 'bonus' | 'reaction') => spendEconomy(draft.tokenId || undefined, kind);
+  const tokenDash = useStore((s) => s.tokenDash);
+  const turnAction = useStore((s) => s.turnAction);
   const feats = derivedClassFeatures(draft);
   const hasBoomingBlade = draft.spells.some((sp) => sp.name === 'Booming Blade');
   if (feats.length === 0 && !hasBoomingBlade) return null;
@@ -2207,6 +2209,25 @@ function ClassFeatures({ draft, commit }: EditorCtx) {
     if (fUsed >= fMax) return;
     spendFocus();
     if (linkedToken) send({ t: 'setTurnUsed', tokenId: linkedToken.id, patch: { monkFlurryActive: true } });
+  };
+  // Step of the Wind (1 Focus): Dash + Disengage as one Bonus Action — Dash pays it and adds the Speed again
+  const stepOfTheWind = () => {
+    if (fUsed >= fMax) return;
+    if (linkedToken) {
+      if (!tokenDash(linkedToken.id, 'bonus')) return;
+      turnAction(linkedToken.id, 'disengage');
+    }
+    spendFocus();
+  };
+  // Patient Defense (1 Focus): Disengage + Dodge as one Bonus Action
+  const patientDefense = () => {
+    if (fUsed >= fMax) return;
+    if (linkedToken) {
+      if (!spendTurn('bonus')) return;
+      turnAction(linkedToken.id, 'disengage');
+      turnAction(linkedToken.id, 'dodge');
+    }
+    spendFocus();
   };
 
   // Circle of the Old Ways — Wood Wose (SRD-independent local subclass text): 1 Wild Shape, Bonus Action (or while
@@ -2332,12 +2353,12 @@ function ClassFeatures({ draft, commit }: EditorCtx) {
               >
                 {flurryActive ? '✓ Flurry đang bật' : 'Flurry of Blows −1'}
               </button>
-              <button className="cf-btn" disabled={fUsed >= fMax} onClick={() => spendFocus()}
-                title="Disengage bonus action">
+              <button className="cf-btn" disabled={fUsed >= fMax} onClick={patientDefense}
+                title="Bonus Action: Disengage + Dodge (tự gắn lên token)">
                 Patient Defense −1
               </button>
-              <button className="cf-btn" disabled={fUsed >= fMax} onClick={() => spendFocus()}
-                title="Dash + Disengage; nhảy xa gấp đôi">
+              <button className="cf-btn" disabled={fUsed >= fMax} onClick={stepOfTheWind}
+                title="Bonus Action: Dash (+tốc độ di chuyển lượt này) + Disengage; nhảy xa gấp đôi (tự nhớ)">
                 Step of the Wind −1
               </button>
               {ml >= 5 && (

@@ -3,6 +3,7 @@ import {
   armedSmite,
   armSmite,
   disarmSmite,
+  effectActive,
   featFeatureDefs,
   featureRiders,
   hasDivineSmite,
@@ -16,6 +17,7 @@ import {
   type DamageRider,
 } from '@dnd-table/shared';
 import { SUBCLASS_DEFS } from '../../subclassData.js';
+import { useStore } from '../../store.js';
 import { nanoIdish } from '../../util.js';
 import { DamageTypeSelect } from '../DefensesEditor.js';
 
@@ -51,6 +53,8 @@ const PRESETS: (Omit<DamageRider, 'id' | 'enabled'> & { note?: string; featureId
 export function FeatureRiderBar({ sheet, commit }: { sheet: CharacterSheet; commit: (s: CharacterSheet) => void }) {
   const [managing, setManaging] = useState(false);
   const feats = featureRiders(sheet);
+  // effects on the character's own token: riders tied to a dance / stance need it on
+  const selfEffects = useStore((s) => (sheet.tokenId ? s.room?.tokens.find((t) => t.id === sheet.tokenId)?.effects : undefined));
   // the built-in Divine Smite rider is driven by its own control, not the chips / manager
   const allMine = sheet.damageRiders ?? [];
   const mine = allMine.filter((r) => r.id !== SMITE_RIDER_ID);
@@ -133,17 +137,24 @@ export function FeatureRiderBar({ sheet, commit }: { sheet: CharacterSheet; comm
             );
           }
           const on = armed.has(r.id);
+          const needs = r.rider.whileEffect?.length ? r.rider.whileEffect.join(' / ') : '';
+          const blocked = !!needs && !effectActive(selfEffects, r.rider.whileEffect);
           return (
             <button
               key={r.id}
-              className={`cf-btn fr-chip ${on ? 'on' : ''}`}
-              title={`Năng lực, 1 lần/lượt: bật trước khi tung ${cond}${r.rider.spendsUse ? ' (tốn 1 lượt dùng)' : ''}`}
+              className={`cf-btn fr-chip ${on && !blocked ? 'on' : ''}`}
+              disabled={blocked && !on}
+              title={
+                blocked
+                  ? `Chỉ bật được khi đang có ${needs} (bấm nút điệu / tư thế đó trước)${on ? ' — đang bật nhưng không cộng vào đòn; bấm để tắt' : ''}`
+                  : `Năng lực, 1 lần/lượt: bật trước khi tung ${cond}${r.rider.spendsUse ? ' (tốn 1 lượt dùng)' : ''}${needs ? ` · cần ${needs}` : ''}`
+              }
               onClick={() => toggleFeat(r.id, r.featureId, r.rider.spendsUse, r.rider.spendsPactSlot, r.rider.group)}
             >
               ⚔ {r.label}
               {r.rider.attackMod ? ` ${r.rider.attackMod > 0 ? '+' : ''}${r.rider.attackMod} trúng /` : ''} +{r.dice}
               {typeText(r.type)}
-              <em className="fr-once"> 1 lần</em>
+              <em className="fr-once"> 1 lần{blocked ? ' · chưa bật' : ''}</em>
             </button>
           );
         })}

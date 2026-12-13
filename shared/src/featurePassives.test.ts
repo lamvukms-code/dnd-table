@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { computeSpeed, effectiveArmorClass } from './derived.js';
 import { actionDamageParts, derivedDefenses, extraAttackClasses, skillBonus, unarmedAction } from './rules.js';
-import { featureRiders, registerFeatureDefs } from './featurePassives.js';
+import { effectActive, featureRiders, registerFeatureDefs } from './featurePassives.js';
 import { buildFeatureEffect, featureActionDice, resolveFeatureNumber } from './featureActions.js';
 import type { SubclassFeatureDef } from './classFeatures.js';
 import type { CharacterSheet, InventoryItem, SheetAction } from './types.js';
@@ -139,5 +139,33 @@ describe('sheet damage riders (scope, same type)', () => {
     const ranged = actionDamageParts(s, bow);
     expect(ranged.find((p) => p.label === 'Smite')).toBeFalsy();
     expect(ranged.find((p) => p.label === 'Bane edge')!.type).toBe('piercing');
+  });
+});
+
+describe('riders tied to an effect (whileEffect)', () => {
+  const GATED: SubclassFeatureDef[] = [
+    {
+      id: 'step', class: 'monk', subclass: 'Test Step', level: 3, name: 'Step', description: '',
+      passive: { riders: [{ label: 'Spark', dice: '2', type: 'fire', scope: 'melee', armed: true, whileEffect: ['Test Stance', 'Test Stance (Alt)'] }] },
+    },
+  ];
+  afterEach(() => registerFeatureDefs(DEFS));
+  const fx = (name: string) => [{ id: 'e', name }] as never;
+  const spark = (effects?: never) =>
+    actionDamageParts(sheet('monk', 'Test Step', 3, { featureRidersArmed: ['step#0'] }), sword, effects).some((p) => p.label === 'Spark');
+
+  it('adds nothing without the effect, even when armed', () => {
+    registerFeatureDefs(GATED);
+    expect(spark()).toBe(false);
+    expect(spark(fx('Another Stance'))).toBe(false);
+  });
+  it('adds the damage while one of the named effects is on the token', () => {
+    registerFeatureDefs(GATED);
+    expect(spark(fx('Test Stance'))).toBe(true);
+    expect(spark(fx(' test stance (alt) '))).toBe(true);
+  });
+  it('effectActive: no list means always', () => {
+    expect(effectActive(undefined, undefined)).toBe(true);
+    expect(effectActive([], ['X'])).toBe(false);
   });
 });
