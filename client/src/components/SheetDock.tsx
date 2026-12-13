@@ -2666,7 +2666,7 @@ function BackgroundFeatures({ draft }: { draft: CharacterSheet }) {
         <div className="cf-row">
           <span className="cf-lvl">•</span>
           <span className="cf-body">
-            <strong>{def.featName}.</strong> {def.featText}
+            <FoldedFeatureText name={def.featName} description={def.featText} />
           </span>
         </div>
       </div>

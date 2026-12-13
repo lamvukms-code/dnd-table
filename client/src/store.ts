@@ -208,6 +208,8 @@ interface StoreState {
   status: 'idle' | 'connecting' | 'open' | 'closed';
   /** The token last picked on the map (the sheet's attack target follows it). */
   pickedTokenId: string | null;
+  /** Ask the map to centre on + select a token (the DM's token list); `n` makes a repeat ask fire again. */
+  focusTokenReq: { id: string; n: number } | null;
   participantId: string | null;
   identity: Identity | null;
   room: RoomState | null;
@@ -489,6 +491,7 @@ export const useStore = create<StoreState>((set, get) => {
     dddiceKey: getLocalKey(),
     dddiceConnected: false,
     pickedTokenId: null,
+    focusTokenReq: null,
     castingSpell: null,
     castingMonsterSpell: null,
     levelUpPending: [],

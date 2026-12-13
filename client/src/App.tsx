@@ -7,6 +7,7 @@ import {
   IconDmScreen,
   IconHood,
   IconHorde,
+  IconPawns,
   IconHourglass,
   IconLevelUp,
   IconMap,
@@ -50,6 +51,7 @@ const NpcPanel = lazy(() => import('./components/NpcPanel.js').then((m) => ({ de
 const ReferencePanel = lazy(() => import('./components/ReferencePanel.js').then((m) => ({ default: m.ReferencePanel })));
 const MapLibrary = lazy(() => import('./components/MapLibrary.js').then((m) => ({ default: m.MapLibrary })));
 const HomebrewPanel = lazy(() => import('./components/HomebrewPanel.js').then((m) => ({ default: m.HomebrewPanel })));
+const TokenManager = lazy(() => import('./components/TokenManager.js').then((m) => ({ default: m.TokenManager })));
 const HordePanel = lazy(() => import('./components/HordePanel.js').then((m) => ({ default: m.HordePanel })));
 const TravelPanel = lazy(() => import('./components/TravelPanel.js').then((m) => ({ default: m.TravelPanel })));
 const WorldInfluencePanel = lazy(() => import('./components/WorldInfluencePanel.js').then((m) => ({ default: m.WorldInfluencePanel })));
@@ -78,6 +80,7 @@ export function App() {
   const [npcOpen, setNpcOpen] = useState(false);
   const [worldOpen, setWorldOpen] = useState(false);
   const [hordeOpen, setHordeOpen] = useState(false);
+  const [tokensOpen, setTokensOpen] = useState(false);
   const [travelOpen, setTravelOpen] = useState(false);
   const [refOpen, setRefOpen] = useState(false);
   const [scenarioOpen, setScenarioOpen] = useState(false);
@@ -230,6 +233,7 @@ export function App() {
     { label: 'Bản đồ & cảnh', icon: <IconMap />, group: 'Buổi chơi', title: 'Thư viện bản đồ theo chương', onClick: () => setMapsOpen(true) },
     { label: 'Di chuyển', icon: <IconCompass />, group: 'Buổi chơi', title: 'Cho cả nhóm đi tới một địa điểm (hoạt ảnh trên bản đồ thành phố, roll random encounter dọc đường); ghim địa điểm, sửa bảng encounter', onClick: () => setTravelOpen(true) },
     { label: 'Quái (Bestiary)', icon: <IconSkull />, group: 'Buổi chơi', onClick: () => setBestiaryOpen(true) },
+    { label: 'Token trên bản đồ', icon: <IconPawns />, group: 'Buổi chơi', title: 'Danh sách token của cảnh: tìm, ẩn/hiện, xóa, phát hiện bản đúp của nhân vật', onClick: () => setTokensOpen(true) },
     ...(['short', 'long'] as const).map((kind) => ({
       label: kind === 'short' ? 'Nghỉ ngắn' : 'Nghỉ dài',
       icon: kind === 'short' ? <IconCampfire /> : <IconCrescent />,
@@ -485,6 +489,7 @@ export function App() {
       {npcOpen && isDm && <NpcPanel onClose={() => setNpcOpen(false)} />}
       {worldOpen && isDm && <WorldInfluencePanel onClose={() => setWorldOpen(false)} />}
       {hordeOpen && isDm && <HordePanel onClose={() => setHordeOpen(false)} />}
+      {tokensOpen && isDm && <TokenManager onClose={() => setTokensOpen(false)} />}
       {travelOpen && isDm && <TravelPanel onClose={() => setTravelOpen(false)} />}
       {mapsOpen && isDm && <MapLibrary onClose={() => setMapsOpen(false)} />}
       {homebrewOpen && <HomebrewPanel onClose={() => setHomebrewOpen(false)} />}

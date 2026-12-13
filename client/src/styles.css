@@ -2451,3 +2451,17 @@ label.tp-row > input, label.tp-row > select { flex: 1; min-width: 0; }
 .cf-desc.folded { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; opacity: 0.85; }
 .cf-desc.folded:hover { opacity: 1; }
 .cf-name.has-pop { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+/* DM token list */
+.modal.token-manager { width: min(720px, 96vw); max-height: 86vh; display: flex; flex-direction: column; }
+.token-manager .tm-warn { background: rgba(200, 60, 40, 0.15); border: 1px solid rgba(220, 80, 60, 0.5); border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
+.token-manager .tm-bar { display: flex; gap: 8px; margin: 6px 0; }
+.token-manager .tm-bar input { flex: 1; }
+.token-manager .tm-list { overflow-y: auto; min-height: 0; }
+.token-manager .tm-group { margin-bottom: 10px; }
+.token-manager .tm-group-head { font-weight: 600; opacity: 0.85; border-bottom: 1px solid rgba(255, 255, 255, 0.12); margin-bottom: 4px; }
+.token-manager .tm-twin .tm-group-head { color: #e8846c; }
+.token-manager .tm-row { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+.token-manager .tm-row.is-hidden { opacity: 0.6; }
+.token-manager .tm-dot { width: 22px; height: 22px; border-radius: 50%; flex: none; border: 1px solid rgba(255, 255, 255, 0.3); }
+.token-manager .tm-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.token-manager .tm-name small { opacity: 0.7; }

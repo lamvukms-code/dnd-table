@@ -443,6 +443,55 @@ export class Room {
     this.state.tokenLibrary = old ? lib.map((e) => (e === old ? entry : e)) : [...lib, entry];
   }
 
+  /**
+   * A sheet remembers one token. Once the character is placed on another scene, the token it left
+   * on this one is no longer linked — placing the character here again used to add a second copy.
+   * Re-link such a left-behind token instead: the only unlinked, stat-block-less token on the
+   * active scene named exactly like the sheet. Two or more look-alikes are left for the DM.
+   */
+  private relinkSheetTokens(): void {
+    const linked = new Set(this.state.sheets.map((s) => s.tokenId).filter(Boolean));
+    const norm = (s: string) => s.trim().toLowerCase();
+    for (const sheet of this.state.sheets) {
+      if (sheet.tokenId && this.state.tokens.some((t) => t.id === sheet.tokenId)) continue;
+      const left = this.state.tokens.filter((t) => !linked.has(t.id) && !t.statblock && norm(t.label) === norm(sheet.name));
+      if (left.length !== 1) continue;
+      sheet.tokenId = left[0].id;
+      linked.add(left[0].id);
+      this.mirrorSheetToToken(sheet);
+    }
+  }
+
+  /** Put a character on the active scene: move its token if it's here, else bring one in. */
+  private placeSheet(actor: Participant, sheet: CharacterSheet, x: number, y: number): string | null {
+    this.relinkSheetTokens();
+    const existing = sheet.tokenId ? this.state.tokens.find((tk) => tk.id === sheet.tokenId) : undefined;
+    if (existing) {
+      // Re-placing a token already on the map is a move: same combat gate as dragging it.
+      const gate = this.moveGate(actor, existing, { x, y });
+      if (!gate.ok) return gate.msg;
+      existing.x = gate.pos.x;
+      existing.y = gate.pos.y;
+      return null;
+    }
+    const owner = this.state.participants.find((p) => p.id === sheet.ownerId);
+    const look = sheet.tokenLook;
+    const token = createToken({
+      label: sheet.name,
+      x,
+      y,
+      color: look?.color ?? owner?.color ?? '#c0392b',
+      imageUrl: look?.imageUrl,
+      size: look?.size,
+      controllerId: sheet.ownerId,
+    });
+    this.state.tokens.push(token);
+    sheet.tokenId = token.id;
+    this.mirrorSheetToToken(sheet);
+    this.syncLinkedAc();
+    return null;
+  }
+
   /** Copy a linked sheet's HP pools onto its token (sheet is the source of truth). */
   private mirrorSheetToToken(sheet: { tokenId?: string; currentHp: number; maxHp: number; tempHp: number }): void {
     if (!sheet.tokenId) return;
@@ -4596,6 +4645,7 @@ export class Room {
         if (!this.state.scenes.some((s) => s.id === action.id)) return 'Không tìm thấy cảnh';
         this.state.activeSceneId = action.id;
         syncSceneAliases(this.state);
+        this.relinkSheetTokens();
         this.touch();
         break;
       }
@@ -4662,6 +4712,16 @@ export class Room {
       case 'tokenLibPlace': {
         const e = (this.state.tokenLibrary ?? []).find((x) => x.id === action.id);
         if (!e || (e.dm && !isDm)) return 'Không còn token này trong kho';
+        // A character's saved look places the character itself (one token per character, linked
+        // to the sheet) — never a second, unlinked copy of a PC.
+        const pc = this.state.sheets.find((s) => s.name.trim().toLowerCase() === e.label.trim().toLowerCase());
+        if (pc) {
+          if (!isDm && pc.ownerId !== actor.id) return `Đây là token của ${pc.name} — chỉ chủ nhân vật hoặc DM đặt được`;
+          const err = this.placeSheet(actor, pc, action.x, action.y);
+          if (err) return err;
+          this.touch();
+          break;
+        }
         this.state.tokens.push(
           createToken({ label: e.label, x: action.x, y: action.y, size: e.size, color: e.color, imageUrl: e.imageUrl, controllerId: isDm ? undefined : actor.id }),
         );
@@ -4683,6 +4743,8 @@ export class Room {
         if (!src) return 'Token không tồn tại';
         if (!isDm && src.controllerId !== actor.id) return 'Bạn không điều khiển token này';
         if (src.godsBaneBlade) return "Chỉ có một God's Bane";
+        const owner = this.state.sheets.find((s) => s.tokenId === src.id);
+        if (owner) return `Token của ${owner.name} gắn với sheet — không sao chép (mỗi nhân vật một token)`;
         this.state.tokens.push(
           createToken({
             // a cloned monster gets the next number; a cloned PC/prop keeps its name
@@ -5848,6 +5910,7 @@ export class Room {
           if (c.arriveSceneId && this.state.scenes.some((s) => s.id === c.arriveSceneId)) {
             this.state.activeSceneId = c.arriveSceneId;
             syncSceneAliases(this.state);
+            this.relinkSheetTokens();
           }
           this.systemLog(`📍 Cả nhóm đã tới ${c.to.name}`);
         }
@@ -6062,31 +6125,9 @@ export class Room {
         if (!sheet) return 'Không tìm thấy nhân vật';
         if (!isDm && sheet.ownerId !== actor.id) return 'Bạn không sở hữu nhân vật này';
         // Only counts as "already placed" if the token is on the ACTIVE scene — a token left
-        // behind on a different map doesn't get moved, a fresh one is placed here instead.
-        const existing = sheet.tokenId ? this.state.tokens.find((tk) => tk.id === sheet.tokenId) : undefined;
-        if (existing) {
-          // Re-placing a token already on the map is a move: same combat gate as dragging it.
-          const gate = this.moveGate(actor, existing, { x: action.x, y: action.y });
-          if (!gate.ok) return gate.msg;
-          existing.x = gate.pos.x;
-          existing.y = gate.pos.y;
-        } else {
-          const owner = this.state.participants.find((p) => p.id === sheet.ownerId);
-          const look = sheet.tokenLook;
-          const token = createToken({
-            label: sheet.name,
-            x: action.x,
-            y: action.y,
-            color: look?.color ?? owner?.color ?? '#c0392b',
-            imageUrl: look?.imageUrl,
-            size: look?.size,
-            controllerId: sheet.ownerId,
-          });
-          this.state.tokens.push(token);
-          sheet.tokenId = token.id;
-          this.mirrorSheetToToken(sheet);
-          this.syncLinkedAc();
-        }
+        // behind on a different map is re-linked if it's here, else a fresh one is placed.
+        const err = this.placeSheet(actor, sheet, action.x, action.y);
+        if (err) return err;
         this.touch();
         break;
       }

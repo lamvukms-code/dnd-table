@@ -465,6 +465,20 @@ function BattleMapImpl() {
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
 
+  // the DM's token list asks to find a token: centre the camera on it and select it
+  const focusReq = useStore((s) => s.focusTokenReq);
+  useEffect(() => {
+    if (!focusReq) return;
+    const t = useStore.getState().room?.tokens.find((x) => x.id === focusReq.id);
+    const vp = boardScrollRef.current;
+    if (!t || !vp) return;
+    const z = Math.max(zoomRef.current, 0.6);
+    const c = SIZE_CELLS[t.size] / 2;
+    applyCamera(vp.clientWidth / 2 - (t.x + c) * CELL * z, vp.clientHeight / 2 - (t.y + c) * CELL * z, z);
+    setSelected(t.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusReq]);
+
   const selectedToken = tokens.find((t) => t.id === selected) ?? null;
   const inspectorDock = useInspectorDock();
 
