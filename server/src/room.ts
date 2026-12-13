@@ -4,7 +4,7 @@ import { nanoid } from 'nanoid';
 
 /** How many recent level-ups the room keeps for the celebration animation. */
 const LEVEL_UP_FX_KEEP = 8;
-import { activePassives, derivedSubclassFeatures, registeredFeatureDefs, featureRiders, addShopPurchase, formatCp, lockFeaturePicks, payFromPurse, shopPriceCp } from '@dnd-table/shared';
+import { bumpCounters, activePassives, derivedSubclassFeatures, registeredFeatureDefs, featureRiders, addShopPurchase, formatCp, lockFeaturePicks, payFromPurse, shopPriceCp } from '@dnd-table/shared';
 import {
   addFaction,
   applyInfluence,
@@ -672,6 +672,7 @@ export class Room {
     }
     if (token.godsBaneBlade) return { applied: 0, absorbed: 0 }; // the blade cannot be damaged
     const sheet = this.linkedSheet(token);
+    if (amount > 0) this.bumpSheetCounters(sheet, 'damage');
     const hpBefore = sheet ? sheet.currentHp : token.currentHp;
     let r: { hp: number; temp: number; absorbed: number; applied: number };
     if (sheet) {
@@ -1041,6 +1042,15 @@ export class Room {
   announce(label: string): void {
     this.systemLog(label);
     this.state.rev++;
+  }
+
+  /** A feature counter (Mass…) grows when its character attacks or takes damage: once per turn each. */
+  private bumpSheetCounters(sheet: CharacterSheet | undefined, source: 'attack' | 'damage'): void {
+    if (!sheet || (!sheet.featureCounters && !sheet.raging)) return;
+    const r = bumpCounters(sheet, source, baneTurnKey(this.state.initiative));
+    if (!r) return;
+    Object.assign(sheet, r.patch);
+    for (const g of r.grown) this.pendingBaneLogs.push(`⬆ ${sheet.name}: ${g.label} ${g.value}/${g.max} (${source === 'attack' ? 'tấn công' : 'chịu đòn'})`);
   }
 
   private systemLog(label: string, actor?: { id: string; name: string }): void {
@@ -1683,6 +1693,7 @@ export class Room {
       return (err as Error).message;
     }
     const sheet = action.attackerSheetId ? this.state.sheets.find((x) => x.id === action.attackerSheetId) : undefined;
+    this.bumpSheetCounters(sheet, 'attack');
     const attackerTok = action.attackerTokenId
       ? this.state.tokens.find((t) => t.id === action.attackerTokenId)
       : sheet?.tokenId
@@ -2090,6 +2101,23 @@ export class Room {
       for (const e of token.effects ?? []) this.applyHitDieHealTick(token, e);
       // damage at the start of the bearer's turn
       for (const e of [...(token.effects ?? [])]) this.applyTurnDamage(token, e);
+      // a raging character's feature: temp HP at the start of each of its turns (never stacks)
+      {
+        const sheet = this.linkedSheet(token);
+        if (sheet?.raging) {
+          for (const p of activePassives(sheet)) {
+            if (!p.passive.rageTurnTempHp) continue;
+            const amt = Math.max(0, resolveFeatureNumber(p.passive.rageTurnTempHp, sheet, p.feature.class));
+            const before = this.tempOf(token);
+            const next = grantTempHp(before, amt);
+            if (next > before) {
+              sheet.tempHp = next;
+              this.mirrorSheetToToken(sheet);
+            }
+            this.systemLog(`${token.label}: ${p.feature.name} → ${next > before ? `HP tạm ${before} → ${next}` : `giữ ${before} HP tạm`}`);
+          }
+        }
+      }
       // Rampant Growth: temp HP at the start of each of the bearer's turns (never stacks)
       for (const e of token.effects ?? []) {
         if (!e.turnTempHp) continue;
@@ -4000,6 +4028,8 @@ export class Room {
             this.systemLog(`${attacker.label}: lộ vị trí (tấn công khi đang ẩn nấp)`);
           }
         }
+        // a feature counter that grows when its character attacks (Mass)
+        this.bumpSheetCounters(action.attackerSheetId ? this.state.sheets.find((x) => x.id === action.attackerSheetId) : undefined, 'attack');
         // God's Bane: a divine weapon attacking a creature within 5 ft of the blade has disadvantage.
         const godsBaneDis = this.divineDisadvantage(target, action.damageParts);
         // the reason for disadvantage: God's Bane near a divine weapon, or a reaction the DM just used

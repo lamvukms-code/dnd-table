@@ -137,7 +137,7 @@ import { MadnessPanel } from './sheet/MadnessPanel.js';
 import { SneakStealChips, StrikeChips } from './sheet/StrikeChips.js';
 import { ArcaneRecoveryPanel, MetamagicBar, SorcererPanel, SpellbookBar, WildShapePanel, type ScribeMode } from './sheet/CasterFeatures.js';
 import { openCharacterBuilder, useCharacterBuilder } from '../characterBuilder.js';
-import { passiveFreeCast, poolFreeCast } from '@dnd-table/shared';
+import { passiveFreeCast, poolFreeCast, counterFeatures, counterMax, countersOnRage } from '@dnd-table/shared';
 import { auraSaveBonusFor, classLevelOf, combineRollModes, conditionRollMode, edgeFeet, tokenConditions, passiveCheckFloor, passiveHas, passiveSaveAdvantage, tokenSpan } from '@dnd-table/shared';
 import { canCastAsRitual, isSpellbookSpell, scribeSpell, sorcererLevel, spellbookCounts, wizardLevel } from '@dnd-table/shared';
 import { afterShots, canFire, coverDexSaveBonus, exhaustionPenalty, expendJaegerMomentum, attackKindOf, featFeatureDefs, featureAttackMod, jaegerLevel } from '@dnd-table/shared';
@@ -2233,10 +2233,12 @@ function ClassFeatures({ draft, commit }: EditorCtx) {
   function toggleRage() {
     if (draft.raging) {
       if (linkedToken && activeSerum) send({ t: 'removeEffect', tokenId: linkedToken.id, effectId: activeSerum.id });
-      return set({ raging: false });
+      return set({ raging: false, ...(countersOnRage(draft, false) ?? {}) });
     }
     if (!spendTurn('bonus')) return; // entering a Rage is a Bonus Action
-    set(rUsed < rMax ? { raging: true, rageUsed: rUsed + 1 } : { raging: true });
+    // counters that build during a Rage (Mass) start over
+    const counters = countersOnRage(draft, true) ?? {};
+    set(rUsed < rMax ? { raging: true, rageUsed: rUsed + 1, ...counters } : { raging: true, ...counters });
   }
 
   const hasQuickActions = bl > 0 || ml > 0 || wl > 0 || dl > 0 || rl > 0 || hasBoomingBlade || sorcererLevel(draft) > 0 || wizardLevel(draft) > 0;
@@ -2256,6 +2258,7 @@ function ClassFeatures({ draft, commit }: EditorCtx) {
           <span className="cf-label">Rage charge:</span>
           <FocusPips max={rMax} used={rUsed} onChange={(u) => set({ rageUsed: u })} />
           <StrikeChips draft={draft} commit={commit} kind="brutal" />
+          <FeatureCounters draft={draft} set={set} />
         </div>
       )}
 
@@ -2830,6 +2833,7 @@ function SubclassFeatures({ draft, commit, targetId }: EditorCtx & { targetId?: 
                     <em>{RECHARGE_VI[f.uses.recharge] ?? 'hồi khi nghỉ dài'}</em>
                   </span>
                 )}
+                {f.counter && <FeatureCounters draft={draft} set={(p) => commit({ ...draft, ...p })} only={f.id} />}
                 {!f.uses && pool && f.actions?.length ? (
                   <span className="cf-uses">
                     <em>
@@ -3762,3 +3766,26 @@ function EconomyBar({ token, sheet }: { token: Token | null; sheet: CharacterShe
 
 /** Memoised: takes no props, so it only re-renders when its own store selectors change. */
 export const SheetDock = memo(SheetDockImpl);
+
+/** A feature's counter (Mass…): its value with − / + buttons. The server raises it on attacks and damage taken. */
+function FeatureCounters({ draft, set, only }: { draft: CharacterSheet; set: (p: Partial<CharacterSheet>) => void; only?: string }) {
+  const list = counterFeatures(draft).filter((f) => !only || f.id === only);
+  if (!list.length) return null;
+  return (
+    <>
+      {list.map((f) => {
+        const max = counterMax(f, draft);
+        const v = Math.min(max, draft.featureCounters?.[f.id] ?? 0);
+        const put = (n: number) => set({ featureCounters: { ...(draft.featureCounters ?? {}), [f.id]: Math.max(0, Math.min(max, n)) } });
+        return (
+          <span key={f.id} className="cf-uses feature-counter" title={`${f.counter!.label}: tự cộng khi tấn công / chịu đòn (mỗi lượt một lần mỗi loại)${f.counter!.rage ? ', về 0 khi hết Rage' : ''}`}>
+            <span className="cf-label">{f.counter!.label}:</span>
+            <button className="cf-btn" disabled={v <= 0} onClick={() => put(v - 1)}>−</button>
+            <strong>{v}/{max}</strong>
+            <button className="cf-btn" disabled={v >= max} onClick={() => put(v + 1)}>+</button>
+          </span>
+        );
+      })}
+    </>
+  );
+}

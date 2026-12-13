@@ -37,10 +37,15 @@ export interface FeatureAction {
   diceByLevel?: Record<number, string>;
   /** attack: a weapon-style strike — Rage, feature riders and armed riders apply as on a weapon row. */
   weapon?: boolean;
+  /** aoe: the character itself is never caught (an aura centred on it). */
+  spareSelf?: boolean;
+  /** attack: deal the damage type the character's unarmed strike has right now (a feature may change it). */
+  unarmedType?: boolean;
   /** summon: a token placed next to the character (controlled by its player). */
   summon?: { label: string; ac: string; hp: string; color?: string };
   type?: string;
-  /** save / aoe: the save the target rolls. `dc`: 'spell', 'dc:con' (8 + PB + CON), 'dc:int|con' (best), or a number. */
+  /** aoe with no `save`: every creature caught (but the character and its current target) takes `dice`.
+   *  save / aoe: the save the target rolls. `dc`: 'spell', 'dc:con' (8 + PB + CON), 'dc:int|con' (best), or a number. */
   save?: { ability: Ability; dc: string | number; halfOnSave?: boolean };
   /** aoe: template text ("cone 30", "15-foot cube", "cầu 10ft") and range in feet for point templates. */
   area?: string;

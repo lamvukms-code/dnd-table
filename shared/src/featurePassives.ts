@@ -69,6 +69,13 @@ export interface FeaturePassive {
   extraAttackOnCritOrKill?: boolean;
   /** Only while the character is in this form (`sheet.activeForm`, set by a 'form' button); '*' = any form. */
   whileForm?: string;
+  /** Only while the character is raging. */
+  whileRaging?: boolean;
+  /** Only while the counter of feature `id` is at least `min` (see SubclassFeatureDef.counter). */
+  whileCounter?: { id: string; min: number };
+  /** Start of each of the character's turns while raging: temporary HP (formula, `lvl` = the class level;
+   *  never stacks — the higher number stays). */
+  rageTurnTempHp?: string;
   /** Advantage on Constitution saves to keep concentration. */
   concentrationAdvantage?: boolean;
   /** Pact weapons (items marked `pactWeapon`) may use CHA for attack and damage, and are always proficient. */
@@ -365,7 +372,14 @@ export function activePassives(sheet: CharacterSheet): ActivePassive[] {
   const feats = featFeatureDefs(sheet)
     .filter((f) => f.passive)
     .map((f) => ({ feature: f, passive: f.passive!, classLevel: f.class ? classLevelOf(sheet, f.class) || sheet.level : sheet.level }));
-  return [...sub, ...feats].filter((p) => formOk(sheet, p.passive.whileForm));
+  return [...sub, ...feats].filter((p) => formOk(sheet, p.passive.whileForm) && stateOk(sheet, p.passive));
+}
+
+/** `whileRaging` / `whileCounter` conditions against the sheet. */
+function stateOk(sheet: CharacterSheet, p: FeaturePassive): boolean {
+  if (p.whileRaging && !sheet.raging) return false;
+  if (p.whileCounter && (sheet.featureCounters?.[p.whileCounter.id] ?? 0) < p.whileCounter.min) return false;
+  return true;
 }
 
 /** A `whileForm` condition against the sheet's current form ('*' = any form). */
@@ -510,7 +524,9 @@ export function passiveExtraAttack(sheet: CharacterSheet): boolean {
 
 /** Unarmed strike damage die from a feature (e.g. a subclass that raises the unarmed die). */
 export function passiveUnarmedDie(sheet: CharacterSheet): { die: string; type?: string; source: string } | null {
-  for (const p of activePassives(sheet)) {
+  // a conditional one (a form, a counter, a Rage) wins over the plain one it upgrades
+  const cond = (p: FeaturePassive) => (p.whileForm || p.whileCounter || p.whileRaging ? 0 : 1);
+  for (const p of [...activePassives(sheet)].sort((a, b) => cond(a.passive) - cond(b.passive))) {
     const u = p.passive.unarmed;
     const die = u && byLevel(u.byLevel, p.classLevel);
     if (die) return { die, type: u!.type, source: p.feature.name };

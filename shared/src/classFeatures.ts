@@ -91,6 +91,13 @@ export interface SubclassFeatureDef {
   /** Ids of base class features this one takes away once gained (a subclass that swaps out
    *  "paladin-smite" or "paladin-lay-on-hands"); they drop off the sheet with their buttons. */
   replaces?: string[];
+  /**
+   * A counter the feature keeps on the sheet (`sheet.featureCounters[id]`), shown with − / + buttons.
+   * `max`: same specs as `uses.max`. `rage`: set to `rageStart` (default 1) on entering a Rage, back to 0
+   * when it ends, and grows only while raging. `onAttack` / `onDamage`: +1 when the character makes an
+   * attack / takes damage, at most once per turn each (any number of times out of combat).
+   */
+  counter?: { label: string; max: number | string; rage?: boolean; rageStart?: number; onAttack?: boolean; onDamage?: boolean };
 }
 
 const ROGUE: Omit<ClassFeatureDef, 'class'>[] = [

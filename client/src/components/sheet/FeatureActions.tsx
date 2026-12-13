@@ -1,4 +1,5 @@
 import {
+  passiveUnarmedDie,
   attackOutOfReach,
   actionDamageParts,
   activePassives,
@@ -130,7 +131,7 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
       return;
     }
     // an attack feature must reach its target (melee: 5 ft; ranged: its range when the feature gives one)
-    const featRangeText = a.kind === 'attack' && a.range === 'ranged' && a.rangeFeet ? `${a.rangeFeet}/${a.rangeFeet} ft` : undefined;
+    const featRangeText = a.kind === 'attack' && a.rangeFeet ? (a.range === 'ranged' ? `${a.rangeFeet}/${a.rangeFeet} ft` : `${a.rangeFeet} ft`) : undefined;
     if (a.kind === 'attack' && tgt && self) {
       const why = attackOutOfReach(
         { attackRange: a.range ?? 'melee', rangeText: featRangeText ?? (a.range === 'ranged' ? undefined : '5 ft') },
@@ -197,7 +198,7 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
           actionType: a.cost === 'bonus' ? 'bonus' : 'action',
           attackBonus: bonus,
           damage: dice,
-          damageType: a.type ?? '',
+          damageType: (a.unarmedType ? passiveUnarmedDie(sheet)?.type : undefined) ?? a.type ?? '',
           attackKind: 'weapon',
           attackRange: a.range ?? 'melee',
           source: 'weapon',
@@ -356,9 +357,25 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
         break;
       case 'aoe': {
         const spec = parseArea(a.area);
-        if (!spec || !a.save) {
+        if (!spec) {
           useStore.setState({ error: `${a.label}: dữ liệu vùng chưa đúng ("${a.area ?? ''}").` });
           return;
+        }
+        if (!a.save) {
+          // no save: everyone caught takes the damage — but the character and the target it just hit
+          beginAoe({
+            label,
+            spec,
+            anchor: defaultAnchor(spec, a.rangeFeet ?? 0, !a.rangeFeet),
+            casterTokenId: self,
+            rangeFeet: a.rangeFeet ?? 0,
+            onConfirm: (ids) => {
+              const hit = ids.filter((id) => id !== self && id !== tgt && typeOk(tokens.find((t) => t.id === id), a.onlyTypes));
+              for (const id of hit) void damageRoll(`${label} → ${tokens.find((t) => t.id === id)?.label ?? ''}`, parts, id, { sheetId: sheet.id, tokenId: self });
+              if (!hit.length) useStore.setState({ error: `${a.label}: không có ai khác trong vùng.` });
+            },
+          });
+          break;
         }
         const save = a.save;
         const dc = resolveFeatureDc(save.dc, sheet);
@@ -369,7 +386,7 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
           casterTokenId: self,
           rangeFeet: a.rangeFeet ?? 0,
           onConfirm: (ids, aoeId) =>
-            ids.filter((id) => typeOk(tokens.find((t) => t.id === id), a.onlyTypes)).forEach((id) =>
+            ids.filter((id) => !(a.spareSelf && id === self) && typeOk(tokens.find((t) => t.id === id), a.onlyTypes)).forEach((id) =>
               send({
                 t: 'spellSave',
                 targetTokenId: id,
@@ -396,7 +413,7 @@ export function FeatureActions({ sheet, classKey, featureName, actions, targetId
         <button
           key={i}
           className="roll-btn sm"
-          title={[a.cost ? `tốn ${a.cost === 'action' ? 'action' : a.cost === 'bonus' ? 'bonus action' : 'reaction'}` : '', featureActionDice(a, sheet, classKey) ? featureActionDice(a, sheet, classKey) + (a.type ? ` ${a.type}` : '') : '', a.summon ? `AC ${resolveFeatureNumber(a.summon.ac, sheet, classKey)}, HP ${resolveFeatureNumber(a.summon.hp, sheet, classKey)}` : '', a.save ? `${a.save.ability.toUpperCase()} save DC ${resolveFeatureDc(a.save.dc, sheet)}` : ''].filter(Boolean).join(' · ')}
+          title={[a.cost ? `tốn ${a.cost === 'action' ? 'action' : a.cost === 'bonus' ? 'bonus action' : 'reaction'}` : '', featureActionDice(a, sheet, classKey) ? featureActionDice(a, sheet, classKey) + ((a.unarmedType ? passiveUnarmedDie(sheet)?.type : undefined) ?? a.type ? ` ${(a.unarmedType ? passiveUnarmedDie(sheet)?.type : undefined) ?? a.type}` : '') : '', a.summon ? `AC ${resolveFeatureNumber(a.summon.ac, sheet, classKey)}, HP ${resolveFeatureNumber(a.summon.hp, sheet, classKey)}` : '', a.save ? `${a.save.ability.toUpperCase()} save DC ${resolveFeatureDc(a.save.dc, sheet)}` : ''].filter(Boolean).join(' · ')}
           onClick={() => run(a)}
         >
           {a.kind === 'form' ? ((sheet.activeForm ?? '').toLowerCase() === (a.form ?? '').toLowerCase() ? '◉' : '○') : a.kind === 'surge' ? '⚡' : a.kind === 'poolHeal' ? '✚' : a.kind === 'attack' ? '⚔' : a.kind === 'aoe' ? '🔺' : a.kind === 'zone' ? '🌀' : a.kind === 'save' ? '🎯' : a.kind === 'heal' || a.kind === 'drain' ? '✚' : a.kind === 'tempHp' || a.kind === 'stealTempHp' ? '🛡' : a.kind === 'summon' ? '👼' : '✦'} {a.label}

@@ -415,6 +415,10 @@ export interface CharacterSheet {
   featureChoices?: Record<string, string>;
   /** Options learned for features that teach only some of their list, by feature id: button labels. */
   featurePicks?: Record<string, string[]>;
+  /** Counters some features keep (a stack that builds during a fight), by feature id. */
+  featureCounters?: Record<string, number>;
+  /** When a counter last grew from each source ("<featureId>:attack" → turn key), so it grows once per turn. */
+  featureCounterMarks?: Record<string, string>;
   /** What the sheet is for the table: a player character (default), a companion the DM runs
    *  alongside the party, or an NPC. DM-set; drives grouping in the DM's sheet list. */
   kind?: SheetKind;
