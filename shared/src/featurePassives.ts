@@ -281,6 +281,23 @@ export function effectActive(effects: ActiveEffect[] | undefined, names: string[
   return (effects ?? []).some((e) => want.has((e.name ?? '').trim().toLowerCase()));
 }
 
+/** Why a feature button can't be used right now (its `while…` conditions), or null when it can. */
+export function featureActionBlocked(
+  a: Pick<FeatureAction, 'whileEffect' | 'whileRaging' | 'whileCounter' | 'whileForm' | 'atZeroHp' | 'kind' | 'form'>,
+  sheet: CharacterSheet,
+  selfEffects: ActiveEffect[] | undefined,
+): string | null {
+  // a form button can always take the character out of the form it is in
+  if (a.kind === 'form' && a.form && (sheet.activeForm ?? '').toLowerCase() === a.form.toLowerCase()) return null;
+  if (a.atZeroHp && (sheet.currentHp > 0 || sheet.deathSaves?.dead)) return 'chỉ dùng được khi vừa về 0 HP (chưa chết)';
+  if (a.whileRaging && !sheet.raging) return 'chỉ dùng được khi đang Rage';
+  if (a.whileCounter && (sheet.featureCounters?.[a.whileCounter.id] ?? 0) < a.whileCounter.min)
+    return `cần ${a.whileCounter.label ?? 'bộ đếm'} ≥ ${a.whileCounter.min} (đang ${sheet.featureCounters?.[a.whileCounter.id] ?? 0})`;
+  if (a.whileForm && !formOk(sheet, a.whileForm)) return a.whileForm === '*' ? 'chỉ dùng được khi đang ở một hình dạng' : `chỉ dùng được trong hình ${a.whileForm}`;
+  if (a.whileEffect?.length && !effectActive(selfEffects, a.whileEffect)) return `chỉ dùng được khi đang có ${a.whileEffect.join(' / ')}`;
+  return null;
+}
+
 /** A feat from the DM's local data: the picker entry plus optional mechanics (like a subclass feature). */
 export interface LocalFeatDef extends FeatDef {
   passive?: FeaturePassive;

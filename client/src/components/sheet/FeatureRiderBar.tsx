@@ -137,8 +137,8 @@ export function FeatureRiderBar({ sheet, commit }: { sheet: CharacterSheet; comm
             );
           }
           const on = armed.has(r.id);
-          const needs = r.rider.whileEffect?.length ? r.rider.whileEffect.join(' / ') : '';
-          const blocked = !!needs && !effectActive(selfEffects, r.rider.whileEffect);
+          const needs = [r.rider.whileEffect?.length ? r.rider.whileEffect.join(' / ') : '', r.rider.whileRaging ? 'Rage' : ''].filter(Boolean).join(' + ');
+          const blocked = (!!r.rider.whileEffect?.length && !effectActive(selfEffects, r.rider.whileEffect)) || (!!r.rider.whileRaging && !sheet.raging);
           return (
             <button
               key={r.id}
@@ -146,7 +146,7 @@ export function FeatureRiderBar({ sheet, commit }: { sheet: CharacterSheet; comm
               disabled={blocked && !on}
               title={
                 blocked
-                  ? `Chỉ bật được khi đang có ${needs} (bấm nút điệu / tư thế đó trước)${on ? ' — đang bật nhưng không cộng vào đòn; bấm để tắt' : ''}`
+                  ? `Chỉ bật được khi đang có ${needs} (bấm Rage / nút điệu / tư thế đó trước)${on ? ' — đang bật nhưng không cộng vào đòn; bấm để tắt' : ''}`
                   : `Năng lực, 1 lần/lượt: bật trước khi tung ${cond}${r.rider.spendsUse ? ' (tốn 1 lượt dùng)' : ''}${needs ? ` · cần ${needs}` : ''}`
               }
               onClick={() => toggleFeat(r.id, r.featureId, r.rider.spendsUse, r.rider.spendsPactSlot, r.rider.group)}

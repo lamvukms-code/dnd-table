@@ -31,8 +31,16 @@ export interface FeatureAction {
    *  character's token gets its Speed again as movement this turn. */
   dash?: boolean;
   /** Usable only while the character's own token carries an effect of one of these names (a dance,
-   *  a stance); the DM is asked instead of refused. */
+   *  a stance). Like the other `while…` conditions, the button is greyed out until it holds. */
   whileEffect?: string[];
+  /** Usable only while the character is raging. */
+  whileRaging?: boolean;
+  /** Usable only while a feature counter is at least `min` (`label` names it in the reason). */
+  whileCounter?: { id: string; min: number; label?: string };
+  /** Usable only in this form (`sheet.activeForm`; '*' = any form). */
+  whileForm?: string;
+  /** Usable only while the character is at 0 HP and not dead ("when you drop to 0 HP…"). */
+  atZeroHp?: boolean;
   /** Spend one use of the feature's own `uses` pool (default true when the feature has one). */
   spendsUse?: boolean;
   /** 'self' = the character's own token; default the sheet's current target. */

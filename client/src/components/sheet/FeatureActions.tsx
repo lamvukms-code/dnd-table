@@ -13,7 +13,7 @@ import {
   byLevel,
   classLevelOf,
   buildFeatureEffect,
-  effectActive,
+  featureActionBlocked,
   defaultAnchor,
   featureActionDice,
   parseArea,
@@ -187,10 +187,9 @@ export function FeatureActions({ sheet, info, classKey, featureName, actions, ta
       }
     }
     // a button that belongs to a dance / stance: only while its effect is on the character's token
-    if (a.whileEffect?.length && !effectActive(tokens.find((t) => t.id === self)?.effects, a.whileEffect)) {
-      const why = `chỉ dùng được khi đang có ${a.whileEffect.join(' / ')}`;
-      if (!useStore.getState().isDm()) return useStore.setState({ error: `${a.label}: ${why}.` });
-      if (!window.confirm(`${a.label}: ${why}. Vẫn dùng?`)) return;
+    {
+      const why = featureActionBlocked(a, sheet, tokens.find((t) => t.id === self)?.effects);
+      if (why) return useStore.setState({ error: `${a.label}: ${why}.` });
     }
     if (a.dash && !self) return useStore.setState({ error: 'Nhân vật chưa có token trên bản đồ.' });
     // once per turn for a group of buttons (in combat)
@@ -494,10 +493,13 @@ export function FeatureActions({ sheet, info, classKey, featureName, actions, ta
       {actions.map((a, i) => {
         const meta = [a.cost ? `tốn ${a.cost === 'action' ? 'action' : a.cost === 'bonus' ? 'bonus action' : 'reaction'}` : '', featureActionDice(a, sheet, classKey) ? featureActionDice(a, sheet, classKey) + ((a.unarmedType ? passiveUnarmedDie(sheet)?.type : undefined) ?? a.type ? ` ${(a.unarmedType ? passiveUnarmedDie(sheet)?.type : undefined) ?? a.type}` : '') : '', a.summon ? `AC ${resolveFeatureNumber(a.summon.ac, sheet, classKey)}, HP ${resolveFeatureNumber(a.summon.hp, sheet, classKey)}` : '', a.save ? `${a.save.ability.toUpperCase()} save DC ${resolveFeatureDc(a.save.dc, sheet)}` : ''].filter(Boolean).join(' · ');
         const text = info?.(a);
+        // a button whose condition doesn't hold (rage, a counter, a form, a dance) is greyed out
+        const blocked = featureActionBlocked(a, sheet, tokens.find((t) => t.id === sheet.tokenId)?.effects);
         return (
-        <HoverPop key={i} content={text || meta ? (<>{text && <div>{text}</div>}{meta && <div className="hover-pop-meta">{meta}</div>}</>) : null}>
+        <HoverPop key={i} content={text || meta || blocked ? (<>{blocked && <div className="hover-pop-meta">⛔ {blocked}</div>}{text && <div>{text}</div>}{meta && <div className="hover-pop-meta">{meta}</div>}</>) : null}>
         <button
           className="roll-btn sm"
+          disabled={!!blocked}
           onClick={() => run(a)}
         >
           {a.kind === 'form' ? ((sheet.activeForm ?? '').toLowerCase() === (a.form ?? '').toLowerCase() ? '◉' : '○') : a.kind === 'surge' ? '⚡' : a.kind === 'poolHeal' ? '✚' : a.kind === 'attack' ? '⚔' : a.kind === 'aoe' ? '🔺' : a.kind === 'zone' ? '🌀' : a.kind === 'save' ? '🎯' : a.kind === 'heal' || a.kind === 'drain' ? '✚' : a.kind === 'tempHp' || a.kind === 'stealTempHp' ? '🛡' : a.kind === 'summon' ? '👼' : '✦'} {a.label}
