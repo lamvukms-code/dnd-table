@@ -69,6 +69,10 @@ import {
   passiveHas,
   passiveReactions,
   passiveSaveAdvantage,
+  passiveSaveAdvantageVs,
+  passiveConditionImmunities,
+  passiveFlagSource,
+  passiveMadnessAdvantage,
   passiveCheckFloor,
   exploredMark,
   auraSaveBonusFor,
@@ -589,7 +593,8 @@ export class Room {
       let failed = true;
       let note = '';
       if (o.save) {
-        const s = this.rollTokenSave(target, o.save.ability, o.save.dc);
+        // the condition it would inflict (Topple → prone): a trait may give advantage against it
+        const s = this.rollTokenSave(target, o.save.ability, o.save.dc, false, o.effect?.condition ?? o.extraEffect?.condition);
         failed = !s.pass;
         note = ` · ${o.save.ability.toUpperCase()} save ${s.total} vs DC ${o.save.dc}${s.modeNote} — ${s.pass ? 'đỗ' : 'TRƯỢT'}`;
       }
@@ -1548,8 +1553,13 @@ export class Room {
     // the moon: another ability, advantage / disadvantage, an automatic success, another outcome
     const mm = moonMadnessSave(this.state.moon?.key, this.moonSubject(tk), this.moonLightAt(tk), this.effectiveDefenses(tk)?.resistances ?? []);
     const ab: Ability = mm.ability ?? 'wis';
+    // a trait: advantage on madness saves while a given moon is up (cancels the moon's disadvantage)
+    const traitAdv = passiveMadnessAdvantage(sheet, this.state.moon?.key) ?? passiveMadnessAdvantage(sheet, this.state.moon2?.key);
+    if (traitAdv) mm.why.push(traitAdv);
+    const mode: RollMode =
+      traitAdv ? (mm.mode === 'disadvantage' ? 'normal' : 'advantage') : mm.mode;
     this.inMadnessSave++;
-    const rolled = mm.autoPass ? { d20: 20, total: 99, pass: true, bonus: 0, modeNote: ` (tự đạt: ${mm.autoPass})` } : this.rollTokenSave(tk, ab, dc - intMod, false, undefined, mm.mode === 'normal' ? undefined : mm.mode);
+    const rolled = mm.autoPass ? { d20: 20, total: 99, pass: true, bonus: 0, modeNote: ` (tự đạt: ${mm.autoPass})` } : this.rollTokenSave(tk, ab, dc - intMod, false, undefined, mode === 'normal' ? undefined : mode);
     this.inMadnessSave--;
     const { d20, total, pass, bonus } = rolled;
     const shown = total + intMod;
@@ -1960,7 +1970,10 @@ export class Room {
     // (close-range disadvantage) cancel each other like any 5e advantage/disadvantage
     const featAdv = this.incapacitated(token) ? null : passiveSaveAdvantage(sheet, ability);
     const mechAdv = mechanicSaveAdvantage(this.mechOf(token), { ability, magical, vsCondition }) ?? featAdv ?? undefined;
-    const vsAdv = !!vsCondition && !!token.effects?.some((e) => e.saveAdvantageVs?.includes(vsCondition));
+    const vsAdv =
+      !!vsCondition &&
+      (!!token.effects?.some((e) => e.saveAdvantageVs?.includes(vsCondition)) ||
+        (!this.incapacitated(token) && !!passiveSaveAdvantageVs(sheet, vsCondition)));
     const adv = forced === 'advantage' || effectSaveAdvantage(token.effects, ability) || !!mechAdv || vsAdv;
     // Sunlight Weakness & co. (light where it stands) and Aversion-style effects: disadvantage on its saves
     const lightDis = activeLightRules(this.mechOf(token), lightAt(this.state, token)).save;
@@ -3203,8 +3216,9 @@ export class Room {
   /** Condition immunities: an effect carrying a condition the creature is immune to never sticks. */
   private enforceConditionImmunity(): void {
     for (const t of this.state.tokens) {
-      if (!t.effects?.length || !t.statblock) continue;
-      const immune = immuneConditions(this.mechOf(t));
+      if (!t.effects?.length) continue;
+      // a monster's printed immunities, or a character's traits (a body that doesn't breathe…)
+      const immune = [...(t.statblock ? immuneConditions(this.mechOf(t)) : []), ...passiveConditionImmunities(this.linkedSheet(t))];
       if (!immune.length) continue;
       const blocked = t.effects.filter((e) => e.condition && immune.includes(e.condition));
       if (!blocked.length) continue;
@@ -3744,7 +3758,17 @@ export class Room {
           bonus = Math.max(ath, acr) + exhaustionPenalty(tk.exhaustion);
           skill = ath >= acr ? 'Athletics' : 'Acrobatics';
         }
-        const d20 = 1 + Math.floor(Math.random() * 20);
+        // traits: a slippery body escapes with advantage; a creature whose jaws hold it, with disadvantage
+        const advFrom = passiveFlagSource(sheet, 'escapeGrappleAdvantage');
+        const holderTk = eff.sourceTokenId ? this.state.tokens.find((t) => t.id === eff.sourceTokenId) : undefined;
+        const holderSheet = (holderTk && this.linkedSheet(holderTk)) || (eff.sourceSheetId ? this.state.sheets.find((x) => x.id === eff.sourceSheetId) : undefined);
+        const disFrom = passiveFlagSource(holderSheet, 'grappleHoldDisadvantage');
+        const r1 = 1 + Math.floor(Math.random() * 20);
+        const r2 = 1 + Math.floor(Math.random() * 20);
+        const mode: RollMode = advFrom && !disFrom ? 'advantage' : disFrom && !advFrom ? 'disadvantage' : 'normal';
+        const d20 = mode === 'advantage' ? Math.max(r1, r2) : mode === 'disadvantage' ? Math.min(r1, r2) : r1;
+        const modeNote =
+          mode === 'advantage' ? ` [lợi thế: ${advFrom}]` : mode === 'disadvantage' ? ` [bất lợi: ${disFrom}]` : advFrom && disFrom ? ' [lợi thế + bất lợi triệt tiêu]' : '';
         const total = d20 + bonus;
         const ok = total >= eff.escapeDc;
         if (ok && eff.engulfedBy) {
@@ -3757,8 +3781,8 @@ export class Room {
           ts: Date.now(),
           actorId: actor.id,
           actorName: actor.name,
-          label: `${tk.label} thoát ghì: ${skill} ${total} vs DC ${eff.escapeDc} — ${ok ? 'THOÁT' : 'vẫn bị ghì'}`,
-          result: externalRollResult('1d20', { total, faces: [d20] }),
+          label: `${tk.label} thoát ghì: ${skill} ${total} vs DC ${eff.escapeDc}${modeNote} — ${ok ? 'THOÁT' : 'vẫn bị ghì'}`,
+          result: externalRollResult(mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20', { total, faces: mode === 'normal' ? [d20] : [r1, r2], d20Natural: d20 }),
         });
         this.touch();
         break;

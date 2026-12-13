@@ -1024,6 +1024,7 @@ details summary { cursor: pointer; margin-bottom: 6px; color: var(--muted); }
 .skill-table tr:nth-child(even) { background: var(--panel-2); }
 .skill-table .st-abil { color: var(--muted); font-size: 10px; }
 .skill-table .st-name .st-en { color: var(--muted); font-size: 10px; }
+.skill-table .st-name .st-adv-note { color: var(--accent); font-size: 11px; font-weight: 700; cursor: help; }
 .skill-table input[type='checkbox'] { margin: 0; }
 
 /* drag trays (characters, bestiary, NPCs, clone): flyouts of the left tool column */

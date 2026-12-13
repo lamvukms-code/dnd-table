@@ -1751,9 +1751,22 @@ export function computeArmorClass(sheet: CharacterSheet): AcResult {
   else if (armor.armorCategory === 'heavy') dexPart = 0;
   // Defense fighting style: +1 AC while wearing armor
   const defense = hasStyle(sheet, 'defense') ? 1 : 0;
+  // a trait / feature: +N AC while wearing armor (armor bolted onto the body…)
+  let armored = 0;
+  const armoredFrom: string[] = [];
+  for (const p of activePassives(sheet)) {
+    if (p.passive.armoredAcBonus) {
+      armored += p.passive.armoredAcBonus;
+      armoredFrom.push(p.feature.name.replace(/\s*\(.*\)$/, ''));
+    }
+  }
   return {
-    ac: base + dexPart + shieldBonus + defense,
-    source: (shield ? `${armor.name} + khiên` : armor.name) + swap + (defense ? ' + Defense' : ''),
+    ac: base + dexPart + shieldBonus + defense + armored,
+    source:
+      (shield ? `${armor.name} + khiên` : armor.name) +
+      swap +
+      (defense ? ' + Defense' : '') +
+      (armored ? ` + ${armoredFrom.join(', ')}` : ''),
   };
 }
 

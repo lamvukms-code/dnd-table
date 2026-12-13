@@ -1,4 +1,4 @@
-import type { Ability, ActiveEffect, CharacterSheet, DamagePart, Defenses, SheetAction } from './types.js';
+import type { Ability, ActiveEffect, CharacterSheet, ConditionType, DamagePart, Defenses, SheetAction } from './types.js';
 import { emptyDefenses } from './types.js';
 import { classMechanicDefs, derivedSubclassFeatures, registerReplacingDefs, type SubclassFeatureDef } from './classFeatures.js';
 import { SRD_FEATS_DRAFT, type FeatDef } from './feats.draft.js';
@@ -25,6 +25,21 @@ export interface FeaturePassive {
   mediumArmorAbility?: Ability;
   /** AC can't be lower than this (an always-on barkskin). */
   acMin?: number;
+  /** +N AC while wearing armor (not unarmored). */
+  armoredAcBonus?: number;
+  /** Conditions that never stick on this creature (poisoned for a body that doesn't breathe…). */
+  conditionImmune?: ConditionType[];
+  /** Advantage on saves against these conditions (charmed, prone…). */
+  saveAdvantageVs?: ConditionType[];
+  /** Advantage on the check to escape a grapple. */
+  escapeGrappleAdvantage?: boolean;
+  /** A creature this one grapples has disadvantage on the check to escape. */
+  grappleHoldDisadvantage?: boolean;
+  /** Advantage on madness saves while one of these moons (moon keys) is up. */
+  madnessAdvantageMoons?: string[];
+  /** Situational advantage the app can't detect (tracking a marked target…): shown by the skill's roll
+   *  button as a reminder to roll with advantage. */
+  skillNotes?: { skill: string; note: string }[];
   resist?: string[];
   immune?: string[];
   /** Walking speed bonus; `lightArmorOnly`: only in light armor or none. */
@@ -731,6 +746,46 @@ export function passiveReactions(sheet: CharacterSheet): { featureId: string; na
 export function passiveSaveAdvantage(sheet: CharacterSheet | undefined, ability: Ability): string | null {
   if (!sheet) return null;
   const p = activePassives(sheet).find((x) => x.passive.saveAdvantage?.includes(ability));
+  return p ? p.feature.name : null;
+}
+
+/** The feature giving advantage on a save against this condition, if any. */
+export function passiveSaveAdvantageVs(sheet: CharacterSheet | undefined, condition: ConditionType | undefined): string | null {
+  if (!sheet || !condition) return null;
+  const p = activePassives(sheet).find((x) => x.passive.saveAdvantageVs?.includes(condition));
+  return p ? p.feature.name : null;
+}
+
+/** Reminders of situational advantage on this skill, as "Feature: note". */
+export function passiveSkillNotes(sheet: CharacterSheet | undefined, skill: string): string[] {
+  if (!sheet) return [];
+  const k = skill.toLowerCase();
+  return activePassives(sheet).flatMap((x) =>
+    (x.passive.skillNotes ?? []).filter((n) => n.skill.toLowerCase() === k).map((n) => `${x.feature.name.replace(/\s*\(.*\)$/, '')}: ${n.note}`),
+  );
+}
+
+/** Conditions the sheet's features make it immune to. */
+export function passiveConditionImmunities(sheet: CharacterSheet | undefined): ConditionType[] {
+  if (!sheet) return [];
+  return [...new Set(activePassives(sheet).flatMap((x) => x.passive.conditionImmune ?? []))];
+}
+
+/** The feature (name) that sets one of these yes/no passive flags, if any. */
+export function passiveFlagSource(
+  sheet: CharacterSheet | undefined,
+  flag: 'escapeGrappleAdvantage' | 'grappleHoldDisadvantage',
+): string | null {
+  if (!sheet) return null;
+  const p = activePassives(sheet).find((x) => x.passive[flag]);
+  return p ? p.feature.name : null;
+}
+
+/** The feature giving advantage on madness saves while this moon is up, if any. */
+export function passiveMadnessAdvantage(sheet: CharacterSheet | undefined, moonKey: string | undefined | null): string | null {
+  if (!sheet || !moonKey) return null;
+  const k = moonKey.toLowerCase();
+  const p = activePassives(sheet).find((x) => x.passive.madnessAdvantageMoons?.some((m) => m.toLowerCase() === k));
   return p ? p.feature.name : null;
 }
 

@@ -142,7 +142,7 @@ import { SneakStealChips, StrikeChips } from './sheet/StrikeChips.js';
 import { ArcaneRecoveryPanel, MetamagicBar, SorcererPanel, SpellbookBar, WildShapePanel, type ScribeMode } from './sheet/CasterFeatures.js';
 import { openCharacterBuilder, useCharacterBuilder } from '../characterBuilder.js';
 import { passiveFreeCast, poolFreeCast, counterFeatures, counterMax, countersOnRage } from '@dnd-table/shared';
-import { auraSaveBonusFor, classLevelOf, combineRollModes, conditionRollMode, edgeFeet, tokenConditions, passiveCheckFloor, passiveHas, passiveSaveAdvantage, tokenSpan } from '@dnd-table/shared';
+import { auraSaveBonusFor, classLevelOf, combineRollModes, conditionRollMode, edgeFeet, tokenConditions, passiveCheckFloor, passiveHas, passiveSaveAdvantage, passiveSkillNotes, tokenSpan } from '@dnd-table/shared';
 import { canCastAsRitual, isSpellbookSpell, scribeSpell, sorcererLevel, spellbookCounts, wizardLevel } from '@dnd-table/shared';
 import { afterShots, canFire, coverDexSaveBonus, exhaustionPenalty, expendJaegerMomentum, attackKindOf, featFeatureDefs, featureAttackMod, jaegerLevel } from '@dnd-table/shared';
 
@@ -3127,6 +3127,7 @@ function SkillsTab({ draft, commit }: EditorCtx) {
             const prof = draft.skillProficiencies.includes(sk);
             const exp = draft.skillExpertise.includes(sk);
             const bonus = skillBonus(draft, sk);
+            const notes = passiveSkillNotes(draft, sk);
             return (
               <tr key={sk}>
                 <td className="st-abil">{ABILITY_LABEL[ability]}</td>
@@ -3146,6 +3147,11 @@ function SkillsTab({ draft, commit }: EditorCtx) {
                 </td>
                 <td className="st-name">
                   {SKILL_LABEL_VI[sk] ?? sk} <span className="st-en">{sk}</span>
+                  {notes.length > 0 && (
+                    <span className="st-adv-note" title={`Lợi thế theo tình huống (đúng tình huống thì chọn "Lợi thế" ở trên rồi tung):\n${notes.join('\n')}`}>
+                      {' '}▲?
+                    </span>
+                  )}
                 </td>
                 <td>
                   <button className="roll-btn sm" onClick={() => rollSkill(sk, bonus)}>
