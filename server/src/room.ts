@@ -304,6 +304,7 @@ export class Room {
             });
           }
           syncSceneAliases(migrated);
+          pruneInitiative(migrated); // entries left behind by a token that no longer exists
           return migrated;
         }
         console.warn(`Room schema ${raw.version} unsupported; starting fresh.`);
@@ -4683,6 +4684,8 @@ export class Room {
           this.state.activeSceneId = this.state.scenes[0].id;
         }
         syncSceneAliases(this.state);
+        // the deleted scene's tokens leave the initiative too (a stale second entry otherwise)
+        if (pruneInitiative(this.state)) this.syncTurnAnchors();
         this.touch();
         break;
       }
@@ -6240,6 +6243,21 @@ function forceD20Value(result: RollResult, natural: number): RollResult {
     total: result.total + (natural - result.d20.natural),
     d20: { natural, isCrit: natural === 20, isFumble: natural === 1 },
   };
+}
+
+/** Drop initiative entries whose token is gone from every scene (a deleted scene, a hand-edited
+ *  room file). Entries with no token (typed in by the DM) stay. Returns whether any were dropped. */
+export function pruneInitiative(state: RoomState): boolean {
+  const init = state.initiative;
+  const alive = new Set((state.scenes ?? []).flatMap((sc) => sc.tokens.map((t) => t.id)));
+  const keep = init.entries.filter((e) => !e.tokenId || alive.has(e.tokenId));
+  if (keep.length === init.entries.length) return false;
+  const goneDone = init.entries.filter((e) => e.tokenId && !alive.has(e.tokenId) && e.hasGone).length;
+  init.entries = keep;
+  if (init.running) init.turnIndex = Math.max(0, init.turnIndex - goneDone);
+  if (init.entries.length === 0) init.running = false;
+  markActive(init); // if the active entry went, the next one takes the turn
+  return true;
 }
 
 // Rotation model: entries[0] is the active combatant; ending a turn moves the

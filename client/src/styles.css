@@ -1765,8 +1765,6 @@ details summary { cursor: pointer; margin-bottom: 6px; color: var(--muted); }
 .cs-mc-class { border-left: 2px solid var(--line); padding-left: 8px; margin: 2px 0 2px 22px; }
 .cs-mc-head { font-size: 13px; }
 
-/* DM: keep the "Bản đồ & cảnh" summary from covering the initiative buttons */
-.ib-row.has-toolbar { padding-right: 190px; }
 
 /* stat block actions: show the full description instead of one clipped line */
 .sb-act { flex-wrap: wrap; align-items: baseline; row-gap: 2px; }
@@ -2366,6 +2364,11 @@ label.tp-row > input, label.tp-row > select { flex: 1; min-width: 0; }
 .moon-chip:not(.up) .moon-name { display: none; }
 @media (max-width: 1799px) { .light-chip select { max-width: 22px; padding: 2px 0; } }
 .init-bar { min-width: min(420px, 100%); }
+/* The order itself never shrinks to nothing (it used to reach 0 px on the DM's 1440–1680 px
+   screens: the turn buttons took the room and only the buttons were left). The DM's pill, with
+   its turn buttons, needs more width; short of that it drops to its own full-width row. */
+.ib-track { min-width: min(300px, 100%); }
+.init-bar:has(.ib-row.has-toolbar) { min-width: min(760px, 100%); }
 /* token inspector along the bottom of the map (the band that is otherwise empty): it spans from the
    left panel (scenario / lookup, --left-panel) to the sheet (--sheet-right) and flows into columns */
 .inspector.sbx.dock-bottom {
