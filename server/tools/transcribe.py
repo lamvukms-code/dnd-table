@@ -106,8 +106,12 @@ def hotword_text(groups: list[dict]) -> str:
 
 
 def load_jobs(folder: str) -> tuple[list[dict], str | None]:
-    """[{file, speaker, offset, scale}] — offset/scale map file seconds onto video seconds."""
-    mf = os.path.join(folder, "tracks", "tracks.json")
+    """[{file, speaker, offset, scale}] — offset/scale map file seconds onto video seconds.
+    tracks/discord.json (written by the clean mix when the Discord bot recorded the same session:
+    every person, absolute paths) wins over the browser-mic tracks.json."""
+    mf = os.path.join(folder, "tracks", "discord.json")
+    if not os.path.exists(mf):
+        mf = os.path.join(folder, "tracks", "tracks.json")
     if os.path.exists(mf):
         with open(mf, encoding="utf-8") as f:
             m = json.load(f)
@@ -229,7 +233,9 @@ def main() -> int:
     md = [
         "# Lời thoại buổi chơi",
         "",
-        "Chép tự động bằng Whisper từ mic riêng của từng người; giờ tính từ đầu video (cùng mốc với nhat-ky.txt).",
+        "Chép tự động bằng Whisper từ mic riêng của từng người"
+        + (" (track bot Discord)" if os.path.exists(os.path.join(folder, "tracks", "discord.json")) else "")
+        + "; giờ tính từ đầu video (cùng mốc với nhat-ky.txt).",
         "Có thể sai tên riêng / thuật ngữ; câu trùng giờ là hai người nói chồng lên nhau.",
         "",
     ]

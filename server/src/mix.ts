@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import type { TracksManifest } from './recordings.js';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join } from 'node:path';
+import type { TrackInfo, TracksManifest } from './recordings.js';
 
 /**
  * Build the "clean" version of a recorded session from its per-person tracks (see recordings.ts):
@@ -26,6 +26,10 @@ export const CLEAN_FILTER = 'highpass=f=80,afftdn=nr=12:nf=-45:tn=1,dynaudnorm=f
  * browser). Cleaned and levelled harder than a track (phone voices come in quiet and narrow), then
  * ducked whenever a tracked voice is talking, because those voices are in it too, a little late
  * (Discord's delay) — mixing both would sound doubled.
+ * This works for the browser-mic tracks because they reach the mix BEFORE their copy in the video
+ * sound, so the duck is already down. Discord's tracks arrive ~70 ms AFTER it: each word's start
+ * leaked through and the DM echoed (heard 14/12/2026). So when the Discord bot (DndTable-recorder) recorded the same session, its per-person tracks are used
+ * instead and the video's sound is dropped altogether (see findDiscordRecording).
  */
 export const ROOM_FILTER = 'highpass=f=100,afftdn=nr=10:nf=-40:tn=1,dynaudnorm=f=250:g=11:p=0.85:m=12';
 export const ROOM_DUCK = 'sidechaincompress=threshold=0.015:ratio=12:attack=10:release=450:makeup=1';
@@ -39,12 +43,15 @@ export function tempoFix(fileSec: number, startMs: number, endMs: number): numbe
   return Math.abs(r - 1) < 0.00002 ? null : r; // under 20 ppm (~0.3 s in 4 h): not worth a resample
 }
 
+/** A track's file: relative to the session's tracks/ folder, or absolute (Discord bot tracks). */
+export const trackPath = (folder: string, file: string) => (isAbsolute(file) ? file : join(folder, 'tracks', file));
+
 export function buildMixArgs(folder: string, m: TracksManifest, durations: number[], videoSec = 0, videoAudio = false): string[] {
   const args = ['-y', '-hide_banner', '-nostats'];
   const hasVideo = !!m.video && existsSync(join(folder, m.video));
   if (hasVideo) args.push('-i', join(folder, m.video!));
   const first = hasVideo ? 1 : 0;
-  m.tracks.forEach((t) => args.push('-i', join(folder, 'tracks', t.file)));
+  m.tracks.forEach((t) => args.push('-i', trackPath(folder, t.file)));
   const chains = m.tracks.map((t, i) => {
     const f: string[] = ['aresample=48000', 'aformat=channel_layouts=mono'];
     const tempo = tempoFix(durations[i] ?? 0, t.startMs, t.endMs);
@@ -116,20 +123,111 @@ export async function mediaSeconds(file: string): Promise<number> {
   return d ? Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) : 0;
 }
 
-/** Mix a session folder's tracks; writes `tracks/mix.log`. Null when there is nothing to mix. */
-export async function mixSession(folder: string): Promise<{ ok: boolean; out?: string; note: string } | null> {
+/** A Discord bot recording (`<RECORDINGS_DIR>/<date time> discord[ (n)]/tracks/tracks.json`). */
+export interface DiscordRecording {
+  folder: string;
+  /** Tracks with absolute file paths, labels renamed by ten-discord.json. */
+  tracks: TrackInfo[];
+  /** The bot is still recording: it rewrites tracks.json every 30 s until /dung. */
+  active: boolean;
+}
+
+/** Discord name → table name, `<RECORDINGS_DIR>/ten-discord.json`: { "discord:<user id>" | "<Discord name>": "name" }. */
+export function discordNames(base: string): Record<string, string> {
+  try {
+    return JSON.parse(readFileSync(join(base, 'ten-discord.json'), 'utf8')) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+const ACTIVE_MS = 75_000;
+
+/**
+ * The Discord bot recording that overlaps a session the most (≥ 1 minute), from the folders next to
+ * it. `endMs`: when the session's video stopped (defaults to its last track's end).
+ */
+export function findDiscordRecording(folder: string, m: TracksManifest, endMs?: number, now = Date.now()): DiscordRecording | null {
+  const base = dirname(folder);
+  const end = endMs ?? Math.max(m.since, ...m.tracks.map((t) => t.endMs));
+  const names = discordNames(base);
+  let best: { rec: DiscordRecording; overlap: number } | null = null;
+  let dirs: string[] = [];
+  try {
+    dirs = readdirSync(base).filter((d) => / discord( \(\d+\))?$/.test(d));
+  } catch {
+    return null;
+  }
+  for (const d of dirs) {
+    const mf = join(base, d, 'tracks', 'tracks.json');
+    let dm: TracksManifest & { source?: string };
+    try {
+      dm = JSON.parse(readFileSync(mf, 'utf8')) as TracksManifest & { source?: string };
+    } catch {
+      continue;
+    }
+    const tracks = (dm.tracks ?? []).filter((t) => t.bytes > 0 && existsSync(join(base, d, 'tracks', t.file)));
+    if (dm.source !== 'discord' || !tracks.length) continue;
+    const dStart = Math.min(...tracks.map((t) => t.startMs));
+    const dEnd = Math.max(...tracks.map((t) => t.endMs));
+    const overlap = Math.min(end, dEnd) - Math.max(m.since, dStart);
+    if (overlap < 60_000 || (best && overlap <= best.overlap)) continue;
+    const active = now - statSync(mf).mtimeMs < ACTIVE_MS;
+    best = {
+      overlap,
+      rec: {
+        folder: join(base, d),
+        active,
+        tracks: tracks.map((t) => ({ ...t, file: join(base, d, 'tracks', t.file), label: names[t.participantId] ?? names[t.label] ?? t.label })),
+      },
+    };
+  }
+  return best?.rec ?? null;
+}
+
+/** Wait (polling) while the overlapping Discord recording is still going; gives up after maxMs. */
+export async function waitForDiscord(folder: string, m: TracksManifest, endMs: number, maxMs = 30 * 60_000, pollMs = 20_000): Promise<DiscordRecording | null> {
+  const t0 = Date.now();
+  let d = findDiscordRecording(folder, m, endMs);
+  while (d?.active && Date.now() - t0 < maxMs) {
+    await new Promise((r) => setTimeout(r, pollMs));
+    d = findDiscordRecording(folder, m, endMs);
+  }
+  return d;
+}
+
+/** Which tracks go into the mix: a finished Discord recording's (everyone, no video sound), else the session's own. */
+export function mixTracks(app: TracksManifest, discord: DiscordRecording | null | undefined): TracksManifest {
+  return discord && !discord.active ? { since: app.since, video: app.video, tracks: discord.tracks } : app;
+}
+
+/**
+ * Mix a session folder's tracks; writes `tracks/mix.log`. Null when there is nothing to mix.
+ * With a finished Discord bot recording of the same time, its tracks are mixed instead (no video
+ * sound) and listed in `tracks/discord.json` for the transcript.
+ */
+export async function mixSession(folder: string, discord?: DiscordRecording | null, manifest?: TracksManifest): Promise<{ ok: boolean; out?: string; note: string } | null> {
   const mf = join(folder, 'tracks', 'tracks.json');
-  if (!existsSync(mf)) return null;
-  const m = JSON.parse(readFileSync(mf, 'utf8')) as TracksManifest;
-  if (!m.tracks.length) return null;
-  const durations = await Promise.all(m.tracks.map((t) => mediaSeconds(join(folder, 'tracks', t.file))));
-  const videoSec = m.video && existsSync(join(folder, m.video)) ? await mediaSeconds(join(folder, m.video)) : 0;
-  const videoAudio = videoSec > 0 && process.env.MIX_ROOM_AUDIO !== 'off' && (await hasAudioStream(join(folder, m.video!)));
+  // the server passes the manifest (a session with no browser mic has no tracks.json but may have Discord tracks)
+  if (!manifest && !existsSync(mf)) return null;
+  const app = manifest ?? (JSON.parse(readFileSync(mf, 'utf8')) as TracksManifest);
+  mkdirSync(join(folder, 'tracks'), { recursive: true });
+  const videoSec = app.video && existsSync(join(folder, app.video)) ? await mediaSeconds(join(folder, app.video)) : 0;
+  if (discord === undefined && process.env.MIX_DISCORD !== 'off') discord = findDiscordRecording(folder, app, videoSec > 0 ? app.since + videoSec * 1000 : undefined);
+  const useDiscord = !!discord && !discord.active;
+  if (!useDiscord && !app.tracks.length) return null;
+  const videoAudio = !useDiscord && videoSec > 0 && process.env.MIX_ROOM_AUDIO !== 'off' && (await hasAudioStream(join(folder, app.video!)));
+  const m = mixTracks(app, discord);
+  if (useDiscord) writeFileSync(join(folder, 'tracks', 'discord.json'), JSON.stringify({ ...m, source: 'discord', from: discord!.folder }, null, 1));
+  const durations = await Promise.all(m.tracks.map((t) => mediaSeconds(trackPath(folder, t.file))));
   const args = buildMixArgs(folder, m, durations, videoSec, videoAudio);
   const t0 = Date.now();
   const { code, err } = await run(FFMPEG, args);
   const lines = [
     `Dựng tiếng sạch — ${new Date().toISOString()}`,
+    useDiscord
+      ? `Nguồn: ${m.tracks.length} track bot Discord (${discord!.folder}), bỏ tiếng gốc của video`
+      : `Nguồn: ${m.tracks.length} track trong app${videoAudio ? ' + tiếng gốc của video (nén khi có người nói)' : ''}${discord?.active ? ' — bot Discord vẫn đang ghi, chưa dùng được' : ''}`,
     `ffmpeg ${args.map((a) => (/\s|;|\|/.test(a) ? `"${a}"` : a)).join(' ')}`,
     `Độ dài track (giây): ${m.tracks.map((t, i) => `${t.file}=${durations[i].toFixed(1)}`).join(', ')}`,
     `Kết quả: ${code === 0 ? 'OK' : `lỗi (mã ${code})`} sau ${((Date.now() - t0) / 1000).toFixed(0)} giây`,
@@ -142,5 +240,5 @@ export async function mixSession(folder: string): Promise<{ ok: boolean; out?: s
     return { ok: false, note: missing ? 'Không tìm thấy ffmpeg (cài ffmpeg hoặc đặt FFMPEG_PATH)' : 'ffmpeg báo lỗi, xem tracks/mix.log' };
   }
   const out = m.video ? join(folder, 'buoi-choi-ban-dung.mp4') : join(folder, 'tieng-sach.m4a');
-  return { ok: true, out, note: `${m.tracks.length} track${videoAudio ? ' + tiếng Discord' : ''}` };
+  return { ok: true, out, note: useDiscord ? `${m.tracks.length} track Discord` : `${m.tracks.length} track${videoAudio ? ' + tiếng Discord' : ''}` };
 }

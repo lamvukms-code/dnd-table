@@ -11,7 +11,7 @@ import { clientIp, isDmOnlyMapPath, isScenarioFileName, rateLimit, RateLimiter, 
 import { accessConfigFromEnv, AuthIds, isDmAuth, makeAuthResolver, type TableAuth } from './accessAuth.js';
 import { Recordings, type TracksManifest } from './recordings.js';
 import * as soundboard from './soundboard.js';
-import { mixSession } from './mix.js';
+import { findDiscordRecording, mixSession, waitForDiscord } from './mix.js';
 import { queueTranscribe, transcribeEnabled } from './transcribe.js';
 import { writeSessionNames } from './glossary.js';
 import {
@@ -416,9 +416,16 @@ app.post('/recordings/track/:id/stop', (req, res) => {
 
 /** After a recording's tracks are in: build the denoised mix in the background (ffmpeg). */
 async function buildCleanMix(folder: string, manifest: TracksManifest): Promise<void> {
-  if (manifest.tracks.length) {
-    console.log(`mixing ${manifest.tracks.length} track(s): ${folder}`);
-    const r = await mixSession(folder).catch((e: unknown) => ({ ok: false, note: String(e) }));
+  // The Discord bot (separate /ghi … /dung) usually stops after the video: wait for its tracks.
+  let discord = process.env.MIX_DISCORD === 'off' ? null : findDiscordRecording(folder, manifest, Date.now());
+  if (discord?.active) {
+    room.announce('🎚 Chờ bot Discord dừng ghi (/dung) để dựng bản tiếng sạch từ track Discord');
+    broadcastState();
+    discord = await waitForDiscord(folder, manifest, Date.now());
+  }
+  if (manifest.tracks.length || discord) {
+    console.log(`mixing ${discord && !discord.active ? `${discord.tracks.length} Discord` : manifest.tracks.length} track(s): ${folder}`);
+    const r = await mixSession(folder, discord, manifest).catch((e: unknown) => ({ ok: false, note: String(e) }));
     if (r) {
       console.log(r.ok ? `clean mix ready: ${'out' in r ? r.out : folder}` : `clean mix failed: ${r.note}`);
       room.announce(r.ok ? `🎚 Đã dựng xong bản tiếng sạch (${r.note})` : `🎚 Chưa dựng được bản tiếng sạch: ${r.note}`);

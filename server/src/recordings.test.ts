@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RollLogEntry } from '@dnd-table/shared';
 import { Recordings, TRACK_GRACE_MS, type TracksManifest } from './recordings.js';
-import { CLEAN_FILTER, ROOM_DUCK, ROOM_FILTER, buildMixArgs, tempoFix } from './mix.js';
+import { CLEAN_FILTER, ROOM_DUCK, ROOM_FILTER, buildMixArgs, findDiscordRecording, mixTracks, tempoFix } from './mix.js';
 
 const dirs = () => {
   const root = mkdtempSync(join(tmpdir(), 'dnd-rec-'));
@@ -163,6 +163,60 @@ describe('clean mix with the Discord sound', () => {
     expect(g).toContain(`[room0][sc]${ROOM_DUCK}[room]`);
     expect(g).toContain('[voices][room]amix=inputs=2');
     expect(graph(false)).not.toContain('[0:a]');
+  });
+});
+
+describe('clean mix from the Discord bot (no echo, 14/12/2026)', () => {
+  const app: TracksManifest = {
+    since: 1_000_000,
+    video: 'v.webm',
+    tracks: [
+      { file: '01-DM.webm', participantId: 'dm', label: 'DM', startMs: 1_000_500, endMs: 4_600_000, bytes: 9 },
+      { file: '02-Ana.webm', participantId: 'p1', label: 'Ana Ivan', startMs: 1_002_000, endMs: 4_600_000, bytes: 9 },
+    ],
+  };
+
+  it('keeps the browser-mic tracks as they are when there is no Discord recording', () => {
+    expect(mixTracks(app, null).tracks.map((t) => t.label)).toEqual(['DM', 'Ana Ivan']);
+  });
+
+  it('finds the Discord bot recording of the same session, renames its people, and uses it instead', () => {
+    const base = mkdtempSync(join(tmpdir(), 'dnd-rec-'));
+    const session = join(base, '2026-12-13 20h52');
+    mkdirSync(join(session, 'tracks'), { recursive: true });
+    const bot = (name: string, since: number, users: [string, string][], ageMs: number) => {
+      const d = join(base, name, 'tracks');
+      mkdirSync(d, { recursive: true });
+      const tracks = users.map(([id, label], i) => {
+        writeFileSync(join(d, `0${i + 1}-${label}.ogg`), 'x');
+        return { file: `0${i + 1}-${label}.ogg`, participantId: `discord:${id}`, label, startMs: since + 500, endMs: since + 3_500_000, bytes: 9 };
+      });
+      writeFileSync(join(d, 'tracks.json'), JSON.stringify({ since, source: 'discord', tracks }));
+      const t = (Date.now() - ageMs) / 1000;
+      utimesSync(join(d, 'tracks.json'), t, t);
+    };
+    bot('2026-12-13 20h53 discord', 1_050_000, [['11', 'kms'], ['22', 'Wolf']], 10 * 60_000);
+    bot('2026-12-13 19h51 discord', 1_000_000, [], 10 * 60_000); // empty: a /ghi with nobody talking
+    bot('2026-12-12 20h00 discord', -90_000_000, [['33', 'old']], 10 * 60_000); // control: other day, no overlap
+    bot('2026-12-13 20h52 notes', 1_000_000, [['44', 'x']], 10 * 60_000); // control: not a bot folder
+    writeFileSync(join(base, 'ten-discord.json'), JSON.stringify({ 'discord:11': 'DM', Wolf: 'Phil' }));
+
+    const d = findDiscordRecording(session, app, 4_600_000)!;
+    expect(d.folder).toBe(join(base, '2026-12-13 20h53 discord'));
+    expect(d.active).toBe(false);
+    expect(d.tracks.map((t) => t.label)).toEqual(['DM', 'Phil']);
+    expect(d.tracks[0].file).toBe(join(base, '2026-12-13 20h53 discord', 'tracks', '01-kms.ogg'));
+    const m = mixTracks(app, d);
+    expect(m.tracks).toHaveLength(2);
+    expect(m.since).toBe(app.since); // placed on the session video's clock
+    const args = buildMixArgs(session, m, [3499.5, 3499.5], 0, false);
+    expect(args).toContain(d.tracks[1].file); // absolute path used as is
+    expect(args[args.indexOf('-filter_complex') + 1]).not.toContain('[room');
+
+    bot('2026-12-13 20h53 discord', 1_050_000, [['11', 'kms'], ['22', 'Wolf']], 5_000); // still recording
+    const live = findDiscordRecording(session, app, 4_600_000)!;
+    expect(live.active).toBe(true);
+    expect(mixTracks(app, live).tracks.map((t) => t.label)).toEqual(['DM', 'Ana Ivan']); // not used while it records: the session's own tracks
   });
 });
 
