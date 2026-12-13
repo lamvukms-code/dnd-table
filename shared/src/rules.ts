@@ -1670,7 +1670,11 @@ export function applyLongRest(sheet: CharacterSheet): CharacterSheet {
     currentHp: sheet.maxHp,
     tempHp: 0,
     deathSaves: undefined,
-    exhaustion: Math.max(0, (sheet.exhaustion ?? 0) - 1), // a long rest removes one level
+    // a long rest removes one level, but not the locked ones
+    exhaustion: Math.max(Math.min(sheet.exhaustionLocked ?? 0, sheet.exhaustion ?? 0), (sheet.exhaustion ?? 0) - 1),
+    exhaustionLocked: Math.min(sheet.exhaustionLocked ?? 0, sheet.exhaustion ?? 0) || undefined,
+    greatEyeArmed: undefined,
+    greatEyeUsed: undefined,
     resources: sheet.resources.map((r) => (r.recharge === 'other' ? r : { ...r, used: 0 })),
     spellSlots: sheet.spellSlots.map((s) => ({ ...s, used: 0 })),
     pactSlots: sheet.pactSlots ? { ...sheet.pactSlots, used: 0 } : sheet.pactSlots,

@@ -44,6 +44,17 @@ export interface FeaturePassive {
   fall?: { reducePerLevel?: number; noProne?: boolean };
   /** Long / high jump distances multiplied (2 = double). */
   jumpMultiplier?: number;
+  /** Stays conscious at 0 HP (still rolls death saves): a hit at 0 HP is one failed death save at
+   *  most once per round, and each of its turns at 0 HP adds a level of exhaustion that a long rest
+   *  doesn't remove. */
+  stayUpAtZero?: boolean;
+  /** Blindsight range of the character (feet). */
+  blindsightFt?: number;
+  /** Pact eyes: a Reload lets one eye fire at once without its Bonus Action (one shot of the free kind). */
+  reloadFreeShot?: boolean;
+  /** Damage of a hit from a button with this label also lowers the target's HP maximum (once per turn;
+   *  a creature with no character sheet: its max HP; a character: a reminder line). */
+  maxHpDrain?: { actionLabel: string };
   resist?: string[];
   immune?: string[];
   /** Walking speed bonus; `lightArmorOnly`: only in light armor or none. */
@@ -436,6 +447,19 @@ export function passiveNoCloseRangedPenalty(sheet: CharacterSheet): boolean {
   return activePassives(sheet).some((p) => p.passive.noCloseRangedPenalty);
 }
 
+/** The character's blindsight range from its features (0 = none). */
+export function passiveBlindsightFt(sheet: CharacterSheet | undefined): number {
+  if (!sheet) return 0;
+  return Math.max(0, ...activePassives(sheet).map((p) => p.passive.blindsightFt ?? 0));
+}
+
+/** A feature whose hits with one button also drain the target's HP maximum (the label it matches). */
+export function passiveMaxHpDrain(sheet: CharacterSheet | undefined): { actionLabel: string; source: string } | undefined {
+  if (!sheet) return undefined;
+  const p = activePassives(sheet).find((x) => x.passive.maxHpDrain);
+  return p ? { actionLabel: p.passive.maxHpDrain!.actionLabel, source: p.feature.name.replace(/\s*\((invocation|feat)\)$/, '') } : undefined;
+}
+
 /** Cover-reducing feat: the target's cover against this sheet's ranged attacks. */
 export function passiveRangedCover<C extends string>(sheet: CharacterSheet | undefined, cover: C): C | 'none' | 'half' {
   if (!sheet) return cover;
@@ -697,6 +721,8 @@ export function passiveHas(
     | 'deflectAnyType'
     | 'initiativeProf'
     | 'spellIgnoreCover'
+    | 'stayUpAtZero'
+    | 'reloadFreeShot'
     | 'noLongRangePenalty'
     | 'deathSaveAdvantage'
     | 'heavyArmorReduce'

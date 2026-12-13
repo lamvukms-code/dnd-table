@@ -48,8 +48,14 @@ export interface FeatureAction {
   /** Pact eyes: 'reload' fills every eye; 'fire' = one eye fires all its shots (one beam each, `dice` per beam
    *  ignored: 1d12 necrotic, + CHA with Agonizing Blast); 'reaction' = a single shot. */
   eyes?: 'reload' | 'fire' | 'reaction';
+  /** effect: a log line said when used, `{term}` worked out from the sheet ("+{mod:int} vào check"). */
+  say?: string;
   /** Sacrifice a pact eye (spend its Pact Magic slot) to use the button. */
   spendsEye?: boolean;
+  /** Arm a "great eye" (one use of the feature's pool): the next button that sacrifices an eye
+   *  sacrifices none and counts the eye level (`pslot`) as the level picked here instead. `levels`:
+   *  the great-eye levels by class level ({ 11: [6], 13: [6, 7] … }). */
+  greatEye?: { levels: Record<number, number[]> };
   /** aoe: the character itself is never caught (an aura centred on it). */
   spareSelf?: boolean;
   /** attack: deal the damage type the character's unarmed strike has right now (a feature may change it). */

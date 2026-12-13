@@ -425,6 +425,12 @@ export interface CharacterSheet {
   featureCounterMarks?: Record<string, string>;
   /** Pact eyes (a Warlock patron): shots left in each eye still there (see pactEyes.ts). */
   pactEyeAmmo?: number[];
+  /** A great eye armed for the next eye-sacrificing button: its level (0 / missing = none). */
+  greatEyeArmed?: number;
+  /** Great-eye levels already used since the last long rest. */
+  greatEyeUsed?: number[];
+  /** Exhaustion levels a long rest can't remove (the DM lowers `exhaustion` by hand to clear them). */
+  exhaustionLocked?: number;
   /** What the sheet is for the table: a player character (default), a companion the DM runs
    *  alongside the party, or an NPC. DM-set; drives grouping in the DM's sheet list. */
   kind?: SheetKind;
@@ -1175,6 +1181,8 @@ export interface Token {
   limbs?: number;
   /** Damage taken this turn from creatures it holds inside (swallow escapes). */
   engulfDmgTurn?: number;
+  /** Round in which a character standing at 0 HP last took its one failed death save from a hit. */
+  stayUpFailRound?: number;
   /** This token IS the awakened God's Bane blade: DM-moved only, no AC / HP, never a target. */
   godsBaneBlade?: boolean;
   /** Light the token carries (torch, lantern…): radius in feet, bright then dim. */

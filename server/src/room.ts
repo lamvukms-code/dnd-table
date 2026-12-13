@@ -79,6 +79,7 @@ import {
   exploredMark,
   auraSaveBonusFor,
   auraDeathSaveFor,
+  passiveMaxHpDrain,
   barbarianLevel,
   subclassUsesMax,
   resolveFeatureFormula,
@@ -753,8 +754,24 @@ export class Room {
         this.pendingBaneLogs.push(
           sheet.deathSaves.dead
             ? `☠ ${sheet.name} chết ngay (sát thương dư ≥ HP tối đa)`
-            : `⚠ ${sheet.name} gục xuống 0 HP — bất tỉnh, tự tung death save đầu mỗi lượt`,
+            : passiveHas(sheet, 'stayUpAtZero')
+              ? `⚠ ${sheet.name} về 0 HP nhưng vẫn đứng (${this.stayUpSource(sheet)}): vẫn hành động (action hoặc bonus action, không cả hai), tung death save đầu mỗi lượt`
+              : `⚠ ${sheet.name} gục xuống 0 HP — bất tỉnh, tự tung death save đầu mỗi lượt`,
         );
+      } else if ((hpBefore ?? 0) <= 0 && throughTemp > 0 && !sheet.deathSaves?.dead && passiveHas(sheet, 'stayUpAtZero')) {
+        // still standing at 0 HP: a hit is one failed death save, at most once a round (a crit too)
+        const round = this.state.initiative.running ? this.state.initiative.round : -1;
+        if (round >= 0 && token.stayUpFailRound === round) {
+          this.pendingBaneLogs.push(`${sheet.name} bị đánh ở 0 HP — round này đã tính 1 lần death save thất bại rồi`);
+        } else {
+          if (round >= 0) token.stayUpFailRound = round;
+          sheet.deathSaves = onDamageWhileDown(sheet.deathSaves, throughTemp, sheet.maxHp, false);
+          this.pendingBaneLogs.push(
+            sheet.deathSaves.dead
+              ? `☠ ${sheet.name} bị đánh ở 0 HP — chết`
+              : `${sheet.name} bị đánh ở 0 HP → 1 lần death save thất bại (${this.deathTally(sheet.deathSaves)})`,
+          );
+        }
       } else if ((hpBefore ?? 0) <= 0 && throughTemp > 0 && !sheet.deathSaves?.dead) {
         sheet.deathSaves = onDamageWhileDown(sheet.deathSaves, throughTemp, sheet.maxHp, !!opts?.crit);
         this.pendingBaneLogs.push(
@@ -854,6 +871,8 @@ export class Room {
   /** Put on / take off the Unconscious "downed" effect of a character at 0 HP. */
   private setDowned(token: Token, down: boolean): void {
     const has = token.effects?.some((e) => e.name === DOWNED_EFFECT_NAME);
+    // a character that stays up at 0 HP isn't knocked unconscious
+    if (down && passiveHas(this.linkedSheet(token), 'stayUpAtZero')) return;
     if (down && !has) {
       token.effects = [
         ...(token.effects ?? []),
@@ -874,7 +893,7 @@ export class Room {
         if (tk) this.setDowned(tk, false);
         this.systemLog(`💗 ${sheet.name} tỉnh lại (${sheet.currentHp} HP)`);
       }
-    } else if (tk && !tk.effects?.some((e) => e.name === DOWNED_EFFECT_NAME)) {
+    } else if (tk && !tk.effects?.some((e) => e.name === DOWNED_EFFECT_NAME) && !(passiveHas(sheet, 'stayUpAtZero') && sheet.deathSaves)) {
       sheet.deathSaves ??= freshDeathSaves();
       this.setDowned(tk, true);
     }
@@ -894,6 +913,21 @@ export class Room {
       result: externalRollResult('1d20', { total: d20, faces: [d20] }),
     });
     return ok;
+  }
+
+  /** Name of the feature keeping the character up at 0 HP. */
+  private stayUpSource(sheet: CharacterSheet): string {
+    return activePassives(sheet).find((p) => p.passive.stayUpAtZero)?.feature.name ?? 'không gục';
+  }
+
+  /** Start of the turn of a character standing at 0 HP: one more level of exhaustion that a long rest
+   *  doesn't remove. */
+  private stayUpExhaustion(token: Token): void {
+    const sheet = this.linkedSheet(token);
+    if (!sheet || sheet.currentHp > 0 || sheet.deathSaves?.dead || !passiveHas(sheet, 'stayUpAtZero')) return;
+    sheet.exhaustion = Math.min(6, (sheet.exhaustion ?? 0) + 1);
+    sheet.exhaustionLocked = Math.min(sheet.exhaustion, (sheet.exhaustionLocked ?? 0) + 1);
+    this.systemLog(`😮‍💨 ${sheet.name} đứng ở 0 HP (${this.stayUpSource(sheet)}): +1 exhaustion → ${sheet.exhaustion} (không hết khi long rest)`);
   }
 
   /** Start of a downed character's turn: the death saving throw. */
@@ -1732,6 +1766,29 @@ export class Room {
    * Once-per-turn feat riders (Savage Attacker, Piercer…). In combat they key on the attacker's token
    * turn; out of combat (no initiative running) there are no turns to count, so every attack may use them.
    */
+  /** A feature whose hits drain the HP maximum (once per turn): a creature without a character sheet
+   *  loses that much max HP (dead at 0); a character gets a reminder line (its sheet max is the DM's). */
+  private maxHpDrainOnHit(action: { label: string; attackerSheetId?: string }, attackerTok: Token | undefined, target: Token, dealt: number): void {
+    const sh = action.attackerSheetId ? this.state.sheets.find((x) => x.id === action.attackerSheetId) : undefined;
+    const drain = passiveMaxHpDrain(sh);
+    if (!drain || dealt <= 0 || !action.label.includes(drain.actionLabel)) return;
+    const once = this.oncePerTurn(attackerTok);
+    const key = `maxHpDrain:${drain.source}`;
+    if (!once.once(key)) return;
+    once.markOnce(key);
+    const tSheet = this.linkedSheet(target);
+    if (tSheet) {
+      this.pendingBaneLogs.push(`👁 ${drain.source}: ${tSheet.name} mất ${dealt} HP tối đa tới khi long rest (DM giảm Max HP trên sheet)`);
+      return;
+    }
+    if (typeof target.maxHp !== 'number') return;
+    const hpBefore = target.currentHp ?? 0;
+    target.maxHp = Math.max(0, target.maxHp - dealt);
+    if (typeof target.currentHp === 'number') target.currentHp = Math.min(target.currentHp, target.maxHp);
+    this.pendingBaneLogs.push(`👁 ${drain.source}: ${target.label} mất ${dealt} HP tối đa (còn ${target.maxHp})${target.maxHp <= 0 ? ' → ☠ chết' : ''}`);
+    if (hpBefore > 0 && (target.currentHp ?? 0) <= 0 && !target.downedUndying) this.pendingDowns.push(target.id);
+  }
+
   private oncePerTurn(attackerTok: Token | undefined): { once: (k: string) => boolean; markOnce: (k: string) => void } {
     const inCombat = !!this.state.initiative?.running;
     return {
@@ -2160,6 +2217,7 @@ export class Room {
         this.state.hazards = (this.state.hazards ?? []).filter((h) => !ending.includes(h));
         for (const h of ending) this.systemLog(`${h.label}: vùng tan (đầu lượt ${token.label})`);
       }
+      this.stayUpExhaustion(token);
       this.deathSaveTick(token);
       this.refillEmptyPools(token);
       // Reconstruction: auto-heal via Hit Die at the start of each of the bearer's turns.
@@ -4456,6 +4514,7 @@ export class Room {
           const retEff = target.effects?.find((e) => e.retaliate); // captured before the temp HP (and effect) are used up
           const took = this.applyDamage(target, outcome.totalFinal, { godsBane: !!this.godsBane() && withGodsBane, crit: effectiveCrit, types: partTypes(dmgParts), byType: this.byType(outcome) });
           const applied = took.applied;
+          this.maxHpDrainOnHit(action, attackerTok, target, applied + took.absorbed);
           // a creature held inside the target hurting it from within: enough in one turn and it's spat out
           if (attackerTok?.effects?.some((e) => e.engulfedBy === target.id)) {
             target.engulfDmgTurn = (target.engulfDmgTurn ?? 0) + applied + took.absorbed;

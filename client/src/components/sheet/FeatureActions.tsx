@@ -10,6 +10,8 @@ import {
   attackOutOfReach,
   actionDamageParts,
   activePassives,
+  byLevel,
+  classLevelOf,
   buildFeatureEffect,
   effectActive,
   defaultAnchor,
@@ -69,6 +71,9 @@ interface Props {
   setForm?: (form: string | undefined) => void;
 }
 
+/** The token effect that lets the next eye shot skip its Bonus Action (right after a Reload). */
+const FREE_SHOT_EFFECT = 'Bắn ngay sau khi nạp';
+
 /** Buttons a feature declares in local data, run through the app's usual attack / save / area flows. */
 export function FeatureActions({ sheet, info, classKey, featureName, actions, targetId, spendUse, patch, usesLeft, onWeaponFired, setForm }: Props) {
   const send = useStore((s) => s.send);
@@ -96,6 +101,32 @@ export function FeatureActions({ sheet, info, classKey, featureName, actions, ta
       return;
     }
     const self = sheet.tokenId;
+    // a great eye: armed now (one use), spent by the next button that would sacrifice an eye
+    if (a.greatEye) {
+      if (sheet.greatEyeArmed) return useStore.setState({ error: `${a.label}: đã có một con mắt cấp ${sheet.greatEyeArmed} đang chờ (bấm biến thể để dùng).` });
+      const all = byLevel(a.greatEye.levels, classLevelOf(sheet, classKey ?? 'warlock') || sheet.level) ?? [];
+      const levels = all.filter((x) => !(sheet.greatEyeUsed ?? []).includes(x));
+      if (!all.length) return useStore.setState({ error: `${a.label}: chưa có ở cấp này.` });
+      if (!levels.length) return useStore.setState({ error: `${a.label}: đã dùng hết (${all.join(', ')}) — hồi khi long rest.` });
+      let lv = levels[levels.length - 1];
+      if (levels.length > 1) {
+        const raw = window.prompt(`${a.label}: dùng con mắt cấp mấy? (còn ${levels.join(', ')} — mỗi cấp một lần mỗi long rest)`, String(lv));
+        lv = Number(raw);
+        if (!raw || !levels.includes(lv)) return;
+      }
+      const armed = { greatEyeArmed: lv, greatEyeUsed: [...(sheet.greatEyeUsed ?? []), lv] };
+      if (spendUse && !spendUse(1, armed)) return;
+      if (!spendUse) patch?.(armed);
+      send({ t: 'roll', label: `${sheet.name} · ${a.label}: con mắt cấp ${lv} chờ cho biến thể kế tiếp (không hy sinh mắt)`, notation: '0' });
+      return;
+    }
+    // an armed great eye goes instead of a pact eye (asked: not every eye button is a variant), and
+    // the button counts its level instead of the slot level
+    if (a.spendsEye && sheet.greatEyeArmed) {
+      if (window.confirm(`${a.label}: dùng con mắt cấp ${sheet.greatEyeArmed} đang chờ (không hy sinh mắt)?`)) {
+        if (sheet.pactSlots) sheet = { ...sheet, pactSlots: { ...sheet.pactSlots, level: sheet.greatEyeArmed } };
+      } else sheet = { ...sheet, greatEyeArmed: 0 };
+    }
     // resources the button moves (Focus Points, Pact slots, Wild Shape ⇄ slot)
     const extra = resourcePatch(a, sheet);
     if (typeof extra === 'string') return useStore.setState({ error: `${a.label}: ${extra}` });
@@ -182,9 +213,12 @@ export function FeatureActions({ sheet, info, classKey, featureName, actions, ta
       if (!ability) return;
     }
     // Dash pays its own Action / Bonus Action and gives the token its Speed again this turn
+    // a free shot right after a Reload (a feature passive): the eye fires without its Bonus Action
+    const freeShot = a.eyes === 'fire' ? tokens.find((t) => t.id === self)?.effects?.find((e) => e.name === FREE_SHOT_EFFECT && e.sourceSheetId === sheet.id) : undefined;
+    if (freeShot && self) send({ t: 'removeEffect', tokenId: self, effectId: freeShot.id });
     if (a.dash && (a.cost === 'action' || a.cost === 'bonus')) {
       if (!tokenDash(self!, a.cost)) return;
-    } else if (a.cost && !spendEconomy(self, a.cost)) return;
+    } else if (a.cost && !freeShot && !spendEconomy(self, a.cost)) return;
     if ((a.spendsUse ?? true) && spendUse) {
       if (!spendUse(1, extra)) return;
     } else if (Object.keys(extra).length) patch?.(extra);
@@ -374,6 +408,12 @@ export function FeatureActions({ sheet, info, classKey, featureName, actions, ta
         break;
       case 'effect': {
         if (a.eyes === 'reload') send({ t: 'roll', label: `${label}: nạp đầy ${eyeCount(sheet)} mắt`, notation: '0' });
+        // a passive: one eye may fire at once, as part of the Reload (no Bonus Action)
+        if (a.eyes === 'reload' && self && activePassives(sheet).some((p) => p.passive.reloadFreeShot)) {
+          send({ t: 'applyEffect', targetTokenId: self, effect: { id: '', name: FREE_SHOT_EFFECT, sourceSheetId: sheet.id, sourceTokenId: self, untilSourceTurnStart: true, note: 'Bấm bắn một mắt: không tốn Bonus Action (một lần)' } });
+          send({ t: 'roll', label: `${label}: một mắt bắn ngay được (bấm nút bắn — không tốn Bonus Action)`, notation: '0' });
+        }
+        if (a.say) send({ t: 'roll', label: `${label}${tgtName ? ` → ${tgtName}` : ''}: ${a.say.replace(/\{([^}]+)\}/g, (_, t: string) => String(resolveFeatureNumber(t, sheet, classKey)))}`, notation: '0' });
         const fx = effect();
         // the same effect again on the same token replaces the old one (gains don't stack)
         const prev = tokens.find((t) => t.id === tgt)?.effects?.find((x) => fx && x.name === fx.name && x.sourceSheetId === sheet.id);
@@ -486,7 +526,9 @@ function resourcePatch(a: FeatureAction, sheet: CharacterSheet): Partial<Charact
   const out: Partial<CharacterSheet> = {};
   // pact eyes: sacrifice one, reload them, or fire one
   let cur = sheet;
-  if (a.spendsEye) {
+  if (a.spendsEye && sheet.greatEyeArmed) {
+    out.greatEyeArmed = 0; // the armed great eye goes instead of a pact eye
+  } else if (a.spendsEye) {
     const r = sacrificeEye(cur);
     if (typeof r === 'string') return r;
     Object.assign(out, r);

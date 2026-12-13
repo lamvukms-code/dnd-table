@@ -96,6 +96,7 @@ import {
   upcastDamagePart,
   casterTypeOf,
   blindsightCovers,
+  passiveBlindsightFt,
   moonMechanicsFor,
   moonRollPenalty,
   moonLight,
@@ -711,7 +712,9 @@ export const useStore = create<StoreState>((set, get) => {
         const tgtTok = room?.tokens.find((t) => t.id === targetTokenId);
         const dist = atkTok && tgtTok ? gridFeet(atkTok, tgtTok) : undefined;
         // blindsight (a moon's blinded monsters): within its range a blinded creature isn't treated as blinded
-        const condsSeen = (t: Token | undefined) => (blindsightCovers(t, dist) ? tokenConditions(t).filter((c) => c !== 'blinded') : tokenConditions(t));
+        // (a character's own blindsight from a feature counts too)
+        const featBlindsight = (t: Token | undefined) => dist != null && !!t && dist <= passiveBlindsightFt(room?.sheets.find((x) => x.tokenId === t.id));
+        const condsSeen = (t: Token | undefined) => (blindsightCovers(t, dist) || featBlindsight(t) ? tokenConditions(t).filter((c) => c !== 'blinded') : tokenConditions(t));
         const cm = conditionAttackMode(condsSeen(atkTok), condsSeen(tgtTok), {
           range: attackRange,
           distanceFeet: dist,
