@@ -1,5 +1,6 @@
 import type { CharacterSheet } from './types.js';
 import { activePassives } from './featurePassives.js';
+import { classLevelOf } from './rules.js';
 
 /**
  * Falling (SRD 5.2): 1d6 bludgeoning per 10 ft fallen, at most 20d6, and the creature lands
@@ -10,9 +11,28 @@ export function fallDice(feet: number): number {
   return Math.max(0, Math.min(20, Math.floor(feet / 10)));
 }
 
-/** What the sheet's traits change about a fall. */
-export function fallTraits(sheet: CharacterSheet | undefined): { reduce: number; noProne: boolean; why: string[] } {
+/** What the sheet's traits change about a fall. `reactionFree`: the creature can still take a
+ *  reaction (Monk Slow Fall spends it; `reaction` names it when used, `noReaction` when it couldn't). */
+export function fallTraits(
+  sheet: CharacterSheet | undefined,
+  reactionFree = true,
+): { reduce: number; noProne: boolean; why: string[]; reaction?: string; noReaction?: string } {
   if (!sheet) return { reduce: 0, noProne: false, why: [] };
+  const out = fallTraitPassives(sheet);
+  // Monk 4 Slow Fall: reaction, damage − 5 × Monk level
+  const monk = classLevelOf(sheet, 'monk');
+  if (monk >= 4) {
+    if (reactionFree) {
+      out.reduce += 5 * monk;
+      out.why.push('Slow Fall');
+      return { ...out, reaction: 'Slow Fall' };
+    }
+    return { ...out, noReaction: 'Slow Fall' };
+  }
+  return out;
+}
+
+function fallTraitPassives(sheet: CharacterSheet): { reduce: number; noProne: boolean; why: string[] } {
   let reduce = 0;
   let noProne = false;
   const why: string[] = [];

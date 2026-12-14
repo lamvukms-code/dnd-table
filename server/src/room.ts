@@ -3864,7 +3864,8 @@ export class Room {
         if (!isDm && tk.controllerId !== actor.id && sheet?.ownerId !== actor.id) return 'Không phải token của bạn';
         const feet = Math.max(0, Math.min(10000, Math.round(Number(action.feet) || 0)));
         const n = fallDice(feet);
-        const tr = fallTraits(sheet);
+        const tr = fallTraits(sheet, !tk.turnUsed?.reaction && !this.incapacitated(tk));
+        if (tr.reaction) this.spendReaction(tk, {});
         let raw = 0;
         const faces: number[] = [];
         for (let i = 0; i < n; i++) {
@@ -3881,6 +3882,7 @@ export class Room {
         if (prone) tk.effects = [...(tk.effects ?? []), { id: nanoid(8), name: 'Prone (rơi)', condition: 'prone' }];
         const notes = [
           tr.reduce ? `−${tr.reduce} (${tr.why.join(', ')})` : '',
+          tr.reaction ? `dùng reaction (${tr.reaction})` : tr.noReaction ? `${tr.noReaction}: không còn reaction` : '',
           dealt > 0 && tr.noProne ? `không ngã (${tr.why.join(', ')})` : prone ? 'ngã prone' : '',
         ].filter(Boolean);
         this.pushRoll({

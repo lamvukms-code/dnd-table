@@ -378,7 +378,7 @@ const MONK: Omit<ClassFeatureDef, 'class'>[] = [
     id: 'monk-slow-fall',
     level: 4,
     name: 'Slow Fall',
-    description: 'Reaction khi ngã: giảm sát thương ngã đi 5 × cấp Monk.',
+    description: 'Reaction khi rơi: giảm sát thương rơi đi 5 × cấp Monk. App: nút 🪂 Rơi… tự dùng reaction nếu còn (hết reaction thì không giảm).',
   },
   {
     id: 'monk-extra-attack',

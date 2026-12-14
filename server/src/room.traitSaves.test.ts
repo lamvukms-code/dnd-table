@@ -129,4 +129,21 @@ describe('trait mechanics on the server', () => {
     expect(ta.effects!.some((e) => e.condition === 'prone')).toBe(false);
     expect(lastLog(room).label).toContain('Soft Landing');
   });
+
+  it('Monk 4+ Slow Fall: spends the reaction for −5 × Monk level; no reaction left → full damage; Monk 3 has none', () => {
+    const monk = (id: string, tokenId: string, level: number) =>
+      Object.assign(pc(id, tokenId, 'Other'), { className: 'Monk', level, classes: [{ name: 'Monk', level }] }) as CharacterSheet;
+    const room = setup([monk('m', 'tm', 5), monk('n', 'tn', 3)], [tok('tm'), tok('tn')]);
+    vi.spyOn(Math, 'random').mockReturnValue(0.999); // every d6 a 6
+    room.apply(dm, { t: 'fall', tokenId: 'tm', feet: 50 }); // 30 − 25
+    const tm = room.state.tokens.find((t) => t.id === 'tm')!;
+    expect(tm.currentHp).toBe(30 - 5);
+    expect(tm.turnUsed?.reaction).toBe(true);
+    expect(lastLog(room).label).toContain('Slow Fall');
+    room.apply(dm, { t: 'fall', tokenId: 'tm', feet: 10 }); // reaction gone: the full 6
+    expect(tm.currentHp).toBe(25 - 6);
+    expect(lastLog(room).label).toContain('không còn reaction');
+    room.apply(dm, { t: 'fall', tokenId: 'tn', feet: 30 });
+    expect(room.state.tokens.find((t) => t.id === 'tn')!.currentHp).toBe(30 - 18);
+  });
 });
