@@ -80,6 +80,7 @@ import {
   auraSaveBonusFor,
   auraDeathSaveFor,
   passiveMaxHpDrain,
+  combatTurnKey,
   barbarianLevel,
   subclassUsesMax,
   resolveFeatureFormula,
@@ -1866,7 +1867,13 @@ export class Room {
     const sheet = this.state.sheets.find((x) => x.id === sheetId);
     if (!sheet || (sheet.ownerId !== actorId && !isDm)) return;
     const has = (label: string) => parts.some((p) => p.label === label);
+    // once-per-turn things this hit used: locked until the next turn (in combat)
+    const turn = combatTurnKey(this.state.initiative);
+    const usedNow = (key: string) => {
+      if (turn) sheet.onceThisTurn = { ...(sheet.onceThisTurn ?? {}), [key]: turn };
+    };
     if (sheet.sneakAttackArmed && has('Sneak Attack')) {
+      usedNow('sneak');
       sheet.sneakAttackArmed = false;
       // the Sneak Attack die given up for a steal is spent with it (the picked target stays)
       if (sheet.sneakSteal?.sacrifice) sheet.sneakSteal = { pick: sheet.sneakSteal.pick };
@@ -1879,7 +1886,9 @@ export class Room {
     // type was rolled on the way carries "Label (type)"
     const carried = (label: string) => parts.some((p) => p.label === label || p.label?.startsWith(`${label} (`));
     if (sheet.featureRidersArmed?.length) {
-      const byId = new Map(featureRiders(sheet).map((r) => [r.id, r.label]));
+      const riders = featureRiders(sheet);
+      const byId = new Map(riders.map((r) => [r.id, r.label]));
+      for (const r of riders) if (r.rider.oncePerTurn && sheet.featureRidersArmed.includes(r.id) && carried(r.label)) usedNow(`rider:${r.label}`);
       const left = sheet.featureRidersArmed.filter((id) => !carried(byId.get(id) ?? '\u0000'));
       if (left.length !== sheet.featureRidersArmed.length) sheet.featureRidersArmed = left;
     }
@@ -4189,7 +4198,11 @@ export class Room {
           const help = target.effects?.find((e) => e.attackersAdvantage && !e.attackersAdvantageKeep && e.sourceTokenId !== attacker?.id);
           if (help) target.effects = target.effects!.filter((e) => e !== help);
           // Sap: disadvantage on the bearer's next attack only. Vex: advantage on this attacker's next attack on it.
-          if (attacker?.effects?.some((e) => e.consumeOnAttack)) attacker.effects = attacker.effects.filter((e) => !e.consumeOnAttack);
+          if (attacker?.effects?.some((e) => e.consumeOnAttack)) {
+            // a named effect ending this way (an invisibility) gets a log line; Sap & co. go quietly
+            for (const e of attacker.effects.filter((x) => x.consumeOnAttack && x.condition)) this.systemLog(`${attacker.label}: hết ${e.name} (vừa tấn công)`);
+            attacker.effects = attacker.effects.filter((e) => !e.consumeOnAttack);
+          }
           if (attacker && target.effects?.some((e) => e.vexBy === attacker.id)) target.effects = target.effects.filter((e) => e.vexBy !== attacker.id);
           if (action.cleave) {
             if (!attacker?.turnUsed?.cleaveReady || attacker.turnUsed.cleaveUsed) return 'Cleave: cần một đòn cận chiến trúng trước đó trong lượt (1 lần/lượt)';
@@ -4980,6 +4993,11 @@ export class Room {
               if (!was && edgeFeet(token, tokenSpan(token), b, tokenSpan(b)) <= a.radiusFt) this.applyAura(b, token, a, 'đi vào vùng');
             }
           }
+        }
+        // an effect tied to the square the bearer stood in ends once it moves off it
+        if (movingPos && (token.x !== beforeX || token.y !== beforeY) && token.effects?.some((e) => e.endsOnMove)) {
+          for (const e of token.effects.filter((x) => x.endsOnMove)) this.systemLog(`${token.label}: hết ${e.name} (rời ô)`);
+          token.effects = token.effects.filter((e) => !e.endsOnMove);
         }
         // Booming Blade: this token actually changed position (a simplification of "willingly
         // moves" — see the field's doc comment) while primed from an earlier hit.

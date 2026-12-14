@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  usedThisTurn,
   armedSmite,
   armSmite,
   disarmSmite,
@@ -54,6 +55,7 @@ export function FeatureRiderBar({ sheet, commit }: { sheet: CharacterSheet; comm
   const [managing, setManaging] = useState(false);
   const feats = featureRiders(sheet);
   // effects on the character's own token: riders tied to a dance / stance need it on
+  const initiative = useStore((s) => s.room?.initiative);
   const selfEffects = useStore((s) => (sheet.tokenId ? s.room?.tokens.find((t) => t.id === sheet.tokenId)?.effects : undefined));
   // the built-in Divine Smite rider is driven by its own control, not the chips / manager
   const allMine = sheet.damageRiders ?? [];
@@ -138,14 +140,17 @@ export function FeatureRiderBar({ sheet, commit }: { sheet: CharacterSheet; comm
           }
           const on = armed.has(r.id);
           const needs = [r.rider.whileEffect?.length ? r.rider.whileEffect.join(' / ') : '', r.rider.whileRaging ? 'Rage' : ''].filter(Boolean).join(' + ');
-          const blocked = (!!r.rider.whileEffect?.length && !effectActive(selfEffects, r.rider.whileEffect)) || (!!r.rider.whileRaging && !sheet.raging);
+          const spent = !!r.rider.oncePerTurn && usedThisTurn(sheet, `rider:${r.label}`, initiative);
+          const blocked = (!!r.rider.whileEffect?.length && !effectActive(selfEffects, r.rider.whileEffect)) || (!!r.rider.whileRaging && !sheet.raging) || spent;
           return (
             <button
               key={r.id}
               className={`cf-btn fr-chip ${on && !blocked ? 'on' : ''}`}
               disabled={blocked && !on}
               title={
-                blocked
+                spent
+                  ? 'Đã dùng lượt này (1 lần mỗi lượt) — bật lại được từ lượt sau'
+                  : blocked
                   ? `Chỉ bật được khi đang có ${needs} (bấm Rage / nút điệu / tư thế đó trước)${on ? ' — đang bật nhưng không cộng vào đòn; bấm để tắt' : ''}`
                   : `Năng lực, 1 lần/lượt: bật trước khi tung ${cond}${r.rider.spendsUse ? ' (tốn 1 lượt dùng)' : ''}${needs ? ` · cần ${needs}` : ''}`
               }
@@ -154,7 +159,7 @@ export function FeatureRiderBar({ sheet, commit }: { sheet: CharacterSheet; comm
               ⚔ {r.label}
               {r.rider.attackMod ? ` ${r.rider.attackMod > 0 ? '+' : ''}${r.rider.attackMod} trúng /` : ''} +{r.dice}
               {typeText(r.type)}
-              <em className="fr-once"> 1 lần{blocked ? ' · chưa bật' : ''}</em>
+              <em className="fr-once"> 1 lần{spent ? ' · đã dùng lượt này' : blocked ? ' · chưa bật' : ''}</em>
             </button>
           );
         })}

@@ -429,6 +429,8 @@ export interface CharacterSheet {
   greatEyeArmed?: number;
   /** Great-eye levels already used since the last long rest. */
   greatEyeUsed?: number[];
+  /** Once-per-turn things used ('sneak', 'rider:<label>') → the combat turn they were used in. */
+  onceThisTurn?: Record<string, string>;
   /** Exhaustion levels a long rest can't remove (the DM lowers `exhaustion` by hand to clear them). */
   exhaustionLocked?: number;
   /** What the sheet is for the table: a player character (default), a companion the DM runs
@@ -685,6 +687,8 @@ export interface ActiveEffect {
   vexBy?: string;
   /** Removed once the bearer makes an attack roll (Sap: disadvantage on its next attack only). */
   consumeOnAttack?: boolean;
+  /** Removed once the bearer's token moves to another square (a darkness cast on the square it stood in). */
+  endsOnMove?: boolean;
   /** The bearer's walking speed is lower by this many feet (Slow mastery; the biggest one counts). */
   speedPenalty?: number;
   /** The bearer's own rolls of these kinds have advantage while it lasts (aiming…). */

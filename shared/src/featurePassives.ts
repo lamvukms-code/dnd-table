@@ -252,6 +252,8 @@ export interface FeatureRider {
   spendsUse?: boolean;
   /** Riders sharing a group are alternatives: arming one disarms the others (and gives their use back). */
   group?: string;
+  /** Once per turn (any creature's turn, in combat): after it lands, it can't be armed again this turn. */
+  oncePerTurn?: boolean;
   /** Added to the attack roll while armed (e.g. −5 to hit, +10 damage). */
   attackMod?: number;
   /** Only with a Heavy weapon the character is proficient with. */
@@ -279,6 +281,18 @@ export function effectActive(effects: ActiveEffect[] | undefined, names: string[
   if (!names?.length) return true;
   const want = new Set(names.map((n) => n.trim().toLowerCase()));
   return (effects ?? []).some((e) => want.has((e.name ?? '').trim().toLowerCase()));
+}
+
+/** The current turn in combat ("round:entry"), or null out of combat — keys `sheet.onceThisTurn`. */
+export function combatTurnKey(init: { running?: boolean; round?: number; entries?: { id: string; isActive?: boolean }[] } | undefined): string | null {
+  if (!init?.running) return null;
+  return `${init.round ?? 1}:${init.entries?.find((e) => e.isActive)?.id ?? '-'}`;
+}
+
+/** Has a once-per-turn thing (`key`: 'sneak', 'rider:<label>') already been used this turn? */
+export function usedThisTurn(sheet: CharacterSheet, key: string, init: Parameters<typeof combatTurnKey>[0]): boolean {
+  const now = combatTurnKey(init);
+  return !!now && sheet.onceThisTurn?.[key] === now;
 }
 
 /** Why a feature button can't be used right now (its `while…` conditions), or null when it can. */

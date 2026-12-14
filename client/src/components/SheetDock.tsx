@@ -113,6 +113,7 @@ import {
   lightAt,
   moonRules,
   effectSaveMods,
+  usedThisTurn,
 } from '@dnd-table/shared';
 import { flashError, useStore } from '../store.js';
 import { HoverPop } from './sheet/HoverPop.js';
@@ -2191,6 +2192,7 @@ function ClassFeatures({ draft, commit }: EditorCtx) {
     set({ wildShapeUsed: used, ...(circletHp > 0 ? { tempHp: Math.max(draft.tempHp ?? 0, circletHp) } : {}) });
 
   const sneakDice = sneakAttackDice(draft);
+  const sneakSpent = usedThisTurn(draft, 'sneak', room?.initiative);
   const boomingBladeTier =
     totalLevelOf(draft) >= 17 ? 4 : totalLevelOf(draft) >= 11 ? 3 : totalLevelOf(draft) >= 5 ? 2 : 1;
   const rMax = rageMax(draft);
@@ -2443,9 +2445,11 @@ function ClassFeatures({ draft, commit }: EditorCtx) {
         <div className="cf-auto">
           <button
             className={`cf-btn ${draft.sneakAttackArmed ? 'on' : ''}`}
+            disabled={!draft.sneakAttackArmed && sneakSpent}
+            title={sneakSpent ? 'Sneak Attack đã dùng lượt này (1 lần mỗi lượt) — bật lại được từ lượt sau' : undefined}
             onClick={() => set({ sneakAttackArmed: !draft.sneakAttackArmed })}
           >
-            ⚔ Sneak Attack {draft.sneakAttackArmed ? `— SẴN SÀNG (+${sneakDice}d6)` : `(+${sneakDice}d6)`}
+            ⚔ Sneak Attack {draft.sneakAttackArmed ? `— SẴN SÀNG (+${sneakDice}d6)` : sneakSpent ? '(đã dùng lượt này)' : `(+${sneakDice}d6)`}
           </button>
           <span className="hint">
             Gạt trước khi tung đòn finesse/tầm xa; tự cộng vào damage rồi tự tắt. Cunning Action:

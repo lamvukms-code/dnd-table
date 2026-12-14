@@ -137,6 +137,10 @@ export interface FeatureEffect {
   saveAdvantage?: Ability[];
   /** Ends when the bearer drops to 0 HP or is incapacitated. */
   endsWhenDown?: boolean;
+  /** Ends when the bearer makes an attack roll (an invisibility that breaks on attacking). */
+  consumeOnAttack?: boolean;
+  /** Ends when the bearer's token moves to another square. */
+  endsOnMove?: boolean;
   /** The bearer's attack rolls have advantage while it lasts. */
   rollAdvantage?: 'attack'[];
   /** Walking speed lower by this many feet (999 = speed 0). */
@@ -329,6 +333,8 @@ export function buildFeatureEffect(
     rider: e.rider ? { dice: featureActionDice(e.rider, sheet, classKey), type: e.rider.type } : undefined,
     saveAdvantage: e.saveAdvantage,
     endsWhenDown: e.endsWhenDown,
+    consumeOnAttack: e.consumeOnAttack,
+    endsOnMove: e.endsOnMove,
     rollAdvantage: e.rollAdvantage,
     attackersAdvantage: e.attackersAdvantage,
     attackersAdvantageKeep: e.attackersAdvantage ? true : undefined,
