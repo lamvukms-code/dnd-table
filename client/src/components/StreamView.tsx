@@ -7,6 +7,8 @@ import { mediaBlockedReason } from '../voice.js';
 import { BattleMap } from './BattleMap.js';
 import { InitiativeBar } from './InitiativeBar.js';
 import { SpeakerStrip } from './SpeakerStrip.js';
+import { StreamRolls } from './StreamRolls.js';
+import { syncLoops } from '../soundboard.js';
 
 const PREFS = 'dnd.recorderPrefs';
 interface Prefs {
@@ -54,6 +56,9 @@ export function StreamView() {
   const [upload, setUpload] = useState<{ uploadedMb: number; pending: number; error?: string }>({ uploadedMb: 0, pending: 0 });
   const [msg, setMsg] = useState<string>('');
   const [levels, setLevels] = useState({ mic: -100, system: -100 });
+  /** The table's own sound is being recorded as the SFX track (null = not recording / unknown). */
+  const [sfx, setSfx] = useState<{ on: boolean; error?: string } | null>(null);
+  const board = useStore((s) => s.room?.soundboard);
   const [now, setNow] = useState(Date.now());
   const recRef = useRef<SessionRecorder | null>(null);
   const levelRef = useRef({ mic: -100, system: -100 });
@@ -80,6 +85,9 @@ export function StreamView() {
     }, 250);
     return () => window.clearInterval(iv);
   }, []);
+
+  // looping music / ambience: this window plays it only into its recorded (muted) tab sound
+  useEffect(() => syncLoops(sfx?.on ? board : undefined), [sfx?.on, board]);
 
   useEffect(() => {
     if (!recState) return;
@@ -131,6 +139,7 @@ export function StreamView() {
       onLevel: (src, db) => (levelRef.current[src] = db),
       onStatus: setUpload,
       onEnded: () => void stop(),
+      onSfx: (on, error) => setSfx({ on, error }),
     });
     try {
       await rec.start(stageRef.current, { mic: prefs.mic, micDeviceId: prefs.micDeviceId, system }, sys ?? undefined);
@@ -163,6 +172,7 @@ export function StreamView() {
       setMsg(`⚠ ${(err as Error).message}`);
     } finally {
       setRecState(null);
+      setSfx(null);
       setBusy(false);
       screenAudio?.getTracks().forEach((t) => t.stop());
       setScreenAudio(null);
@@ -207,6 +217,18 @@ export function StreamView() {
             </span>
             {prefs.mic && <span title="Mic của DM">🎙{meter(levels.mic)}</span>}
             {system.kind !== 'none' && <span title="Tiếng máy tính (Discord)">🔊{meter(levels.system)}</span>}
+            {sfx && (
+              <span
+                className={sfx.on ? 'rec-ok' : 'rec-dim'}
+                title={
+                  sfx.on
+                    ? 'Âm thanh của bàn (xúc xắc, đòn, soundboard, nhạc) đang được ghi thành track SFX riêng'
+                    : `Không ghi được track SFX${sfx.error ? `: ${sfx.error}` : ' (lúc chọn tab chưa tick "Chia sẻ âm thanh tab")'}`
+                }
+              >
+                {sfx.on ? '✔ SFX' : '✘ SFX'}
+              </span>
+            )}
             <button className="rec-stop" disabled={busy} onClick={() => void stop()}>
               ⏹ Dừng quay
             </button>
@@ -248,7 +270,7 @@ export function StreamView() {
               title={
                 needScreenStep
                   ? 'Hộp chọn 1: "Toàn bộ màn hình" + tick "Chia sẻ âm thanh hệ thống" (lấy tiếng Discord). Hộp chọn 2: bấm Chia sẻ tab này.'
-                  : 'Bấm Chia sẻ tab này trong hộp chọn của trình duyệt'
+                  : 'Bấm Chia sẻ tab này trong hộp chọn của trình duyệt (để tick "Chia sẻ âm thanh tab": âm thanh của bàn thành track SFX riêng)'
               }
             >
               ⏺ Bắt đầu quay
@@ -280,6 +302,7 @@ export function StreamView() {
             <div className="stream-top">
               <InitiativeBar />
             </div>
+            <StreamRolls />
             <SpeakerStrip variant="stream" />
           </>
         ) : (

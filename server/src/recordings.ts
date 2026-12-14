@@ -46,6 +46,8 @@ export interface Track {
   bytes: number;
   lastChunk: number;
   closed: boolean;
+  /** 'sfx' = the table's own sound effects (the recording window's tab audio), not a voice. */
+  kind?: 'sfx';
 }
 
 /** One entry of `tracks.json`. */
@@ -57,6 +59,8 @@ export interface TrackInfo {
   startMs: number;
   endMs: number;
   bytes: number;
+  /** 'sfx' = the table's own sound effects (the recording window's tab audio), not a voice. */
+  kind?: 'sfx';
 }
 
 export interface TracksManifest {
@@ -197,7 +201,7 @@ export class Recordings {
   // --- per-person tracks ------------------------------------------------------------------------
 
   /** A participant's tab starts recording its mic (only while the DM is recording). */
-  trackStart(participantId: string, label: string, ext: string, startMs: number, now = Date.now()): Track | string {
+  trackStart(participantId: string, label: string, ext: string, startMs: number, now = Date.now(), kind?: 'sfx'): Track | string {
     const rec = this.active;
     if (!rec) return 'DM không còn ghi hình';
     if (!TRACK_EXT_OK.has(ext)) return 'Định dạng tiếng không hỗ trợ';
@@ -218,6 +222,7 @@ export class Recordings {
       bytes: 0,
       lastChunk: now,
       closed: false,
+      ...(kind ? { kind } : {}),
     };
     writeFileSync(t.part, '');
     this.saveMeta(t);
@@ -254,7 +259,7 @@ export class Recordings {
 
   /** Who / when of a track, next to its `.part`, so a crash keeps the name and the timing. */
   private saveMeta(t: Track): void {
-    const meta = { participantId: t.participantId, label: t.label, startMs: t.startMs, endMs: t.endMs };
+    const meta = { participantId: t.participantId, label: t.label, startMs: t.startMs, endMs: t.endMs, ...(t.kind ? { kind: t.kind } : {}) };
     writeFileSync(`${t.part}.json`, JSON.stringify(meta));
   }
 
@@ -285,7 +290,7 @@ export class Recordings {
     used.forEach((t, i) => {
       const file = `${String(i + 1).padStart(2, '0')}-${t.label}.${t.ext}`;
       moveFile(t.part, join(folder, 'tracks', file));
-      manifest.tracks.push({ file, participantId: t.participantId, label: t.label, startMs: t.startMs, endMs: t.endMs, bytes: t.bytes });
+      manifest.tracks.push({ file, participantId: t.participantId, label: t.label, startMs: t.startMs, endMs: t.endMs, bytes: t.bytes, ...(t.kind ? { kind: t.kind } : {}) });
     });
     for (const t of mine) {
       if (existsSync(t.part)) unlinkSync(t.part); // empty tracks
@@ -331,7 +336,7 @@ export class Recordings {
       // who / when from the track's side file; without it: recording start, unknown end (no tempo fix)
       const tracks: Track[] = g.tracks.map((f, i) => {
         const ext = /\.(\w+)\.part$/.exec(f)![1];
-        let meta: { participantId?: string; label?: string; startMs?: number; endMs?: number } = {};
+        let meta: { participantId?: string; label?: string; startMs?: number; endMs?: number; kind?: 'sfx' } = {};
         try {
           meta = JSON.parse(readFileSync(join(this.tmpDir, `${f}.json`), 'utf8'));
         } catch {
@@ -351,6 +356,7 @@ export class Recordings {
           bytes: statSync(join(this.tmpDir, f)).size,
           lastChunk: 0,
           closed: true,
+          ...(meta.kind === 'sfx' ? { kind: 'sfx' as const } : {}),
         };
       });
       out.push({ folder, manifest: this.collect(folder, g.since, video, tracks) });

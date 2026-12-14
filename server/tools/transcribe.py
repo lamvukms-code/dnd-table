@@ -117,6 +117,8 @@ def load_jobs(folder: str) -> tuple[list[dict], str | None]:
             m = json.load(f)
         jobs = []
         for t in m.get("tracks", []):
+            if t.get("kind") == "sfx":
+                continue  # the table's sound effects (recording window), no speech
             path = os.path.join(folder, "tracks", t["file"])
             if os.path.exists(path) and t.get("bytes", 1) > 0:
                 jobs.append({

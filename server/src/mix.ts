@@ -32,6 +32,13 @@ export const CLEAN_FILTER = 'highpass=f=80,afftdn=nr=12:nf=-45:tn=1,dynaudnorm=f
  * instead and the video's sound is dropped altogether (see findDiscordRecording).
  */
 export const ROOM_FILTER = 'highpass=f=100,afftdn=nr=10:nf=-40:tn=1,dynaudnorm=f=250:g=11:p=0.85:m=12';
+/**
+ * The SFX track (the recording window's own tab sound: dice, hits, soundboard, music) is mixed as it
+ * is — no denoiser or leveller, which would pump silence up between effects — just a little lower.
+ * It is used with the Discord bot's voices (the video's sound, which also carries the effects, is
+ * dropped then); with the video's sound in the mix it would double the effects, so it is left out.
+ */
+export const SFX_FILTER = 'volume=0.8';
 export const ROOM_DUCK = 'sidechaincompress=threshold=0.015:ratio=12:attack=10:release=450:makeup=1';
 
 /** Tempo factor that maps a track's real length onto the wall-clock time it covered, or null. */
@@ -58,7 +65,7 @@ export function buildMixArgs(folder: string, m: TracksManifest, durations: numbe
     if (tempo) f.push(`atempo=${tempo.toFixed(6)}`);
     const offset = t.startMs - m.since;
     if (offset < 0) f.push(`atrim=start=${(-offset / 1000).toFixed(3)}`, 'asetpts=PTS-STARTPTS');
-    f.push(CLEAN_FILTER);
+    f.push(t.kind === 'sfx' ? SFX_FILTER : CLEAN_FILTER);
     if (offset > 0) f.push(`adelay=${Math.round(offset)}:all=1`);
     return `[${first + i}:a]${f.join(',')}[t${i}]`;
   });
@@ -197,8 +204,11 @@ export async function waitForDiscord(folder: string, m: TracksManifest, endMs: n
 }
 
 /** Which tracks go into the mix: a finished Discord recording's (everyone, no video sound), else the session's own. */
-export function mixTracks(app: TracksManifest, discord: DiscordRecording | null | undefined): TracksManifest {
-  return discord && !discord.active ? { since: app.since, video: app.video, tracks: discord.tracks } : app;
+export function mixTracks(app: TracksManifest, discord: DiscordRecording | null | undefined, videoAudio = false): TracksManifest {
+  // voices from the bot, the table's effects from the recording window's SFX track
+  if (discord && !discord.active) return { since: app.since, video: app.video, tracks: [...discord.tracks, ...app.tracks.filter((t) => t.kind === 'sfx')] };
+  // the video's own sound already carries the effects
+  return videoAudio ? { ...app, tracks: app.tracks.filter((t) => t.kind !== 'sfx') } : app;
 }
 
 /**
@@ -217,7 +227,10 @@ export async function mixSession(folder: string, discord?: DiscordRecording | nu
   const useDiscord = !!discord && !discord.active;
   if (!useDiscord && !app.tracks.length) return null;
   const videoAudio = !useDiscord && videoSec > 0 && process.env.MIX_ROOM_AUDIO !== 'off' && (await hasAudioStream(join(folder, app.video!)));
-  const m = mixTracks(app, discord);
+  const m = mixTracks(app, discord, videoAudio);
+  if (!m.tracks.length) return null;
+  const sfxCount = m.tracks.filter((t) => t.kind === 'sfx').length;
+  const sfxNote = sfxCount ? ` + ${sfxCount} track SFX của khung quay` : '';
   if (useDiscord) writeFileSync(join(folder, 'tracks', 'discord.json'), JSON.stringify({ ...m, source: 'discord', from: discord!.folder }, null, 1));
   const durations = await Promise.all(m.tracks.map((t) => mediaSeconds(trackPath(folder, t.file))));
   const args = buildMixArgs(folder, m, durations, videoSec, videoAudio);
@@ -226,8 +239,8 @@ export async function mixSession(folder: string, discord?: DiscordRecording | nu
   const lines = [
     `Dựng tiếng sạch — ${new Date().toISOString()}`,
     useDiscord
-      ? `Nguồn: ${m.tracks.length} track bot Discord (${discord!.folder}), bỏ tiếng gốc của video`
-      : `Nguồn: ${m.tracks.length} track trong app${videoAudio ? ' + tiếng gốc của video (nén khi có người nói)' : ''}${discord?.active ? ' — bot Discord vẫn đang ghi, chưa dùng được' : ''}`,
+      ? `Nguồn: ${m.tracks.length - sfxCount} track bot Discord (${discord!.folder})${sfxNote}, bỏ tiếng gốc của video`
+      : `Nguồn: ${m.tracks.length - sfxCount} track trong app${sfxNote}${videoAudio ? ' + tiếng gốc của video (nén khi có người nói)' : ''}${discord?.active ? ' — bot Discord vẫn đang ghi, chưa dùng được' : ''}`,
     `ffmpeg ${args.map((a) => (/\s|;|\|/.test(a) ? `"${a}"` : a)).join(' ')}`,
     `Độ dài track (giây): ${m.tracks.map((t, i) => `${t.file}=${durations[i].toFixed(1)}`).join(', ')}`,
     `Kết quả: ${code === 0 ? 'OK' : `lỗi (mã ${code})`} sau ${((Date.now() - t0) / 1000).toFixed(0)} giây`,
@@ -240,5 +253,5 @@ export async function mixSession(folder: string, discord?: DiscordRecording | nu
     return { ok: false, note: missing ? 'Không tìm thấy ffmpeg (cài ffmpeg hoặc đặt FFMPEG_PATH)' : 'ffmpeg báo lỗi, xem tracks/mix.log' };
   }
   const out = m.video ? join(folder, 'buoi-choi-ban-dung.mp4') : join(folder, 'tieng-sach.m4a');
-  return { ok: true, out, note: useDiscord ? `${m.tracks.length} track Discord` : `${m.tracks.length} track${videoAudio ? ' + tiếng Discord' : ''}` };
+  return { ok: true, out, note: useDiscord ? `${m.tracks.length - sfxCount} track Discord${sfxCount ? ' + SFX' : ''}` : `${m.tracks.length - sfxCount} track${sfxCount ? ' + SFX' : ''}${videoAudio ? ' + tiếng Discord' : ''}` };
 }

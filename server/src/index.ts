@@ -382,11 +382,19 @@ app.get('/recordings/time', (_req, res) => {
 app.post('/recordings/track/start', (req, res) => {
   const who = participantFromRequest(req);
   if (!who) return res.status(403).json({ error: 'Không xác định được người chơi' });
-  const body = (req.body ?? {}) as { ext?: string; startMs?: number };
+  const body = (req.body ?? {}) as { ext?: string; startMs?: number; kind?: string };
+  // the DM's recording window records the table's own sound effects as a track of their own
+  const sfx = body.kind === 'sfx';
+  if (sfx && who.role !== 'dm') return res.status(403).json({ error: 'Chỉ khung quay của DM ghi track SFX' });
   const card = speakerCards(room.state).find((c) => c.participantId === who.id);
-  const label =
-    who.role === 'dm' ? `DM ${who.anon ? '' : who.name}` : who.anon ? (card?.title ?? 'Nguoi choi') : `${who.name} ${card?.title && card.title !== who.name ? card.title : ''}`;
-  const t = recordings.trackStart(who.id, label, String(body.ext ?? ''), Number(body.startMs));
+  const label = sfx
+    ? 'SFX ban choi'
+    : who.role === 'dm'
+      ? `DM ${who.anon ? '' : who.name}`
+      : who.anon
+        ? (card?.title ?? 'Nguoi choi')
+        : `${who.name} ${card?.title && card.title !== who.name ? card.title : ''}`;
+  const t = recordings.trackStart(who.id, label, String(body.ext ?? ''), Number(body.startMs), Date.now(), sfx ? 'sfx' : undefined);
   if (typeof t === 'string') return res.status(409).json({ error: t });
   res.json({ id: t.id });
 });

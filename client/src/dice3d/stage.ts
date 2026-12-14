@@ -69,7 +69,8 @@ let raf = 0;
 
 function ensureStage(): boolean {
   if (renderer) return true;
-  const area = document.querySelector('.map-area') as HTMLElement | null;
+  // the table screen's map area, or the DM's recording window (`?stream=1`) stage
+  const area = document.querySelector('.map-area, .stream-stage') as HTMLElement | null;
   if (!area) return false;
   try {
     renderer = new WebGLRenderer({ alpha: true, antialias: true });
@@ -134,7 +135,13 @@ function resize(): void {
   let left = 70;
   let right = w - 20;
   const top = 70;
-  const bottom = h - 50;
+  let bottom = h - 50;
+  // the recording window's speaker cards along the bottom: land the dice above them
+  const strip = area.querySelector('.speaker-strip') as HTMLElement | null;
+  if (strip) {
+    const r = strip.getBoundingClientRect();
+    if (r.height > 0 && r.top - ar.top > h * 0.4) bottom = Math.min(bottom, r.top - ar.top - 12);
+  }
   const dock = area.querySelector('.sheet-dock') as HTMLElement | null;
   if (dock) {
     const r = dock.getBoundingClientRect();

@@ -1,5 +1,7 @@
 import { storedCredentials } from './store.js';
 import { levelMeter, mediaBlockedReason } from './voice.js';
+import { SfxTrack } from './sfxTrack.js';
+import { streamSound } from './streamSound.js';
 
 /**
  * Session recorder, run in the DM's recording window (`?stream=1`):
@@ -8,7 +10,9 @@ import { levelMeter, mediaBlockedReason } from './voice.js';
  *  - audio: the DM's mic + the computer's sound (Discord, the table's sound effects) — either from a
  *    loopback input (Stereo Mix / VB-Cable…) or from a screen share with "share system audio";
  *  - mixed in WebAudio, encoded by MediaRecorder (MP4 when the browser can, else WebM) and uploaded in
- *    4-second chunks to the server, which writes them to the recordings folder.
+ *    4-second chunks to the server, which writes them to the recordings folder;
+ *  - plus, when the tab is shared with its audio, this tab's own sound (the table's effects only) as
+ *    a separate SFX track (sfxTrack.ts), played here muted so the DM doesn't hear it twice.
  */
 
 export type SystemAudio = { kind: 'device'; deviceId: string } | { kind: 'screen' } | { kind: 'none' };
@@ -97,6 +101,8 @@ export interface RecorderEvents {
   onStatus?: (s: { uploadedMb: number; pending: number; error?: string }) => void;
   /** The capture ended on its own (the DM pressed "stop sharing", the window was closed…). */
   onEnded?: () => void;
+  /** The table's sound is (true) / isn't (false) being recorded as its own SFX track. */
+  onSfx?: (on: boolean, error?: string) => void;
 }
 
 type DisplayMediaOpts = DisplayMediaStreamOptions & {
@@ -140,6 +146,7 @@ export class SessionRecorder {
   private uploadedBytes = 0;
   private lastError: string | undefined;
   private drained: (() => void) | null = null;
+  private sfx: SfxTrack | null = null;
   since = 0;
   folder = '';
 
@@ -153,7 +160,9 @@ export class SessionRecorder {
     try {
       const view = await navigator.mediaDevices.getDisplayMedia({
         video: { frameRate: { ideal: 30, max: 30 } },
-        audio: false,
+        // this tab's own sound = the table's effects (not the mic, not Discord): the SFX track
+        audio: { suppressLocalAudioPlayback: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false } as MediaTrackConstraints,
+        systemAudio: 'exclude',
         preferCurrentTab: true,
         selfBrowserSurface: 'include',
         surfaceSwitching: 'exclude',
@@ -210,6 +219,19 @@ export class SessionRecorder {
         }
       };
       rec.start(4000);
+      const tabAudio = view.getAudioTracks()[0];
+      if (tabAudio) {
+        const sfx = new SfxTrack();
+        streamSound.on = true; // play the table's sound in this (muted) tab from now on
+        try {
+          await sfx.start(tabAudio);
+          this.sfx = sfx;
+          this.events.onSfx?.(true);
+        } catch (err) {
+          streamSound.on = false;
+          this.events.onSfx?.(false, (err as Error).message);
+        }
+      } else this.events.onSfx?.(false);
     } catch (err) {
       this.release();
       throw err;
@@ -263,6 +285,11 @@ export class SessionRecorder {
 
   /** Stop: flush the last chunk, wait for the uploads, close the file on the server. */
   async stop(): Promise<string> {
+    // the SFX track first: the server collects a recording's tracks once they are all closed
+    const sfx = this.sfx;
+    this.sfx = null;
+    streamSound.on = false;
+    await sfx?.stop().catch(() => undefined);
     const rec = this.rec;
     if (rec && rec.state !== 'inactive') {
       await new Promise<void>((res) => {
@@ -281,6 +308,7 @@ export class SessionRecorder {
   }
 
   private release() {
+    streamSound.on = false;
     this.meters.forEach((m) => m());
     this.meters = [];
     this.streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));

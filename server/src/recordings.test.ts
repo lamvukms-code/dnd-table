@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RollLogEntry } from '@dnd-table/shared';
 import { Recordings, TRACK_GRACE_MS, type TracksManifest } from './recordings.js';
-import { CLEAN_FILTER, ROOM_DUCK, ROOM_FILTER, buildMixArgs, findDiscordRecording, mixTracks, tempoFix } from './mix.js';
+import { CLEAN_FILTER, ROOM_DUCK, ROOM_FILTER, SFX_FILTER, buildMixArgs, findDiscordRecording, mixTracks, tempoFix, type DiscordRecording } from './mix.js';
 
 const dirs = () => {
   const root = mkdtempSync(join(tmpdir(), 'dnd-rec-'));
@@ -217,6 +217,29 @@ describe('clean mix from the Discord bot (no echo, 14/12/2026)', () => {
     const live = findDiscordRecording(session, app, 4_600_000)!;
     expect(live.active).toBe(true);
     expect(mixTracks(app, live).tracks.map((t) => t.label)).toEqual(['DM', 'Ana Ivan']); // not used while it records: the session's own tracks
+  });
+
+  it("adds the recording window's SFX track to the bot's voices, unprocessed; leaves it out next to the video's sound", () => {
+    const sfx = { file: '03-SFX ban choi.webm', participantId: 'dm', label: 'SFX ban choi', startMs: 1_000_200, endMs: 4_600_000, bytes: 9, kind: 'sfx' as const };
+    const withSfx: TracksManifest = { ...app, tracks: [...app.tracks, sfx] };
+    const bot: DiscordRecording = {
+      folder: 'C:/rec/bot',
+      active: false,
+      tracks: [{ file: 'C:/rec/bot/tracks/01-kms.ogg', participantId: 'discord:11', label: 'DM', startMs: 1_000_500, endMs: 4_600_000, bytes: 9 }],
+    };
+    const m = mixTracks(withSfx, bot);
+    expect(m.tracks.map((t) => t.label)).toEqual(['DM', 'SFX ban choi']); // bot voice + SFX, no browser mic
+    const g = (() => {
+      const a = buildMixArgs('C:/rec/s', m, [3599, 3599], 0, false);
+      return a[a.indexOf('-filter_complex') + 1];
+    })();
+    expect(g).toContain("[0:a]aresample=48000,aformat=channel_layouts=mono"); // no video file here: inputs from 0
+    const chains = g.split(';');
+    expect(chains[0]).toContain(CLEAN_FILTER); // the voice is cleaned
+    expect(chains[1]).toContain(SFX_FILTER);
+    expect(chains[1]).not.toContain('afftdn'); // control: the SFX is not denoised / levelled
+    expect(mixTracks(withSfx, null, true).tracks.map((t) => t.label)).toEqual(['DM', 'Ana Ivan']); // the video's sound has the effects
+    expect(mixTracks(withSfx, null, false).tracks.map((t) => t.label)).toEqual(['DM', 'Ana Ivan', 'SFX ban choi']);
   });
 });
 

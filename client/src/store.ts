@@ -112,6 +112,7 @@ import { nativeDiceEnabled } from './dice3d/hold.js';
 import { shareStructure } from './share.js';
 import { playOneShot, stopOneShots } from './soundboard.js';
 import { playStory, stopStory } from './storySound.js';
+import { streamSound } from './streamSound.js';
 
 const PID_KEY = 'dnd-table.participantId';
 const SECRET_KEY = 'dnd-table.secret';
@@ -381,13 +382,14 @@ export const useStore = create<StoreState>((set, get) => {
       } else if (event.t === 'speaking') {
         set({ speaking: event.ids });
       } else if (event.t === 'sfx') {
-        // the recording window doesn't play it: the DM's own tab does, and the recorder hears that
-        const clip = STREAM_MODE ? undefined : get().room?.soundboard?.sounds.find((x) => x.id === event.id);
+        // the recording window plays it only while it records its own sound as the SFX track (muted
+        // locally): otherwise the DM's own tab plays it
+        const clip = STREAM_MODE && !streamSound.on ? undefined : get().room?.soundboard?.sounds.find((x) => x.id === event.id);
         if (clip) playOneShot(clip);
       } else if (event.t === 'storyFx') {
-        if (!STREAM_MODE) playStory(event.cue);
+        if (!STREAM_MODE || streamSound.on) playStory(event.cue);
       } else if (event.t === 'sfxStop') {
-        if (!STREAM_MODE) {
+        if (!STREAM_MODE || streamSound.on) {
           stopOneShots();
           stopStory();
         }
