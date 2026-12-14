@@ -43,6 +43,8 @@ input, select, textarea {
 }
 label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
 label input, label select { color: var(--text); }
+/* a checkbox + its text sit on one row wherever they are */
+label.chk { flex-direction: row; align-items: center; gap: 6px; }
 h1, h2, h3, h4 { margin: 0 0 8px; }
 
 /* join */
@@ -1523,6 +1525,7 @@ details summary { cursor: pointer; margin-bottom: 6px; color: var(--muted); }
 
 .sb-editor { display: flex; flex-direction: column; gap: 8px; }
 .sb-editor label { flex-direction: column; gap: 2px; font-size: 11px; }
+.sb-editor label.chk { flex-direction: row; align-items: center; gap: 6px; }
 .sb-editor input, .sb-editor select, .sb-editor textarea { font-size: 12px; padding: 3px 5px; }
 .sb-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .sb-row .grow { flex: 1; }

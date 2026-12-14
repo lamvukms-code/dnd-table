@@ -41,6 +41,9 @@
 }
 .hud-pill, .map-tools, .init-bar { border-radius: 10px; }
 .hud-pill, .init-bar { position: relative; }
+/* pop-ups that wear the pill skin still float below their button (the rule above would put them
+   in the HUD's flow and push the initiative bar halfway down the map) */
+.voice-panel.hud-pill, .rec-notice.hud-pill { position: absolute; }
 /* a faint inner brass rule, like the cards */
 .hud-pill::after,
 .map-tools::after,

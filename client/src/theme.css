@@ -601,7 +601,7 @@ label { color: var(--muted); }
   position: absolute; top: 46px; left: 0; z-index: 40; width: 290px;
   flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 12px; font-size: 13px;
 }
-.voice-row { display: flex; align-items: center; gap: 8px; }
+.voice-row { display: flex; flex-direction: row; align-items: center; gap: 8px; text-align: left; }
 .voice-row input[type='range'] { flex: 1; }
 .voice-row select { flex: 1; min-width: 0; }
 .voice-note { margin: 0; opacity: 0.75; font-size: 12px; line-height: 1.35; }
