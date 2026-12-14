@@ -105,6 +105,8 @@ import { VfxLayer } from './VfxLayer.js';
 import { DiceLayer } from './DiceLayer.js';
 import { setInspectorDock, useInspectorDock } from '../inspectorDock.js';
 import { useMediaQuery } from '../useMediaQuery.js';
+import { TokenContextMenu, type TokenMenuState } from './TokenContextMenu.js';
+import { ScenePartyBanner } from './ScenePartyBanner.js';
 import { brutalStrikeEligible, dmMapCandidates, isBossToken, playerMapFileOf, tokenSeen } from '@dnd-table/shared';
 
 /** The imported map pack's own file id, e.g. "gl_3_1_the_keep_20x24" — derived from
@@ -301,10 +303,8 @@ function BattleMapImpl() {
   useEffect(() => {
     useStore.setState({ pickedTokenId: selected });
   }, [selected]);
-  // the sheet's target follows a token picked here
-  useEffect(() => {
-    useStore.setState({ pickedTokenId: selected });
-  }, [selected]);
+  const [tokenMenu, setTokenMenu] = useState<TokenMenuState | null>(null);
+  const lastTap = useRef<{ id: string; at: number } | null>(null);
   // A DM-run monster's turn starts: open its card so its attacks are one click away.
   const activeTokenId = activeEntry?.tokenId;
   useEffect(() => {
@@ -1260,12 +1260,26 @@ function BattleMapImpl() {
                   }}
                   onPointerDown={(e) => {
                     if (e.button === 2) return; // right-click handled by onContextMenu
+                    // touch: a second tap on the same token within 350 ms opens its menu
+                    if (e.pointerType === 'touch' && !castingSpell && !castingMonsterSpell && !groupMode) {
+                      const prev = lastTap.current;
+                      const now = Date.now();
+                      if (prev && prev.id === t.id && now - prev.at < 350) {
+                        lastTap.current = null;
+                        drag.current = null;
+                        setTokenMenu({ tokenId: t.id, x: e.clientX, y: e.clientY });
+                        return;
+                      }
+                      lastTap.current = { id: t.id, at: now };
+                    }
                     onPointerDown(e, t);
                   }}
                   onContextMenu={(e) => {
-                    // No browser menu on tokens: right-click just selects (inspector has Delete).
+                    // the token's own menu instead of the browser's (link to a character, copy, hide, delete)
                     e.preventDefault();
-                    if (!castingSpell && !groupMode) setSelected(t.id);
+                    if (castingSpell || castingMonsterSpell || groupMode || STREAM_MODE) return;
+                    if (e.nativeEvent instanceof PointerEvent && e.nativeEvent.pointerType === 'touch') return; // long-press: double-tap does it
+                    setTokenMenu({ tokenId: t.id, x: e.clientX, y: e.clientY });
                   }}
                   onDragStart={(e) => e.preventDefault()}
                   title={t.label}
@@ -1405,6 +1419,11 @@ function BattleMapImpl() {
         </button>
       </div>
       <DddiceCanvas />
+
+      {tokenMenu && (
+        <TokenContextMenu menu={tokenMenu} onClose={() => setTokenMenu(null)} onInspect={(id) => setSelected(id)} />
+      )}
+      {isDm && !STREAM_MODE && <ScenePartyBanner />}
 
       {selectedToken && (
         <TokenInspector
@@ -2226,29 +2245,6 @@ function TokenInspector({
           <img src={token.statblock?.artUrl ?? linkedEntry?.artUrl} alt="" loading="lazy" />
         </a>
       )}
-      {!token.statblock && !sheets.some((s) => s.tokenId === token.id) && mySheets.length > 0 && (
-        <label className="insp-link">
-          Gán token này cho nhân vật
-          <select
-            value={linkedSheet && mySheets.some((s) => s.id === linkedSheet.id) ? linkedSheet.id : ''}
-            onChange={(e) => {
-              const sheet = sheets.find((s) => s.id === e.target.value);
-              // unlink whatever this sheet pointed at, then link this token
-              if (linkedSheet && (!sheet || sheet.id !== linkedSheet.id)) {
-                send({ t: 'upsertSheet', sheet: { ...linkedSheet, tokenId: undefined }, base: linkedSheet });
-              }
-              if (sheet) send({ t: 'upsertSheet', sheet: { ...sheet, tokenId: token.id }, base: sheet });
-            }}
-          >
-            <option value="">— không —</option>
-            {mySheets.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
       {statsHidden && token.healthTier && (
         <p className="hint insp-tier">
           {HEALTH_TIER_VI[token.healthTier].icon} Tình trạng: <strong>{HEALTH_TIER_VI[token.healthTier].text}</strong>
@@ -2425,28 +2421,8 @@ function TokenInspector({
             )}
           </div>
         )}
-      {!token.statblock && sheets.some((s) => s.tokenId === token.id) && mySheets.length > 0 && (
-        <label className="insp-link">
-          Gán token này cho nhân vật
-          <select
-            value={linkedSheet && mySheets.some((s) => s.id === linkedSheet.id) ? linkedSheet.id : ''}
-            onChange={(e) => {
-              const sheet = sheets.find((s) => s.id === e.target.value);
-              // unlink whatever this sheet pointed at, then link this token
-              if (linkedSheet && (!sheet || sheet.id !== linkedSheet.id)) {
-                send({ t: 'upsertSheet', sheet: { ...linkedSheet, tokenId: undefined }, base: linkedSheet });
-              }
-              if (sheet) send({ t: 'upsertSheet', sheet: { ...sheet, tokenId: token.id }, base: sheet });
-            }}
-          >
-            <option value="">— không —</option>
-            {mySheets.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
+      {!token.statblock && mySheets.length > 0 && (
+        <p className="hint insp-link">🔗 Gán / đổi nhân vật cho token: chuột phải vào token (màn hình cảm ứng: chạm 2 lần).</p>
       )}
       {isDm && token.statblock && !linkedSheet && (
         <label className="chk insp-autoreact" title="Bật: Parry / né bằng save / giảm sát thương tự dùng khi có lợi. Tắt: DM tự bấm.">

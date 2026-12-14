@@ -379,6 +379,9 @@ export type ClientAction =
    *  already on the active scene, otherwise spawns a fresh one there (e.g. after switching maps)
    *  and re-links the sheet to it. DM or the sheet's own owner only. */
   | { t: 'placeSheetToken'; sheetId: string; x: number; y: number }
+  /** Bring every player character that has no token on the active scene onto it, on free
+   *  squares around (x, y) — re-using a same-named token already there. DM only. */
+  | { t: 'placeParty'; x: number; y: number }
   /** Token library: put an entry on the active map / take it out of the library. */
   | { t: 'tokenLibPlace'; id: string; x: number; y: number }
   | { t: 'tokenLibRemove'; id: string }

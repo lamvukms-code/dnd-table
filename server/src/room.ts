@@ -183,6 +183,7 @@ import {
   meleeReach,
   opportunityReactors,
   edgeFeet,
+  sizeSpan,
   tokenSpan,
   passiveExtraAttackOnCritOrKill,
   aoeTokenIds,
@@ -469,6 +470,23 @@ export class Room {
       linked.add(left[0].id);
       this.mirrorSheetToToken(sheet);
     }
+  }
+
+  /** The free square nearest (x, y) — in growing rings — where a token `span` squares wide fits. */
+  private freeSpotNear(x: number, y: number, span: number): { x: number; y: number } | undefined {
+    const { cols, rows } = this.state.map;
+    const fits = (p: { x: number; y: number }) =>
+      p.x >= 0 && p.y >= 0 && p.x + span <= cols && p.y + span <= rows &&
+      !this.state.tokens.some((t) => !t.godsBaneBlade && edgeFeet(p, span, t, tokenSpan(t)) === 0);
+    for (let r = 0; r <= 20; r++) {
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const p = { x: Math.round(x) + dx, y: Math.round(y) + dy };
+          if (fits(p)) return p;
+        }
+    }
+    return undefined;
   }
 
   /** Put a character on the active scene: move its token if it's here, else bring one in. */
@@ -5795,6 +5813,19 @@ export class Room {
             return 'Token này đã gán cho nhân vật khác. Nhân bản token nếu cần token giống nhau.';
           }
         }
+        // One character, one token per scene: re-linking to another token on this scene retires the
+        // old one (it would linger as a same-named twin) and hands its initiative slot over.
+        const prevTk =
+          existing?.tokenId && incoming.tokenId && incoming.tokenId !== existing.tokenId
+            ? this.state.tokens.find((t) => t.id === existing.tokenId && !t.statblock)
+            : undefined;
+        if (prevTk && this.state.tokens.some((t) => t.id === incoming.tokenId)) {
+          for (const e of this.state.initiative.entries) if (e.tokenId === prevTk.id) e.tokenId = incoming.tokenId;
+          this.librarySave(prevTk, prevTk.controllerId ?? actor.id, !prevTk.controllerId);
+          const i = this.state.tokens.indexOf(prevTk);
+          if (i >= 0) this.state.tokens.splice(i, 1); // in place: the active-scene alias stays valid
+          this.systemLog(`♻ ${incoming.name}: đổi sang token mới, bỏ token cũ`);
+        }
         this.state.sheets = existing
           ? this.state.sheets.map((s) => (s.id === incoming.id ? incoming : s))
           : [...this.state.sheets, incoming];
@@ -6263,6 +6294,24 @@ export class Room {
             undying: sb.undying,
           }),
         );
+        this.touch();
+        break;
+      }
+
+      case 'placeParty': {
+        if (!isDm) return 'Chỉ DM được đưa cả nhóm vào cảnh';
+        this.relinkSheetTokens();
+        const here = (sh: CharacterSheet) => !!sh.tokenId && this.state.tokens.some((t) => t.id === sh.tokenId);
+        const party = this.state.sheets.filter((sh) => (sh.kind ?? 'pc') === 'pc' && !sh.hiddenFromPlayers && !here(sh));
+        if (!party.length) return 'Cả nhóm đã có token trên cảnh này';
+        const placed: string[] = [];
+        for (const sh of party) {
+          const spot = this.freeSpotNear(action.x, action.y, sizeSpan(sh.tokenLook?.size));
+          if (!spot) break;
+          const err = this.placeSheet(actor, sh, spot.x, spot.y);
+          if (!err) placed.push(sh.name);
+        }
+        if (placed.length) this.systemLog(`🧭 Đưa vào cảnh: ${placed.join(', ')}`);
         this.touch();
         break;
       }

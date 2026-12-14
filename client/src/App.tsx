@@ -230,7 +230,6 @@ export function App() {
       title: 'Mở khung quay: bản đồ theo góc nhìn người chơi + khung nhân vật, ghi hình và tiếng (mic DM + Discord) vào thư mục quay',
       onClick: openStreamWindow,
     },
-    { label: 'Bản đồ & cảnh', icon: <IconMap />, group: 'Buổi chơi', title: 'Thư viện bản đồ theo chương', onClick: () => setMapsOpen(true) },
     { label: 'Di chuyển', icon: <IconCompass />, group: 'Buổi chơi', title: 'Cho cả nhóm đi tới một địa điểm (hoạt ảnh trên bản đồ thành phố, roll random encounter dọc đường); ghim địa điểm, sửa bảng encounter', onClick: () => setTravelOpen(true) },
     { label: 'Quái (Bestiary)', icon: <IconSkull />, group: 'Buổi chơi', onClick: () => setBestiaryOpen(true) },
     { label: 'Token trên bản đồ', icon: <IconPawns />, group: 'Buổi chơi', title: 'Danh sách token của cảnh: tìm, ẩn/hiện, xóa, phát hiện bản đúp của nhân vật', onClick: () => setTokensOpen(true) },
