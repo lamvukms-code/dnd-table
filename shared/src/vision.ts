@@ -1,5 +1,6 @@
 import type { BattleMap, CharacterSheet, SceneLight, Token, TokenSize } from './types.js';
-import { hasInvocation } from './featurePassives.js';
+import { hasInvocation, registeredSpeciesDefs } from './featurePassives.js';
+import { findSpecies } from './species.js';
 
 /**
  * Dynamic fog & sight. Everything is in grid cells (like token x / y): a wall runs between two
@@ -140,6 +141,8 @@ export function tokenDarkvision(t: Pick<Token, 'darkvision'>, sheet?: CharacterS
     best = Math.max(best, m ? Number(m[1] ?? m[2]) : 60);
   }
   for (const [re, ft] of DARKVISION_SPECIES) if (re.test(sheet.species ?? '')) best = Math.max(best, ft);
+  // a species from the local data says its own darkvision
+  best = Math.max(best, findSpecies(registeredSpeciesDefs(), sheet.species)?.darkvision ?? 0);
   if (hasInvocation(sheet, "Devil's Sight")) best = Math.max(best, 120);
   if (sheet.wildShape) best = Math.max(best, 60);
   return best;

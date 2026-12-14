@@ -44,6 +44,8 @@ export interface SpeciesDef {
   /** Extra movement modes as free text: "Fly = your Speed", "Swim = your Speed". */
   movement?: string;
   darkvision?: number;
+  /** Climb / swim / fly speeds the species gives ('walk' = equal to the walking speed); set on the sheet when picked. */
+  otherSpeeds?: CharacterSheet['otherSpeeds'];
   spells?: SpeciesSpellDef[];
   features: SpeciesFeatureDef[];
 }
@@ -119,6 +121,7 @@ export function applySpecies(sheet: CharacterSheet, def: SpeciesDef | undefined,
   let next: CharacterSheet = { ...sheet, species: def?.name, speciesUses: {} };
   if (def) {
     next.speed = def.speed;
+    if (def.otherSpeeds) next.otherSpeeds = { ...(sheet.otherSpeeds ?? {}), ...def.otherSpeeds };
     // Species spells need a casting ability; if the class has none, use the chosen one (default WIS).
     if ((def.spells?.length ?? 0) > 0 && casterTypeOf(next) === 'none' && !next.spellcastingAbility) {
       next.spellcastingAbility = next.speciesSpellAbility ?? 'wis';
