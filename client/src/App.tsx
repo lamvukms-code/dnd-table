@@ -24,7 +24,7 @@ import { getSfxVolume, playForRollLogEntry, setSfxVolume } from './sound.js';
 import { JoinScreen } from './components/JoinScreen.js';
 import { BattleMap } from './components/BattleMap.js';
 import { DiceWindow } from './components/DiceWindow.js';
-import { InitiativeBar } from './components/InitiativeBar.js';
+import { HudBottom } from './components/HudBottom.js';
 import { MoonChip } from './components/MoonChip.js';
 import { LightChip } from './components/LightChip.js';
 import { SheetDock, withSpeciesRest, withSubclassRest } from './components/SheetDock.js';
@@ -437,7 +437,7 @@ export function App() {
             </div>
             <MoonChip />
             <LightChip />
-            <InitiativeBar />
+            {isDm && <SpeakerStrip variant="top" onCard={(c) => c.sheetId && setDockOpen(() => true)} />}
             <PartyBar />
           </div>
           {status !== 'open' && (
@@ -464,7 +464,7 @@ export function App() {
             </div>
           )}
           {(dockOpen || dockMounted) && <SheetDock hidden={!dockOpen} onClose={() => setDockOpen(() => false)} />}
-          {isDm && !dockOpen && <SpeakerStrip variant="dock" onCard={(c) => c.sheetId && setDockOpen(() => true)} />}
+          <HudBottom />
         </div>
       </div>
 

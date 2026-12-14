@@ -3,11 +3,11 @@ import { speakerCards, type SpeakerCard } from '@dnd-table/shared';
 import { useStore } from '../store.js';
 
 /**
- * Actual-play style speaker cards along the bottom of the DM screen / the recording window: the
+ * Actual-play style speaker cards across the top of the DM screen / the bottom of the recording window: the
  * character's token as a round portrait, character name, player name (unless they chose to stay
  * anonymous) and "species · class · level". Dimmed while quiet, lit while that person talks.
  */
-function SpeakerStripImpl({ variant, onCard }: { variant: 'dock' | 'stream'; onCard?: (c: SpeakerCard) => void }) {
+function SpeakerStripImpl({ variant, onCard }: { variant: 'top' | 'stream'; onCard?: (c: SpeakerCard) => void }) {
   const participants = useStore((s) => s.room?.participants);
   const sheets = useStore((s) => s.room?.sheets);
   const tokens = useStore((s) => s.room?.tokens);
@@ -28,7 +28,7 @@ function SpeakerStripImpl({ variant, onCard }: { variant: 'dock' | 'stream'; onC
             className={`speaker-card ${on ? 'talking' : ''} ${c.connected ? '' : 'away'} ${c.role === 'dm' ? 'dm' : ''}`}
             style={{ ['--speaker' as string]: c.color }}
             onClick={onCard ? () => onCard(c) : undefined}
-            title={onCard && c.sheetId ? 'Mở sheet' : undefined}
+            title={[c.title, c.playerName !== c.title ? c.playerName : '', c.info, onCard && c.sheetId ? 'bấm để mở sheet' : ''].filter(Boolean).join(' · ')}
           >
             <span className="speaker-ava">
               {c.imageUrl ? <img src={c.imageUrl} alt="" draggable={false} /> : <span>{c.role === 'dm' ? 'DM' : c.title.trim().slice(0, 1).toUpperCase()}</span>}

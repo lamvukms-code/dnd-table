@@ -329,11 +329,12 @@
 .token-ctx-sub button { font-size: 13px; padding: 4px 8px; }
 .token-ctx button.danger { color: #e88; }
 
-/* DM strip after a scene change: missing party / same-named twins */
+/* DM strip after a scene change: missing party / same-named twins (top-centre, under the HUD:
+   the bottom band holds initiative + the docked stat block) */
 .scene-party-banner {
   position: absolute;
   left: 50%;
-  bottom: 14px;
+  top: calc(var(--hud-top) + 6px);
   transform: translateX(-50%);
   z-index: 12;
   display: flex;
@@ -350,3 +351,83 @@
   font-size: 13px;
 }
 .scene-party-banner > span { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* ------------------------------------------------------------------ speaker chips in the top row (DM) */
+.hud-top .speaker-strip.speaker-top {
+  position: static;
+  flex: 1 1 260px;
+  min-width: 0;
+  justify-content: center;
+  align-self: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.speaker-top .speaker-card {
+  cursor: pointer;
+  min-width: 0;
+  max-width: 200px;
+  gap: 6px;
+  padding: 3px 10px 3px 3px;
+  border-radius: 20px;
+  border-width: 1px;
+}
+.speaker-top .speaker-ava { width: 30px; height: 30px; font-size: 13px; border-width: 1px; }
+.speaker-top .speaker-title { font-size: 13px; }
+.speaker-top .speaker-player,
+.speaker-top .speaker-info { display: none; }
+.speaker-top .speaker-card.talking { transform: none; }
+
+/* ------------------------------------------------------------------ bottom band: initiative / skill names */
+.hud-bottom {
+  position: absolute;
+  z-index: 19;
+  left: var(--left-panel, 60px);
+  right: calc(var(--sheet-right, 0px) + 8px);
+  bottom: calc(var(--sheet-bottom, 0px) + var(--insp-bottom-h, 0px) + 8px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.hud-bottom > * { pointer-events: auto; }
+.hud-bottom .init-bar { flex: none; width: min(100%, 1100px); max-width: 100%; }
+.hud-bottom .hb-fold { position: absolute; right: 0; bottom: 0; padding: 2px 8px; }
+.hb-tab { display: flex; gap: 4px; }
+.hb-tab button {
+  padding: 3px 12px;
+  font-size: 12px;
+  border-radius: 10px 10px 4px 4px;
+  background: linear-gradient(#1a1510, #0f0c09);
+  border: 1px solid var(--lb-brass-dim);
+  color: var(--lb-muted);
+  opacity: 0.85;
+}
+.hb-tab button:hover, .hb-tab button.on { color: #fff6df; opacity: 1; border-color: var(--lb-brass); }
+.hb-skills {
+  width: min(100%, 640px);
+  max-height: min(60vh, calc(100vh - var(--hud-top) - var(--sheet-bottom, 0px) - var(--insp-bottom-h, 0px) - 70px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  background: linear-gradient(#1a1510, #0f0c09);
+  border: 1px solid var(--lb-brass-dim);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
+  color: var(--lb-text);
+  font-size: 13px;
+}
+.hb-skills-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--lb-brass-line); }
+.hb-skills-head b { font-family: var(--serif); color: var(--lb-brass); letter-spacing: 0.05em; }
+.hb-skills-head input { flex: 1; min-width: 0; }
+.hb-skills-scroll { overflow: auto; }
+.hb-skills table { width: 100%; border-collapse: collapse; }
+.hb-skills th, .hb-skills td { padding: 3px 8px; text-align: left; white-space: nowrap; }
+.hb-skills thead th { position: sticky; top: 0; background: #15110c; color: var(--lb-muted); font-weight: 600; font-size: 12px; }
+.hb-skills tbody tr:nth-child(odd) { background: rgba(255, 255, 255, 0.03); }
+.hb-skills tbody tr:hover { background: rgba(210, 171, 98, 0.12); }
+.hb-skills .hb-en { font-weight: 600; color: #f3e6c8; }
+.hb-skills .hb-vi { color: var(--lb-brass-hi, #e8c27a); }
+.hb-skills .hb-ab { color: var(--lb-muted); font-size: 11px; }
+.hb-skills .hb-pc { text-align: center; font-variant-numeric: tabular-nums; max-width: 80px; overflow: hidden; text-overflow: ellipsis; }
+.hb-skills td.hb-pc.prof { color: #9fdcae; font-weight: 700; }
+

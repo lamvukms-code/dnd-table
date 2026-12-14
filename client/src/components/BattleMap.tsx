@@ -305,13 +305,24 @@ function BattleMapImpl() {
   }, [selected]);
   const [tokenMenu, setTokenMenu] = useState<TokenMenuState | null>(null);
   const lastTap = useRef<{ id: string; at: number } | null>(null);
-  // A DM-run monster's turn starts: open its card so its attacks are one click away.
+  // A turn starts: the DM's card shows the monster acting now — or, on a character's turn, the next
+  // monster in the order — so ending a turn goes straight to the next stat block.
   const activeTokenId = activeEntry?.tokenId;
   useEffect(() => {
     if (!isDm || !activeTokenId) return;
-    const t = useStore.getState().room?.tokens.find((x) => x.id === activeTokenId);
     const room = useStore.getState().room;
-    if (t?.statblock && !t.controllerId && !room?.sheets.some((s) => s.tokenId === t.id)) setSelected(t.id);
+    if (!room) return;
+    const isMonster = (id?: string) => {
+      const t = id ? room.tokens.find((x) => x.id === id) : undefined;
+      return !!t?.statblock && !t.controllerId && !room.sheets.some((s) => s.tokenId === t.id);
+    };
+    if (isMonster(activeTokenId)) return setSelected(activeTokenId);
+    const es = room.initiative.entries;
+    const at = es.findIndex((e) => e.tokenId === activeTokenId);
+    for (let k = 1; k < es.length; k++) {
+      const e = es[(at + k) % es.length];
+      if (isMonster(e.tokenId)) return setSelected(e.tokenId!);
+    }
   }, [isDm, activeTokenId]);
   const [groupMode, setGroupMode] = useState(false);
   const [groupSel, setGroupSel] = useState<Set<string>>(new Set());
@@ -1845,6 +1856,24 @@ function TokenInspector({
   const beginMonsterCast = useStore((s) => s.beginMonsterCast);
   const dock = useInspectorDock();
   const dockRoomy = useMediaQuery('(min-width: 1200px)');
+  // docked at the bottom, its height lifts the initiative band (HudBottom) to sit just above it
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = rootRef.current;
+    const root = document.documentElement.style;
+    if (!el || dock !== 'bottom') {
+      root.removeProperty('--insp-bottom-h');
+      return;
+    }
+    const sync = () => root.setProperty('--insp-bottom-h', `${Math.ceil(el.offsetHeight + 8)}px`);
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      root.removeProperty('--insp-bottom-h');
+    };
+  }, [dock]);
   const mySheets = sheets.filter((s) => isDm || s.ownerId === meId);
   const linkedSheet = sheets.find((s) => s.tokenId === token.id) ?? null;
   const [atkName, setAtkName] = useState('Đòn đánh');
@@ -2186,7 +2215,7 @@ function TokenInspector({
   const showPcBlock = !sb && !!linkedSheet && (isDm || linkedSheet.ownerId === meId);
 
   return (
-    <div className={`inspector sbx ${canSeeStatblock || showPcBlock ? 'with-sb' : ''}${dock === 'bottom' ? ' dock-bottom' : ''}`}>
+    <div ref={rootRef} className={`inspector sbx ${canSeeStatblock || showPcBlock ? 'with-sb' : ''}${dock === 'bottom' ? ' dock-bottom' : ''}`}>
       <div className="sbx-head">
         <span className="sbx-crest" aria-hidden />
         <div className="sbx-head-row">
