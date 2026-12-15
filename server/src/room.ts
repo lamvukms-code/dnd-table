@@ -35,6 +35,9 @@ import {
   coverDexSaveBonus,
   derivedDefenses,
   externalRollResult,
+  maxedDice,
+  thrownFromFaces,
+  thrownOf,
   homebrewCritDamage,
   mergeDefenses,
   resolveAttack,
@@ -146,6 +149,7 @@ import {
   type AttackRange,
   type ClientAction,
   type DamagePart,
+  type ThrownDie,
   type Defenses,
   type InitiativeEntry,
   type MultiDamageOutcome,
@@ -1018,8 +1022,11 @@ export class Room {
     const reach = attackRange === 'melee' ? 10 : 5;
     if (gridFeet(attacker, target) > reach * Math.max(span(attacker), span(target))) return;
     let rolled: number;
+    let thrown: ThrownDie[] = [];
     try {
-      rolled = rollNotation(eff.retaliate.dice).total;
+      const r = rollNotation(eff.retaliate.dice);
+      rolled = r.total;
+      thrown = thrownOf(r);
     } catch {
       return;
     }
@@ -1032,7 +1039,7 @@ export class Room {
       actorId: actor.id,
       actorName: actor.name,
       label: `${eff.name}: ${attacker.label} bị phản ${out.totalFinal} ${eff.retaliate.type}`,
-      result: externalRollResult(eff.retaliate.dice, { total: rolled, faces: [] }),
+      result: externalRollResult(eff.retaliate.dice, { total: rolled, faces: [], thrown }),
       damage: {
         targetTokenId: attacker.id,
         targetName: attacker.label,
@@ -1079,8 +1086,11 @@ export class Room {
     }
     const n = sheet.formTurnsOf === form ? sheet.formTurns ?? 0 : 0;
     let rolled: number;
+    let thrown: ThrownDie[] = [];
     try {
-      rolled = rollNotation(cost.dice).total;
+      const r = rollNotation(cost.dice);
+      rolled = r.total;
+      thrown = thrownOf(r);
     } catch {
       return;
     }
@@ -1099,7 +1109,7 @@ export class Room {
       actorId: 'system',
       actorName: 'Hệ thống',
       label: `${sheet.name}: ${form || 'cái giá'} — mất ${loss} HP cuối lượt (${cost.dice}${n && cost.growBy ? ` +${(cost.growBy ?? 0) * n}` : ''})`,
-      result: externalRollResult(cost.dice, { total: rolled, faces: [] }),
+      result: externalRollResult(cost.dice, { total: rolled, faces: [], thrown }),
       damage: { targetTokenId: token.id, targetName: token.label, amount: took.applied, raw: loss, damageType: 'mất HP', notes: [] },
     });
   }
@@ -1108,8 +1118,11 @@ export class Room {
   private applyTurnDamage(token: Token, e: ActiveEffect): void {
     if (!e.turnDamage) return;
     let rolled: number;
+    let thrown: ThrownDie[] = [];
     try {
-      rolled = rollNotation(e.turnDamage.dice).total;
+      const r = rollNotation(e.turnDamage.dice);
+      rolled = r.total;
+      thrown = thrownOf(r);
     } catch {
       return;
     }
@@ -1121,7 +1134,7 @@ export class Room {
       actorId: 'system',
       actorName: 'Hệ thống',
       label: `${token.label}: ${e.name} → ${out.totalFinal} ${e.turnDamage.type} đầu lượt`,
-      result: externalRollResult(e.turnDamage.dice, { total: rolled, faces: [] }),
+      result: externalRollResult(e.turnDamage.dice, { total: rolled, faces: [], thrown }),
       damage: {
         targetTokenId: token.id,
         targetName: token.label,
@@ -1948,6 +1961,7 @@ export class Room {
     const rolled: { part: DamagePart; raw: number }[] = [];
     const bits: string[] = [];
     const faces: number[] = [];
+    const thrown: ThrownDie[] = [];
     parts.forEach((p, i) => {
       const n = crit ? homebrewCritDamage(p.dice) : p.dice;
       bits.push(n);
@@ -1975,13 +1989,16 @@ export class Room {
         mine = rr.faces;
       }
       faces.push(...mine);
+      // on screen: a crit's maxed dice land on their top face, beside the extra one
+      if (crit) thrown.push(...maxedDice(p.dice));
+      thrown.push(...thrownFromFaces(n, mine));
       // Great Weapon Fighting: a 1 or 2 on a damage die counts as 3
       if (p.minDie) raw += minDieBonus(mine, p.minDie);
       rolled.push({ part: p, raw });
     });
     const total = rolled.reduce((s, r) => s + r.raw, 0);
     const notation = bits.join(' + ');
-    return { rolled, notation, combined: externalRollResult(notation, { total, faces }) };
+    return { rolled, notation, combined: externalRollResult(notation, { total, faces, thrown }) };
   }
 
   /** The currently active scene (its map / tokens are aliased on state). */
@@ -2325,8 +2342,11 @@ export class Room {
         for (const victim of held) {
           if (!token.effects?.some((x) => x.id === e.id)) break; // spent
           let rolled = 0;
+          let thrown: ThrownDie[] = [];
           try {
-            rolled = rollNotation(e.retaliate.dice).total;
+            const r = rollNotation(e.retaliate.dice);
+            rolled = r.total;
+            thrown = thrownOf(r);
           } catch {
             continue;
           }
@@ -2338,7 +2358,7 @@ export class Room {
             actorId: 'system',
             actorName: 'Hệ thống',
             label: `${e.name}: ${token.label} kết thúc lượt khi đang ghì ${victim.label} → ${out.totalFinal} ${e.retaliate.type}`,
-            result: externalRollResult(e.retaliate.dice, { total: rolled, faces: [] }),
+            result: externalRollResult(e.retaliate.dice, { total: rolled, faces: [], thrown }),
             damage: { targetTokenId: victim.id, targetName: victim.label, amount: took.applied, raw: out.totalRaw, damageType: e.retaliate.type, notes: damageBreakdownNotes(out) },
           });
           this.spendEffectCharge(token, e);
@@ -2647,8 +2667,11 @@ export class Room {
     h.hitThisTurn = [...(h.hitThisTurn ?? []), t.id];
     const s = h.noSave ? { pass: false, total: 0, modeNote: '' } : this.rollTokenSave(t, h.save, h.dc, false, undefined, undefined, h.magical);
     let rolled = 0;
+    let thrown: ThrownDie[] = [];
     try {
-      rolled = rollNotation(h.dice).total;
+      const r = rollNotation(h.dice);
+      rolled = r.total;
+      thrown = thrownOf(r);
     } catch {
       return;
     }
@@ -2661,7 +2684,7 @@ export class Room {
       actorId: 'system',
       actorName: 'Hệ thống',
       label: h.noSave ? `${h.label} (${why}) → ${t.label}: ${dealt} ${h.type}${h.ignoreResist ? ' (bỏ qua kháng)' : ''}` : `${h.label} (${why}) → ${t.label}: ${h.save.toUpperCase()} cứu ${s.total}${s.modeNote} vs DC ${h.dc} ${s.pass ? '✔' : '✘'} — ${dealt} ${h.type}`,
-      result: externalRollResult(h.dice, { total: rolled, faces: [] }),
+      result: externalRollResult(h.dice, { total: rolled, faces: [], thrown }),
       damage: { targetTokenId: t.id, targetName: t.label, amount: took.applied, raw: out.totalRaw, damageType: h.type, notes: damageBreakdownNotes(out) },
     });
   }
@@ -3086,8 +3109,13 @@ export class Room {
       saveNote = ` · ${opts.save.ability.toUpperCase()} cứu ${s.total}${s.modeNote} vs DC ${opts.save.dc} ${pass ? '✔' : '✘'}`;
     }
     let rolled: { part: DamagePart; raw: number }[] = [];
+    const thrown: ThrownDie[] = [];
     try {
-      rolled = parts.map((p) => ({ part: { dice: p.dice, type: p.type }, raw: rollNotation(p.dice).total }));
+      rolled = parts.map((p) => {
+        const r = rollNotation(p.dice);
+        thrown.push(...thrownOf(r));
+        return { part: { dice: p.dice, type: p.type }, raw: r.total };
+      });
     } catch {
       return 0;
     }
@@ -3100,7 +3128,7 @@ export class Room {
       actorId: 'system',
       actorName: 'Hệ thống',
       label: `${label} → ${t.label}${saveNote} — ${dealt} ${parts.map((p) => p.type).join(' + ')}`,
-      result: externalRollResult(parts.map((p) => p.dice).join(' + '), { total: rolled.reduce((n, r) => n + r.raw, 0), faces: [] }),
+      result: externalRollResult(parts.map((p) => p.dice).join(' + '), { total: rolled.reduce((n, r) => n + r.raw, 0), faces: [], thrown }),
       damage: { targetTokenId: t.id, targetName: t.label, amount: took.applied, raw: out.totalRaw, damageType: parts[0]?.type ?? '', notes: damageBreakdownNotes(out) },
     });
     return dealt;
@@ -3909,7 +3937,7 @@ export class Room {
           actorId: actor.id,
           actorName: actor.name,
           label: `🪂 ${tk.label} rơi ${feet} ft: ${n}d6 = ${raw}${notes.length ? ` · ${notes.join(' · ')}` : ''} — ${dealt} bludgeoning`,
-          result: externalRollResult(n ? `${n}d6` : '0', { total: raw, faces }),
+          result: externalRollResult(n ? `${n}d6` : '0', { total: raw, faces, thrown: thrownFromFaces(`${n}d6`, faces) }),
           damage: n ? { targetTokenId: tk.id, targetName: tk.label, amount: took.applied, raw: out.totalRaw, damageType: 'bludgeoning', notes: damageBreakdownNotes(out) } : undefined,
         });
         this.touch();
@@ -5026,8 +5054,11 @@ export class Room {
           if (trig) {
             token.effects = (token.effects ?? []).filter((e) => e.id !== trig.id);
             let rolled = 0;
+            let thrown: ThrownDie[] = [];
             try {
-              rolled = rollNotation(trig.boomingBladeMoveTrigger!.dice).total;
+              const r = rollNotation(trig.boomingBladeMoveTrigger!.dice);
+              rolled = r.total;
+              thrown = thrownOf(r);
             } catch {
               rolled = 0;
             }
@@ -5042,7 +5073,7 @@ export class Room {
               actorId: 'system',
               actorName: 'Hệ thống',
               label: `${token.label}: Booming Blade — di chuyển → chịu ${took.applied} Thunder`,
-              result: externalRollResult(trig.boomingBladeMoveTrigger!.dice, { total: out.totalFinal, faces: [] }),
+              result: externalRollResult(trig.boomingBladeMoveTrigger!.dice, { total: out.totalFinal, faces: [], thrown }),
             });
           }
         }

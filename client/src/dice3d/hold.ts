@@ -14,6 +14,20 @@ export function diceHold(): number {
   return Math.max(0, (busyUntil - performance.now()) / 1000);
 }
 
+const landings = new Map<string, number>(); // roll id → when its dice rest (performance.now ms)
+
+/** The dice of roll `id` come to rest in `seconds`. */
+export function setLanding(id: string, seconds: number): void {
+  if (landings.size > 200) landings.clear();
+  landings.set(id, performance.now() + seconds * 1000);
+}
+
+/** Seconds until roll `id` shows its number (a roll with no dice of its own: until all dice rest). */
+export function landingIn(id: string): number {
+  const at = landings.get(id);
+  return at == null ? diceHold() : Math.max(0, (at - performance.now()) / 1000);
+}
+
 const KEY = 'dnd-table.dice3d';
 /** Native 3D dice on/off for this browser (default on; dddice, when the table uses it, takes over). */
 export function nativeDiceEnabled(): boolean {

@@ -56,6 +56,8 @@ interface Throw {
   clacks: Map<number, number>; // frame → strength
   start: number;
   dims: boolean[];
+  /** Fade from here on (a later throw takes the table), even if still on show. */
+  cutAt?: number;
 }
 
 let renderer: WebGLRenderer | null = null;
@@ -391,9 +393,13 @@ function simulate(shapes: DieShape[]): { frames: Frame[]; finals: Quaternion[]; 
 
 const SUPPORTED = new Set([4, 6, 8, 10, 12, 20]);
 
-/** Show a roll: the dice tumble over the map and come to rest on the given values. */
-export function throwDice(dice: DieSpec[], color: string, skin?: LoadedSkin | null): void {
-  if (!dice.length || !ensureStage()) return;
+/**
+ * Show a roll: the dice tumble over the map and come to rest on the given values. `delay` (s) holds
+ * the throw back — damage dice wait for the attack's d20 — and clears the dice already at rest by then.
+ * Returns the seconds until the dice rest (0 when nothing is thrown).
+ */
+export function throwDice(dice: DieSpec[], color: string, skin?: LoadedSkin | null, delay = 0): number {
+  if (!dice.length || !ensureStage()) return 0;
   resize();
   // a d100 is two d10s (tens and units); anything else unusual is skipped
   const parts: { shape: DieShape; value: number; kind: 'plain' | 'tens' | 'units'; dropped?: boolean }[] = [];
@@ -408,14 +414,15 @@ export function throwDice(dice: DieSpec[], color: string, skin?: LoadedSkin | nu
       parts.push({ shape: dieShape(d.sides as Sides), value: d.value, kind: 'plain', dropped: d.dropped });
     }
   }
-  if (!parts.length) return;
+  if (!parts.length) return 0;
   // a die left leaning (on a wall, on another die) reads badly: throw again, a few tries at most
   const flat = (r: ReturnType<typeof simulate>) =>
     r.finals.every((q, i) => parts[i].shape.features[upFeature(parts[i].shape, q)].clone().applyQuaternion(q).y > 0.97);
   let sim = simulate(parts.map((p) => p.shape));
   for (let tries = 0; tries < 4 && !flat(sim); tries++) sim = simulate(parts.map((p) => p.shape));
   const { frames, finals, clacks } = sim;
-  holdFor(frames.length / FPS - 0.15);
+  const lands = delay + frames.length / FPS - 0.15;
+  holdFor(lands);
   const group = new Group();
   const meshes = parts.map((part, i) => {
     const { geo, uvs } = geometry(part.shape);
@@ -447,14 +454,24 @@ export function throwDice(dice: DieSpec[], color: string, skin?: LoadedSkin | nu
     return outer;
   });
   scene.add(group);
-  throws.push({ group, meshes, frames, clacks, start: performance.now(), dims: parts.map((p) => !!p.dropped) });
+  const start = performance.now() + delay * 1000;
+  if (delay > 0) {
+    group.visible = false;
+    for (const t of throws) if (t.start + (t.frames.length / FPS) * 1000 <= start) t.cutAt = Math.min(t.cutAt ?? Infinity, start);
+  }
+  throws.push({ group, meshes, frames, clacks, start, dims: parts.map((p) => !!p.dropped) });
   if (!raf) raf = requestAnimationFrame(tick);
+  return lands;
 }
 
 function tick(now: number): void {
   raf = 0;
   for (let k = throws.length - 1; k >= 0; k--) {
     const t = throws[k];
+    if (!t.group.visible) {
+      if (now < t.start) continue; // waiting its turn
+      t.group.visible = true;
+    }
     const el = Math.max(0, now - t.start) / 1000; // rAF's timestamp can be a hair before the throw started
     const fi = Math.min(t.frames.length - 1, Math.floor(el * FPS));
     const f = t.frames[fi];
@@ -471,12 +488,13 @@ function tick(now: number): void {
     (t as Throw & { lastFrame?: number }).lastFrame = fi;
     const restAt = t.frames.length / FPS;
     const after = el - restAt;
-    const fade = after > HOLD_S ? Math.max(0, 1 - (after - HOLD_S) / FADE_S) : 1;
+    const fadeFrom = Math.min(HOLD_S, t.cutAt != null ? (t.cutAt - t.start) / 1000 - restAt : Infinity);
+    const fade = after > fadeFrom ? Math.max(0, 1 - (after - fadeFrom) / FADE_S) : 1;
     t.meshes.forEach((m, i) => {
       const dim = t.dims[i] && after > 0 ? 0.4 : 1;
       for (const mat of (m.children[0] as Mesh).material as MeshStandardMaterial[]) mat.opacity = fade * dim;
     });
-    if (after > HOLD_S + FADE_S) {
+    if (after > fadeFrom + FADE_S) {
       scene.remove(t.group);
       t.meshes.forEach((m) => {
         for (const mat of (m.children[0] as Mesh).material as MeshStandardMaterial[]) mat.dispose(); // clones; textures stay cached

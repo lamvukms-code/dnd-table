@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Token, TokenSize } from '@dnd-table/shared';
 import { useStore } from '../store.js';
 import { eventsFor, fxDelay, playFx, vfxEnabled, type Element, type FxEvent } from '../sfx.js';
-import { diceHold } from '../dice3d/hold.js';
+import { landingIn } from '../dice3d/hold.js';
 
 /**
  * Visual effects on the battle map for each attack / spell / heal in the roll log: a projectile
@@ -64,7 +64,7 @@ export function VfxLayer({ cell, tokens, visible }: { cell: number; tokens: Toke
         // nothing this viewer can see: no sound, no picture
         if (!(tgt && visRef.current(tgt)) && !(src && visRef.current(src))) continue;
         // native 3D dice still rolling: the hit lands when the number shows
-        const hold = diceHold();
+        const hold = landingIn(entry.id);
         playFx(e, hold);
         if (!vfxEnabled() || !tgt || !visRef.current(tgt)) continue;
         const c = (t: Token) => ({ x: (t.x + SPAN[t.size] / 2) * cell, y: (t.y + SPAN[t.size] / 2) * cell });

@@ -35,6 +35,13 @@ export interface RollResult {
   total: number;
   // Convenience for a single-d20 check.
   d20?: { natural: number; isCrit: boolean; isFumble: boolean };
+  /** The physical dice to throw on screen when `terms` don't carry die sizes (combined damage rolls). */
+  thrown?: ThrownDie[];
+}
+
+export interface ThrownDie {
+  sides: number;
+  value: number;
 }
 
 export type Rng = () => number; // returns [0, 1)
@@ -259,9 +266,33 @@ export function diceFacesOf(r: RollResult): number[] {
   return r.terms.filter((t) => t.kind === 'dice').flatMap((t) => (t.rolls ?? []).filter((d) => d.kept).map((d) => d.value));
 }
 
+/** The kept dice of a server roll, with their sizes, for the 3D dice. */
+export function thrownOf(r: RollResult): ThrownDie[] {
+  return r.terms.flatMap((t) => (t.rolls ?? []).filter((d) => d.kept && d.sides > 0).map((d) => ({ sides: d.sides, value: d.value })));
+}
+
+/** Pair plain faces with the die sizes of `notation` (same order). Empty when they don't line up. */
+export function thrownFromFaces(notation: string, faces: number[]): ThrownDie[] {
+  const sides = diceSizes(notation);
+  return sides.length === faces.length ? sides.map((s, i) => ({ sides: s, value: faces[i] })) : [];
+}
+
+/** Every die of a notation at its highest face (the dice a homebrew crit maxes out). */
+export function maxedDice(notation: string): ThrownDie[] {
+  return diceSizes(notation).map((s) => ({ sides: s, value: s }));
+}
+
+function diceSizes(notation: string): number[] {
+  try {
+    return parseTerms(notation).flatMap((t) => (t.kind === 'dice' ? Array<number>(t.count ?? 0).fill(t.sides ?? 0) : []));
+  } catch {
+    return [];
+  }
+}
+
 export function externalRollResult(
   notation: string,
-  ext: { total: number; faces: number[]; d20Natural?: number },
+  ext: { total: number; faces: number[]; d20Natural?: number; thrown?: ThrownDie[] },
 ): RollResult {
   const rolls: DieRoll[] = ext.faces.map((value) => ({ sides: 0, value, kept: true }));
   const result: RollResult = {
@@ -277,6 +308,7 @@ export function externalRollResult(
     ],
     total: ext.total,
   };
+  if (ext.thrown?.length) result.thrown = ext.thrown;
   if (typeof ext.d20Natural === 'number') {
     result.d20 = {
       natural: ext.d20Natural,

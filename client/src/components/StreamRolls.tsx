@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RollLogEntry } from '@dnd-table/shared';
 import { useStore } from '../store.js';
+import { landingIn } from '../dice3d/hold.js';
 
 /** How long a result stays on the recording (ms), and how many at once. */
 const SHOW_MS = 8000;
@@ -38,8 +39,14 @@ export function StreamRolls() {
     const fresh = log.filter((l) => !seen.current!.has(l.id));
     if (!fresh.length) return;
     for (const l of fresh) seen.current.add(l.id);
-    const now = Date.now();
-    setShown((old) => [...old.filter((x) => now - x.at < SHOW_MS), ...fresh.filter((e) => now - e.ts < 15_000).map((e) => ({ e, at: now }))].slice(-MAX));
+    for (const e of fresh) {
+      if (Date.now() - e.ts >= 15_000) continue;
+      // the card comes up when the roll's 3D dice show their number, not before
+      window.setTimeout(() => {
+        const now = Date.now();
+        setShown((old) => [...old.filter((x) => now - x.at < SHOW_MS), { e, at: now }].slice(-MAX));
+      }, landingIn(e.id) * 1000);
+    }
   }, [log]);
 
   useEffect(() => {

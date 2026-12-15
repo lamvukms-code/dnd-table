@@ -280,7 +280,7 @@ export function playFx(e: FxEvent, notBefore = 0): void {
   // impacts follow their own launch closely; separate attacks get a breath between them
   const gap = e.phase === 'impact' ? 0.16 : 0.32;
   const t = Math.max(now + 0.02 + notBefore, queueEnd + (queueEnd > now ? gap : 0));
-  if (t - now > 3) return; // the backlog is long enough already
+  if (t - now - notBefore > 3) return; // the backlog is long enough already
   queueEnd = t + (e.phase === 'impact' ? 0.25 : 0.18);
   if (e.phase === 'launch') playLaunch(t, e);
   else playImpact(t, e);
