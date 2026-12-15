@@ -5602,17 +5602,20 @@ export class Room {
           mod = initiativeBonus(sheet);
         }
         let result: RollResult;
+        // the mode used to be dropped here: advantage / disadvantage on initiative never applied
+        const mode = action.rollMode ?? 'normal';
+        const notation = mode === 'normal' ? initNotation(mod) : d20Check(mod, mode);
         if (action.external) {
-          result = externalRollResult(`1d20${mod >= 0 ? '+' : ''}${mod}`, action.external);
+          result = externalRollResult(notation, action.external);
         } else {
-          result = rollNotation(initNotation(mod));
+          result = rollNotation(notation);
         }
         this.pushRoll({
           id: nanoid(8),
           ts: Date.now(),
           actorId: actor.id,
           actorName: actor.name,
-          label: `${name} · Initiative`,
+          label: `${name} · Initiative${mode === 'advantage' ? ' (lợi thế)' : mode === 'disadvantage' ? ' (bất lợi)' : ''}`,
           result,
         });
         this.upsertInitEntry(name, result.total, action.tokenId);
@@ -6294,6 +6297,26 @@ export class Room {
             undying: sb.undying,
           }),
         );
+        this.touch();
+        break;
+      }
+
+      case 'giveItem': {
+        const from = this.state.sheets.find((sh) => sh.id === action.fromSheetId);
+        const to = this.state.sheets.find((sh) => sh.id === action.toSheetId);
+        if (!from || !to) return 'Không tìm thấy nhân vật';
+        if (from.id === to.id) return null;
+        if (!isDm && from.ownerId !== actor.id) return 'Bạn chỉ đưa được đồ của nhân vật mình';
+        const item = from.inventory.find((it) => it.id === action.itemId);
+        if (!item) return 'Không tìm thấy món đồ';
+        const n = Math.max(1, Math.min(item.quantity, Math.floor(action.quantity ?? item.quantity)));
+        const moved = { ...JSON.parse(JSON.stringify(item)), id: nanoid(8), quantity: n, equipped: false, attuned: false };
+        // a stack can be split; the rest stays with the giver
+        from.inventory = n >= item.quantity ? from.inventory.filter((it) => it.id !== item.id) : from.inventory.map((it) => (it.id === item.id ? { ...it, quantity: it.quantity - n } : it));
+        to.inventory = [...to.inventory, moved];
+        this.state.sheets = [...this.state.sheets];
+        this.systemLog(`🎁 ${from.name} đưa ${n > 1 ? `${n} × ` : ''}${item.name} cho ${to.name}`);
+        this.syncLinkedAc();
         this.touch();
         break;
       }

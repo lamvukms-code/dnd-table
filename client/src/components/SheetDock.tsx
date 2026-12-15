@@ -145,6 +145,7 @@ import { openCharacterBuilder, useCharacterBuilder } from '../characterBuilder.j
 import { passiveFreeCast, poolFreeCast, counterFeatures, counterMax, countersOnRage } from '@dnd-table/shared';
 import { auraSaveBonusFor, classLevelOf, combineRollModes, conditionRollMode, edgeFeet, tokenConditions, passiveCheckFloor, passiveHas, passiveSaveAdvantage, passiveSkillNotes, jumpDistances, tokenSpan } from '@dnd-table/shared';
 import { canCastAsRitual, isSpellbookSpell, scribeSpell, sorcererLevel, spellbookCounts, wizardLevel } from '@dnd-table/shared';
+import { d20MenuHandler, openContextMenu } from '../contextMenu.js';
 import { afterShots, canFire, coverDexSaveBonus, exhaustionPenalty, expendJaegerMomentum, attackKindOf, featFeatureDefs, featureAttackMod, jaegerLevel } from '@dnd-table/shared';
 
 const ABILITY_LABEL: Record<Ability, string> = {
@@ -340,6 +341,13 @@ function SheetDockImpl({ onClose, hidden }: { onClose?: () => void; hidden?: boo
   const mine = sheets.filter((s) => s.ownerId === meId || isDm);
   const [openId, setOpenId] = useState<string | null>(mine[0]?.id ?? null);
   const [sub, setSub] = useState<SubTab>('basic');
+  // the DM's owner / kind / visibility row: folded away (⋯ menu) unless the DM opened it
+  const [dmBarOpen, setDmBarOpen] = useState(() => localStorage.getItem('sheet-dm-bar') === '1');
+  const toggleDmBar = () =>
+    setDmBarOpen((v) => {
+      localStorage.setItem('sheet-dm-bar', v ? '0' : '1');
+      return !v;
+    });
   const sheet = sheets.find((s) => s.id === openId) ?? mine[0] ?? null;
   // Play mode (default): the sheet reads like a card — set-up fields turn into plain text, hints
   // and editor-only controls hide. "✏ Sửa" brings every field back. Remembered per viewer.
@@ -563,6 +571,9 @@ function SheetDockImpl({ onClose, hidden }: { onClose?: () => void; hidden?: boo
             caret={false}
             title="Thêm / nhập / xóa nhân vật"
             items={[
+              ...(sheet && isDm
+                ? [{ label: `${dmBarOpen ? '▴ Ẩn' : '▾ Hiện'} hàng Chủ · Loại · Công khai`, title: 'Hàng chỉ DM thấy: đổi người sở hữu, loại sheet, ẩn / công khai với người chơi', onClick: toggleDmBar }]
+                : []),
               {
                 label: '+ Nhân vật trống',
                 onClick: () => {
@@ -625,7 +636,12 @@ function SheetDockImpl({ onClose, hidden }: { onClose?: () => void; hidden?: boo
             }}
           />
         </div>
-        {sheet && isDm && <SheetDmBar sheet={sheet} participants={participants} />}
+        {sheet && isDm && dmBarOpen && <SheetDmBar sheet={sheet} participants={participants} />}
+        {sheet && isDm && !dmBarOpen && sheet.hiddenFromPlayers && (
+          <button className="sd-hidden-badge" title="Sheet đang ẩn với người chơi — bấm để mở hàng Chủ · Loại · Công khai" onClick={toggleDmBar}>
+            🔒 Đang ẩn với người chơi
+          </button>
+        )}
         {sheet && (
           <div className="sd-subtabs">
             {(
@@ -929,12 +945,13 @@ function BasicTab({ draft, commit }: EditorCtx) {
     const r = actions.map(reachOf).filter((x): x is number => x !== null);
     return r.length ? Math.max(...r) : null;
   })();
-  const roll = (label: string, mod: number, kind: 'check' | 'save' | 'other' = 'other', ab?: Ability) => {
+  const roll = (label: string, mod: number, kind: 'check' | 'save' | 'other' = 'other', ab?: Ability, modeOver?: RollMode) => {
+    const rollMode_ = modeOver ?? rollMode;
     // Oaken Resolve (Wood Wose): Advantage on STR / CON saves — cancels a Disadvantage
     // …and a feature's save advantage (Danger Sense: DEX), not while Incapacitated
     const featAdv = kind === 'save' && ab && !tokenIncapacitated(linkedToken) ? passiveSaveAdvantage(draft, ab) : null;
     const baseMode: RollMode =
-      kind === 'save' && ab && (effectSaveAdvantage(linkedToken?.effects, ab) || featAdv) ? (rollMode === 'disadvantage' ? 'normal' : 'advantage') : rollMode;
+      kind === 'save' && ab && (effectSaveAdvantage(linkedToken?.effects, ab) || featAdv) ? (rollMode_ === 'disadvantage' ? 'normal' : 'advantage') : rollMode_;
     // conditions on the character: Poisoned / Frightened checks, Restrained DEX saves (disadvantage), Stunned & co. STR/DEX saves (fail)
     const cond = kind === 'other' ? null : conditionRollMode(tokenConditions(linkedToken ?? undefined), kind, ab);
     const fxSave = kind === 'save' && ab ? effectSaveMods(linkedToken?.effects, ab) : { amount: 0, disadvantage: false };
@@ -981,7 +998,7 @@ function BasicTab({ draft, commit }: EditorCtx) {
   }
 
   return (
-    <div className="basic-tab">
+    <div className="basic-tab" onContextMenu={d20MenuHandler(rollMode, setRollMode)}>
       <div className="bt-header">
         <TokenAvatar
           token={
@@ -1180,7 +1197,30 @@ function BasicTab({ draft, commit }: EditorCtx) {
                 ? `Hiệu ứng đang ${scoreChange > 0 ? 'cộng' : 'trừ'} ${Math.abs(scoreChange)} điểm (gốc ${draft.abilities[ab] - scoreChange}) — đã tính vào mọi thứ, hết hiệu ứng tự trả lại`
                 : undefined;
               return (
-                <div key={ab} className="ab-cell">
+                <div
+                  key={ab}
+                  className="ab-cell"
+                  onContextMenu={(e) => {
+                    // the check / save buttons have their own menu (data-d20); the cell offers both
+                    if ((e.target as Element).closest('[data-d20], input')) return;
+                    const sv = saveBonus(draft, ab) + (ab === 'dex' ? coverDexSaveBonus(linkedToken?.cover) : 0);
+                    const go = (kind: 'check' | 'save', m: RollMode) =>
+                      kind === 'check' ? roll(`${ab.toUpperCase()} check`, mod, 'check', ab, m) : roll(`${ab.toUpperCase()} save`, sv, 'save', ab, m);
+                    openContextMenu(
+                      e,
+                      [
+                        { icon: '🎲', label: `Check ${fmtMod(mod)}`, onClick: () => go('check', rollMode) },
+                        { icon: '▲', label: 'Check lợi thế', onClick: () => go('check', 'advantage') },
+                        { icon: '▼', label: 'Check bất lợi', onClick: () => go('check', 'disadvantage') },
+                        '-',
+                        { icon: '🛡', label: `Save ${fmtMod(sv)}`, onClick: () => go('save', rollMode) },
+                        { icon: '▲', label: 'Save lợi thế', onClick: () => go('save', 'advantage') },
+                        { icon: '▼', label: 'Save bất lợi', onClick: () => go('save', 'disadvantage') },
+                      ],
+                      ABILITY_LABEL[ab],
+                    );
+                  }}
+                >
                   <div className="ab-top">
                     <span className="ab-key">{ABILITY_LABEL[ab]}</span>
                     <input
@@ -1215,12 +1255,14 @@ function BasicTab({ draft, commit }: EditorCtx) {
                     <div className="ab-rolls">
                       <button
                         className="roll-btn sm"
+                        data-d20={`${ABILITY_LABEL[ab]} check`}
                         onClick={() => roll(`${ab.toUpperCase()} check`, mod, 'check', ab)}
                       >
                         check
                       </button>
                       <button
                         className={`roll-btn sm ${prof ? 'prof' : ''}`}
+                        data-d20={`${ABILITY_LABEL[ab]} save`}
                         title={ab === 'dex' && coverDexSaveBonus(linkedToken?.cover) ? 'Đã cộng che chắn của token vào save DEX' : undefined}
                         onClick={() => {
                           const cov = ab === 'dex' ? coverDexSaveBonus(linkedToken?.cover) : 0;
@@ -1358,6 +1400,7 @@ function BasicTab({ draft, commit }: EditorCtx) {
             })}
             <button
               className="roll-btn"
+              data-d20="Initiative"
               title="Tung initiative và đưa lên thanh initiative"
               onClick={() =>
                 rollInitiativeForMe(
@@ -1377,45 +1420,60 @@ function BasicTab({ draft, commit }: EditorCtx) {
             >
               ⚔ Init {fmtMod(initiativeBonus(draft))}
             </button>
-            <button
-              className="rest"
-              onClick={() => commit(withSpeciesRest(withSubclassRest(applyShortRest(draft), 'short'), 'short'))}
-            >
-              Nghỉ ngắn
-            </button>
-            <button
-              className="rest"
-              onClick={() => {
-                // a moon may ask for a save before the long rest does anything
-                const r = useStore.getState().room;
-                const lr = moonRules(r?.moon?.key)?.longRestSave;
-                if (lr && !(lr.askShelter && window.confirm(`${r?.moon?.name}: nghỉ dài có mái che không? (có mái che thì không phải save)`))) {
-                  const d20 = 1 + Math.floor(Math.random() * 20);
-                  const total = d20 + saveBonus(draft, lr.ability);
-                  const ok = d20 !== 1 && (d20 === 20 || total >= lr.dc);
-                  void rollDice(`${draft.name} · nghỉ dài dưới ${r?.moon?.name}: ${lr.ability.toUpperCase()} cứu d20 ${d20} → ${total} vs DC ${lr.dc} — ${ok ? 'được nghỉ' : 'KHÔNG hưởng lợi ích'}`, String(total));
-                  if (!ok && !window.confirm('Trượt save: theo luật trăng, nghỉ dài không có tác dụng. Vẫn áp nghỉ dài (DM cho phép)?')) return;
-                }
-                commit(applyLongRest(draft));
-              }}
-            >
-              Nghỉ dài
-            </button>
-            <button
-              className="rest edit-only"
-              title="Test-only: hồi hết Action/Bonus/Reaction của token + toàn bộ tài nguyên nhân vật (như Nghỉ dài), để tiện thử lại một tình huống mà không cần đợi qua lượt/qua đêm thật"
-              onClick={() => {
-                commit({ ...applyLongRest(draft), sneakAttackArmed: false, boomingBladeArmed: false });
-                if (linkedToken) send({ t: 'resetTurnUsed', tokenId: linkedToken.id });
-              }}
-            >
-              🔧 Reset (test)
-            </button>
-            <ExhaustionStepper value={draft.exhaustion} onChange={(v) => commit({ ...draft, exhaustion: v })} />
           </div>
-          <MadnessPanel sheet={draft} commit={commit} />
-
-          <HitDice draft={draft} />
+          {/* rests, Exhaustion, Madness, Hit Dice: folded so the actions below come up the sheet;
+              the summary keeps what matters in a fight (exhaustion, madness) in view */}
+          <details className="bt-rest">
+            <summary>
+              🏕 Nghỉ &amp; hồi phục
+              <span className="bt-rest-sum">
+                {hitDicePools(draft)
+                  .map((p) => `HD d${p.die} ${p.left}/${p.max}`)
+                  .join(' · ')}
+                {draft.exhaustion ? <b className="warn"> · Kiệt sức {draft.exhaustion}</b> : null}
+                {draft.madness?.length ? <b className="warn"> · Madness {draft.madness.length}</b> : null}
+              </span>
+            </summary>
+            <div className="bt-rest-row">
+              <button
+                className="rest"
+                onClick={() => commit(withSpeciesRest(withSubclassRest(applyShortRest(draft), 'short'), 'short'))}
+              >
+                Nghỉ ngắn
+              </button>
+              <button
+                className="rest"
+                onClick={() => {
+                  // a moon may ask for a save before the long rest does anything
+                  const r = useStore.getState().room;
+                  const lr = moonRules(r?.moon?.key)?.longRestSave;
+                  if (lr && !(lr.askShelter && window.confirm(`${r?.moon?.name}: nghỉ dài có mái che không? (có mái che thì không phải save)`))) {
+                    const d20 = 1 + Math.floor(Math.random() * 20);
+                    const total = d20 + saveBonus(draft, lr.ability);
+                    const ok = d20 !== 1 && (d20 === 20 || total >= lr.dc);
+                    void rollDice(`${draft.name} · nghỉ dài dưới ${r?.moon?.name}: ${lr.ability.toUpperCase()} cứu d20 ${d20} → ${total} vs DC ${lr.dc} — ${ok ? 'được nghỉ' : 'KHÔNG hưởng lợi ích'}`, String(total));
+                    if (!ok && !window.confirm('Trượt save: theo luật trăng, nghỉ dài không có tác dụng. Vẫn áp nghỉ dài (DM cho phép)?')) return;
+                  }
+                  commit(applyLongRest(draft));
+                }}
+              >
+                Nghỉ dài
+              </button>
+              <button
+                className="rest edit-only"
+                title="Test-only: hồi hết Action/Bonus/Reaction của token + toàn bộ tài nguyên nhân vật (như Nghỉ dài), để tiện thử lại một tình huống mà không cần đợi qua lượt/qua đêm thật"
+                onClick={() => {
+                  commit({ ...applyLongRest(draft), sneakAttackArmed: false, boomingBladeArmed: false });
+                  if (linkedToken) send({ t: 'resetTurnUsed', tokenId: linkedToken.id });
+                }}
+              >
+                🔧 Reset (test)
+              </button>
+              <ExhaustionStepper value={draft.exhaustion} onChange={(v) => commit({ ...draft, exhaustion: v })} />
+            </div>
+            <MadnessPanel sheet={draft} commit={commit} />
+            <HitDice draft={draft} />
+          </details>
           <Resources draft={draft} commit={commit} />
         </div>
       </div>
@@ -1794,6 +1852,7 @@ function ActionRow({
       {isAttack && targetId && (
         <button
           className="roll-btn strong"
+          data-d20={action.name}
           disabled={!!outOfReach}
           title={outOfReach ?? undefined}
           onClick={() => {
@@ -1821,6 +1880,7 @@ function ActionRow({
       {isAttack && targetId && cleaveReady && action.mastery?.kind === 'cleave' && action.baseDamage && (
         <button
           className="roll-btn"
+          data-d20="Cleave"
           title="Cleave: đòn thêm vào 1 kẻ khác trong 5 ft của mục tiêu đầu (trong tầm với), không cộng điểm chỉ số vào sát thương. 1 lần/lượt, không tốn đòn."
           onClick={() =>
             void attackRoll({
@@ -1846,6 +1906,7 @@ function ActionRow({
       {isAttack && !targetId && (
         <button
           className="roll-btn"
+          data-d20={action.name}
           title="Chưa chọn mục tiêu: tung đòn đánh và tung luôn sát thương nếu trúng (20 tự nhiên = chí mạng). DM phân xử trúng hay trượt."
           onClick={() => {
             if (onSpend && !onSpend(true)) return;
@@ -1903,6 +1964,7 @@ function ActionRow({
       {grapplerCombo && targetId && (
         <button
           className="roll-btn strong"
+          data-d20="Punch and Grab"
           disabled={grapplerCombo.used}
           title={
             grapplerCombo.used
@@ -3112,7 +3174,7 @@ function SkillsTab({ draft, commit }: EditorCtx) {
   const jump = jumpDistances(draft);
 
   return (
-    <div className="skills-tab">
+    <div className="skills-tab" onContextMenu={d20MenuHandler(rollMode, setRollMode)}>
       <div className="st-head">
         <RollModeToggle mode={rollMode} onChange={setRollMode} />
         <span className="hint">Quan sát bị động: {perceptionPassive}</span>
@@ -3165,7 +3227,7 @@ function SkillsTab({ draft, commit }: EditorCtx) {
                   )}
                 </td>
                 <td>
-                  <button className="roll-btn sm" onClick={() => rollSkill(sk, bonus)}>
+                  <button className="roll-btn sm" data-d20={SKILL_LABEL_VI[sk] ?? sk} onClick={() => rollSkill(sk, bonus)}>
                     {fmtMod(bonus)}
                   </button>
                 </td>
@@ -3334,11 +3396,12 @@ function SpellsTab({ draft, commit }: EditorCtx) {
         ))}
 
       {/* in view mode too: players pick their spells without hunting for ✏ Sửa */}
-      <details className="spell-adder-box" open={spells.length === 0 || undefined}>
+      {/* a non-caster with no spells: the picker stays folded (a feat / item spell can still be added) */}
+      <details className="spell-adder-box" open={(spells.length === 0 && caster !== 'none') || undefined}>
         <summary>+ Chọn phép theo nghề</summary>
         <SpellAdder draft={draft} onAdd={addSpell} />
       </details>
-      {spells.length === 0 && <p className="empty">Chưa có phép nào.</p>}
+      {spells.length === 0 && caster !== 'none' && <p className="empty">Chưa có phép nào.</p>}
     </div>
   );
 }

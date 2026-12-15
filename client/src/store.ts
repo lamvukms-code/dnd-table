@@ -589,7 +589,7 @@ export const useStore = create<StoreState>((set, get) => {
 
     rollInitiativeForMe: async (name, mod, tokenId, mode = 'normal') => {
       const external = await externalRoll(d20Check(mod, mode));
-      rawSend({ t: 'rollInitiative', name, mod, tokenId, external: external ?? undefined });
+      rawSend({ t: 'rollInitiative', name, mod, tokenId, rollMode: mode, external: external ?? undefined });
     },
 
     rollInitiativeGroup: (tokenIds) => rawSend({ t: 'rollInitiativeGroup', tokenIds }),

@@ -314,6 +314,8 @@ export type ClientAction =
       mod: number;
       tokenId?: string;
       external?: ExternalRoll;
+      /** Advantage / disadvantage the sheet worked out (Feral Instinct, the moon, a right-click pick). */
+      rollMode?: RollMode;
     }
   // DM rolls initiative for a chosen group of tokens, silently (no dddice, no log)
   | { t: 'rollInitiativeGroup'; tokenIds: string[] }
@@ -382,6 +384,9 @@ export type ClientAction =
   /** Bring every player character that has no token on the active scene onto it, on free
    *  squares around (x, y) — re-using a same-named token already there. DM only. */
   | { t: 'placeParty'; x: number; y: number }
+  /** Hand an inventory item (or `quantity` of a stack) from one character to another. The giver's
+   *  owner or the DM; the item arrives unequipped and unattuned. */
+  | { t: 'giveItem'; fromSheetId: string; itemId: string; toSheetId: string; quantity?: number }
   /** Token library: put an entry on the active map / take it out of the library. */
   | { t: 'tokenLibPlace'; id: string; x: number; y: number }
   | { t: 'tokenLibRemove'; id: string }

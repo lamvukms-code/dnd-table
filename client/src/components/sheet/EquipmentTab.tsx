@@ -28,6 +28,7 @@ import {
   passiveHas,
 } from '@dnd-table/shared';
 import { useStore } from '../../store.js';
+import { openContextMenu } from '../../contextMenu.js';
 import { nanoIdish } from '../../util.js';
 import { FormulaHint } from '../FormulaHint.js';
 import { DamageTypeSelect, ExtraDamageEditor } from '../DefensesEditor.js';
@@ -89,6 +90,47 @@ export function EquipmentTab({ draft, commit }: EditorCtx) {
     commit({ ...draft, inventory: equipInventoryItem(draft.inventory, id, patch) });
   const removeItem = (id: string) =>
     commit({ ...draft, inventory: draft.inventory.filter((it) => it.id !== id) });
+  const send = useStore((s) => s.send);
+  const otherSheets = useStore((s) => s.room?.sheets ?? []).filter((s) => s.id !== draft.id && !s.hiddenFromPlayers);
+
+  /** Right-click on an item: the things done to it, without opening its edit form. */
+  function itemMenu(e: React.MouseEvent<HTMLDetailsElement>, it: InventoryItem) {
+    if ((e.target as Element).closest('input, select, textarea, .inv-fields')) return;
+    const details = e.currentTarget;
+    const give = (qty?: number) =>
+      otherSheets.map((sh) => ({
+        label: sh.name,
+        onClick: () => send({ t: 'giveItem', fromSheetId: draft.id, itemId: it.id, toSheetId: sh.id, quantity: qty }),
+      }));
+    openContextMenu(
+      e,
+      [
+        { icon: it.equipped ? '◻' : '✓', label: it.equipped ? 'Bỏ trang bị' : 'Trang bị', onClick: () => setItem(it.id, { equipped: !it.equipped }) },
+        ...(it.type === 'consumable'
+          ? [{ icon: '🧪', label: `Dùng 1 (còn ${it.quantity})`, disabled: it.quantity <= 0, onClick: () => useConsumable(it) }]
+          : []),
+        {
+          icon: '⚡',
+          label: it.attuned ? 'Bỏ điều hợp' : 'Điều hợp',
+          disabled: !it.attuned && attuneFull,
+          title: !it.attuned && attuneFull ? 'Hết 3 slot điều hợp' : undefined,
+          onClick: () => setItem(it.id, { attuned: !it.attuned }),
+        },
+        '-',
+        { icon: '🎁', label: it.quantity > 1 ? 'Đưa cả chồng cho…' : 'Đưa cho…', items: give() },
+        ...(it.quantity > 1 ? [{ icon: '🎁', label: 'Đưa 1 cái cho…', items: give(1) }] : []),
+        { icon: '✎', label: 'Sửa chi tiết', onClick: () => (details.open = true) },
+        '-',
+        {
+          icon: '🗑',
+          label: 'Xóa',
+          danger: true,
+          onClick: () => window.confirm(`Xóa "${it.name}" khỏi túi đồ?`) && removeItem(it.id),
+        },
+      ],
+      it.name,
+    );
+  }
   const addItem = (type: ItemType) =>
     commit({ ...draft, inventory: [...draft.inventory, blankItem(type)] });
 
@@ -183,7 +225,7 @@ export function EquipmentTab({ draft, commit }: EditorCtx) {
       <div className="inventory-list">
         {draft.inventory.map((it) => {
           return (
-          <details key={it.id} className={`inv-item ${it.equipped ? 'equipped' : ''}`}>
+          <details key={it.id} className={`inv-item ${it.equipped ? 'equipped' : ''}`} onContextMenu={(e) => itemMenu(e, it)}>
             <summary>
               <input
                 type="checkbox"

@@ -431,3 +431,41 @@
 .hb-skills .hb-pc { text-align: center; font-variant-numeric: tabular-nums; max-width: 80px; overflow: hidden; text-overflow: ellipsis; }
 .hb-skills td.hb-pc.prof { color: #9fdcae; font-weight: 700; }
 
+
+/* ------------------------------------------------------------------ shared right-click menu */
+.token-ctx .ctx-sep { height: 1px; margin: 3px 6px; background: var(--lb-brass-line); }
+.token-ctx .ctx-item { display: flex; flex-direction: column; }
+.token-ctx .ctx-empty { padding: 3px 8px; font-size: 12px; }
+.token-ctx button:disabled { opacity: 0.45; cursor: not-allowed; }
+/* sheet cards: ✎ ✕ only while hovered / focused / editing (right-click has them too); touch keeps them */
+.entry-card .ec-tools { opacity: 0; transition: opacity 0.12s; }
+.entry-card:hover .ec-tools,
+.entry-card:focus-within .ec-tools,
+.entry-card.editing .ec-tools { opacity: 1; }
+@media (hover: none) { .entry-card .ec-tools { opacity: 1; } }
+
+/* the sheet's resize edge: a visible grip (it was a bare 6px line nobody found) */
+.sheet-dock.side .sd-resize::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 46px;
+  transform: translate(-50%, -50%);
+  border-radius: 3px;
+  background: repeating-linear-gradient(var(--lb-brass) 0 3px, transparent 3px 7px);
+  opacity: 0.7;
+}
+.sheet-dock.side .sd-resize:hover::after { opacity: 1; }
+/* sheet: hidden-from-players badge when the DM row is folded */
+.sd-hidden-badge { align-self: flex-start; margin: 2px 10px 4px; padding: 2px 10px; font-size: 12px; color: #f0c27a; border: 1px dashed var(--lb-brass-dim); background: none; border-radius: 10px; }
+/* combat tab: rests / exhaustion / madness / hit dice folded under one line */
+.sheet-dock .bt-rest { margin: 6px 0; border: 1px solid var(--lb-brass-line, rgba(210, 171, 98, 0.25)); border-radius: 8px; padding: 4px 8px; }
+.sheet-dock .bt-rest > summary { cursor: pointer; font-family: var(--serif); font-size: 13px; letter-spacing: 0.03em; color: var(--lb-brass, #d2ab62); list-style: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.sheet-dock .bt-rest > summary::-webkit-details-marker { display: none; }
+.sheet-dock .bt-rest > summary::before { content: '▸'; font-size: 11px; }
+.sheet-dock .bt-rest[open] > summary::before { content: '▾'; }
+.sheet-dock .bt-rest-sum { font-family: inherit; font-size: 12px; color: var(--lb-muted, #b8a888); letter-spacing: 0; }
+.sheet-dock .bt-rest-sum .warn { color: #ef9a7a; }
+.sheet-dock .bt-rest-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 4px; }

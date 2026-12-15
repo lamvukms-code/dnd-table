@@ -2,6 +2,7 @@ import { Fragment, memo, useState } from 'react';
 import { nanoIdish } from '../util.js';
 import { initThisRoundCount, type InitiativeEntry } from '@dnd-table/shared';
 import { useStore } from '../store.js';
+import { openContextMenu } from '../contextMenu.js';
 
 /** Initiative strip: a pill in the top HUD row, between the action icons and the party. */
 function InitiativeBarImpl() {
@@ -102,6 +103,35 @@ function InitiativeBarImpl() {
                 onDragStart={(ev) => {
                   ev.dataTransfer.setData('text/plain', e.id);
                   setDragId(e.id);
+                }}
+                onContextMenu={(ev) => {
+                  if (!isDm) return;
+                  const tok = e.tokenId ? useStore.getState().room?.tokens.find((t) => t.id === e.tokenId) : undefined;
+                  openContextMenu(
+                    ev,
+                    [
+                      ...(tok
+                        ? [{ icon: '🎯', label: 'Tìm trên bản đồ / mở thẻ', onClick: () => useStore.setState((s) => ({ focusTokenReq: { id: tok.id, n: (s.focusTokenReq?.n ?? 0) + 1 } })) }]
+                        : []),
+                      ...(init.running && idx > 1 && draggable
+                        ? [{ icon: '⇤', label: 'Cho đi ngay sau lượt hiện tại', onClick: () => moveTo(e.id, 1) }]
+                        : []),
+                      ...(draggable && idx > (init.running ? 1 : 0) ? [{ icon: '◂', label: 'Lên trước 1 lượt', onClick: () => moveTo(e.id, idx - 1) }] : []),
+                      ...(draggable && idx < init.entries.length - 1 ? [{ icon: '▸', label: 'Lùi sau 1 lượt', onClick: () => moveTo(e.id, idx + 1) }] : []),
+                      {
+                        icon: '✎',
+                        label: `Sửa điểm initiative (${e.initiative})`,
+                        onClick: () => {
+                          const v = window.prompt(`Initiative của ${e.name}:`, String(e.initiative));
+                          if (v === null || v.trim() === '' || Number.isNaN(Number(v))) return;
+                          setEntries(init.entries.map((x) => (x.id === e.id ? { ...x, initiative: Number(v) } : x)));
+                        },
+                      },
+                      '-',
+                      { icon: '✕', label: 'Bỏ khỏi initiative', danger: true, onClick: () => setEntries(init.entries.filter((x) => x.id !== e.id)) },
+                    ],
+                    e.name,
+                  );
                 }}
                 onDragEnd={() => setDragId(null)}
                 onDragOver={(ev) => {

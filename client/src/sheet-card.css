@@ -82,7 +82,7 @@
 /* header: the bell crest behind the portrait and name, lit warm */
 .sheet-dock .bt-header {
   border-top: none;
-  padding-top: 64px;
+  padding-top: 30px; /* was 64px: the crest is a backdrop, not a band of its own (it pushed the actions below the fold) */
   margin: -18px -16px 0;
   padding-left: 16px;
   padding-right: 16px;
@@ -91,8 +91,8 @@
   content: '';
   position: absolute;
   inset: 0 0 auto 0;
-  height: 118px;
-  background: url('/theme/sbx/crest.webp') 50% 0 / auto 118px no-repeat;
+  height: 86px;
+  background: url('/theme/sbx/crest.webp') 50% 0 / auto 86px no-repeat;
   opacity: 0.66;
   filter: sepia(0.35) saturate(1.2) brightness(0.95);
   -webkit-mask-image: radial-gradient(ellipse 55% 85% at 50% 12%, #000 38%, transparent 76%);
