@@ -146,6 +146,7 @@ import { passiveFreeCast, poolFreeCast, counterFeatures, counterMax, countersOnR
 import { auraSaveBonusFor, classLevelOf, combineRollModes, conditionRollMode, edgeFeet, tokenConditions, passiveCheckFloor, passiveHas, passiveSaveAdvantage, passiveSkillNotes, jumpDistances, tokenSpan } from '@dnd-table/shared';
 import { canCastAsRitual, isSpellbookSpell, scribeSpell, sorcererLevel, spellbookCounts, wizardLevel } from '@dnd-table/shared';
 import { d20MenuHandler, openContextMenu } from '../contextMenu.js';
+import { openTokenArt } from './TokenArtPicker.js';
 import { afterShots, canFire, coverDexSaveBonus, exhaustionPenalty, expendJaegerMomentum, attackKindOf, featFeatureDefs, featureAttackMod, jaegerLevel } from '@dnd-table/shared';
 
 const ABILITY_LABEL: Record<Ability, string> = {
@@ -810,15 +811,32 @@ export interface EditorCtx {
 function TokenAvatar({
   token,
   active,
+  sheetId,
+  onPick,
+  onMenu,
 }: {
   token: { label: string; color: string; imageUrl?: string; currentHp?: number; maxHp?: number } | null;
   active: boolean;
+  sheetId: string;
+  onPick: () => void;
+  onMenu: (e: React.MouseEvent) => void;
 }) {
+  const hint = 'Bấm: chọn ảnh từ kho token · Kéo ra bản đồ: đặt token · Chuột phải / giữ tay: đổi tên, gán token';
+  const handlers = {
+    onClick: onPick,
+    onContextMenu: onMenu,
+    // a held finger opens the menu instead of starting a drag
+    draggable: window.matchMedia('(pointer: fine)').matches,
+    onDragStart: (e: React.DragEvent) => {
+      e.dataTransfer.setData('text/sheet-id', sheetId);
+      e.dataTransfer.effectAllowed = 'copy';
+    },
+  };
   if (!token) {
     return (
-      <div className="bt-avatar empty" title="Chưa gán token">
-        ?
-      </div>
+      <button type="button" className="bt-avatar empty" title={hint} aria-label="Chọn ảnh token" {...handlers}>
+        🖼
+      </button>
     );
   }
   const hpPct =
@@ -826,14 +844,17 @@ function TokenAvatar({
       ? Math.max(0, Math.min(100, (token.currentHp / token.maxHp) * 100))
       : null;
   return (
-    <div
+    <button
+      type="button"
+      aria-label="Đổi ảnh token"
+      {...handlers}
       className={`bt-avatar ${active ? 'active' : ''}`}
       style={
         token.imageUrl
           ? { backgroundImage: `url(${token.imageUrl})` }
           : { background: token.color }
       }
-      title={token.label}
+      title={`${token.label} — ${hint}`}
     >
       {!token.imageUrl && <span>{token.label.slice(0, 2)}</span>}
       {hpPct !== null && (
@@ -841,7 +862,7 @@ function TokenAvatar({
           <div style={{ width: `${hpPct}%` }} />
         </div>
       )}
-    </div>
+    </button>
   );
 }
 
@@ -997,6 +1018,40 @@ function BasicTab({ draft, commit }: EditorCtx) {
     commit({ ...draft, [k]: v });
   }
 
+  const placeToken = () => {
+    const c = mapViewCenterCell() ?? { x: 0, y: 0 };
+    send({ t: 'placeSheetToken', sheetId: draft.id, x: c.x, y: c.y });
+  };
+  const renameCharacter = () => {
+    const name = window.prompt('Tên nhân vật:', draft.name)?.trim();
+    if (name && name !== draft.name) set('name', name);
+  };
+  const linkToken = (t: Token) => {
+    if (linkedToken && !window.confirm(`${draft.name} đã có token trên cảnh này. Đổi sang "${t.label}" và bỏ token cũ?`)) return;
+    set('tokenId', t.id);
+  };
+  // the avatar's menu: everything about the character's token in one place, in play mode too
+  const avatarMenu = (e: React.MouseEvent) => {
+    const free = linkableTokens.filter((t) => t.id !== draft.tokenId && !t.godsBaneBlade && (isDmHere || t.controllerId === draft.ownerId));
+    openContextMenu(
+      e,
+      [
+        { icon: '🖼', label: 'Đổi ảnh (kho token / ảnh mới)', onClick: () => openTokenArt({ sheetId: draft.id }) },
+        { icon: '✏', label: 'Đổi tên nhân vật', onClick: renameCharacter },
+        ...(linkedToken ? [] : [{ icon: '📍', label: 'Đặt lên bản đồ', onClick: placeToken }]),
+        {
+          icon: '🔗',
+          label: 'Gán token đang có trên bản đồ',
+          disabled: !free.length,
+          title: free.length ? undefined : 'Không có token nào của bạn chưa gán trên cảnh này',
+          items: free.length ? free.map((t) => ({ label: t.label, onClick: () => linkToken(t) })) : undefined,
+        },
+        ...(linkedToken ? [{ icon: '✕', label: 'Bỏ gán token', onClick: () => set('tokenId', undefined) }] : []),
+      ],
+      draft.name,
+    );
+  };
+
   return (
     <div className="basic-tab" onContextMenu={d20MenuHandler(rollMode, setRollMode)}>
       <div className="bt-header">
@@ -1006,6 +1061,9 @@ function BasicTab({ draft, commit }: EditorCtx) {
             (draft.tokenLook?.imageUrl ? { label: draft.name, color: draft.tokenLook.color ?? '#7a5a3a', imageUrl: draft.tokenLook.imageUrl } : null)
           }
           active={myTurn}
+          sheetId={draft.id}
+          onPick={() => openTokenArt({ sheetId: draft.id })}
+          onMenu={avatarMenu}
         />
         <div className="bt-header-mid">
           <div className="bt-ident">
@@ -1138,10 +1196,7 @@ function BasicTab({ draft, commit }: EditorCtx) {
             <button
               className="bt-place"
               title="Đặt token nhân vật vào giữa khung bản đồ đang xem"
-              onClick={() => {
-                const c = mapViewCenterCell() ?? { x: 0, y: 0 };
-                send({ t: 'placeSheetToken', sheetId: draft.id, x: c.x, y: c.y });
-              }}
+              onClick={placeToken}
             >
               📍 Đặt lên bản đồ
             </button>

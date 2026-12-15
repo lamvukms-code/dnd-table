@@ -5,8 +5,8 @@ import type { RollMode } from './components/SheetDock.js';
 /**
  * One right-click menu for the whole app (sheet rows, inventory, feature cards, initiative chips):
  * call `openContextMenu(e, items)` from an onContextMenu handler; <ContextMenuHost/> draws it.
- * An item with `items` opens its sub-list in place. On touch screens the browser's long-press
- * fires the same contextmenu event.
+ * An item with `items` opens its sub-list in place. On touch screens press-and-hold opens it
+ * (installLongPress).
  */
 export interface MenuItem {
   label: string;
@@ -47,7 +47,79 @@ const subscribe = (f: () => void) => {
   return () => subs.delete(f);
 };
 
+const HOLD_MS = 500;
+const HOLD_SLOP = 10;
+/**
+ * Press and hold = right-click on a touch screen. Android sends `contextmenu` for it by itself; iPad /
+ * iPhone never do, so a still finger held for half a second sends one here. The tap that ends the hold
+ * must not also press what is under the finger (it would roll the die whose menu just opened).
+ */
+function installLongPress(): () => void {
+  let timer = 0;
+  let press: { id: number; x: number; y: number; target: Element } | null = null;
+  let firedAt = -Infinity;
+  let swallow = false;
+  const cancel = () => {
+    window.clearTimeout(timer);
+    press = null;
+  };
+  const down = (e: PointerEvent) => {
+    cancel();
+    swallow = false;
+    if (e.pointerType !== 'touch' || !e.isPrimary || !(e.target instanceof Element)) return;
+    if (e.target.closest('input, textarea, select, [contenteditable="true"]')) return; // the system's text menu
+    press = { id: e.pointerId, x: e.clientX, y: e.clientY, target: e.target };
+    timer = window.setTimeout(() => {
+      const p = press;
+      press = null;
+      if (!p?.target.isConnected) return;
+      const handled = !p.target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: p.x, clientY: p.y, button: 2 }));
+      if (!handled) return;
+      firedAt = performance.now();
+      swallow = true;
+    }, HOLD_MS);
+  };
+  const move = (e: PointerEvent) => {
+    if (press && e.pointerId === press.id && Math.hypot(e.clientX - press.x, e.clientY - press.y) > HOLD_SLOP) cancel();
+  };
+  const up = () => {
+    cancel();
+    if (swallow) window.setTimeout(() => (swallow = false), 400);
+  };
+  const native = (e: Event) => {
+    if (!e.isTrusted) return;
+    cancel();
+    if (performance.now() - firedAt < 1000) {
+      // the browser's own long-press event, after ours
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  };
+  const click = (e: Event) => {
+    if (!swallow) return;
+    swallow = false;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  window.addEventListener('pointerdown', down, true);
+  window.addEventListener('pointermove', move, true);
+  window.addEventListener('pointerup', up, true);
+  window.addEventListener('pointercancel', cancel, true);
+  window.addEventListener('contextmenu', native, true);
+  window.addEventListener('click', click, true);
+  return () => {
+    cancel();
+    window.removeEventListener('pointerdown', down, true);
+    window.removeEventListener('pointermove', move, true);
+    window.removeEventListener('pointerup', up, true);
+    window.removeEventListener('pointercancel', cancel, true);
+    window.removeEventListener('contextmenu', native, true);
+    window.removeEventListener('click', click, true);
+  };
+}
+
 export function ContextMenuHost() {
+  useEffect(installLongPress, []);
   const menu = useSyncExternalStore(subscribe, () => state);
   if (!menu) return null;
   return <Menu key={menu.n} menu={menu} />;

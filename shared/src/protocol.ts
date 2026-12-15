@@ -261,6 +261,9 @@ export type ClientAction =
   | { t: 'copyToken'; id: string; x: number; y: number }
   | { t: 'updateToken'; id: string; patch: Partial<Token> }
   | { t: 'removeToken'; id: string }
+  /** The character's token art (owner or DM): a library entry, an uploaded picture, or neither = no picture.
+   *  Goes onto its token now if it has one, and onto the token it is placed with later. */
+  | { t: 'setSheetLook'; sheetId: string; libId?: string; imageUrl?: string }
   // movement tracker: snap a token back to its turn-start position / grant Dash
   | { t: 'resetTokenMove'; id: string }
   /** Dash: +Speed of movement this turn. In combat it spends the token's Action (or Bonus Action, `cost`);

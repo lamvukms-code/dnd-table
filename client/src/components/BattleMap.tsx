@@ -1289,7 +1289,9 @@ function BattleMapImpl() {
                     // the token's own menu instead of the browser's (link to a character, copy, hide, delete)
                     e.preventDefault();
                     if (castingSpell || castingMonsterSpell || groupMode || STREAM_MODE) return;
-                    if (e.nativeEvent instanceof PointerEvent && e.nativeEvent.pointerType === 'touch') return; // long-press: double-tap does it
+                    // press-and-hold on a touch screen: the finger was on the token, not dragging it
+                    drag.current = null;
+                    setDragPos(null);
                     setTokenMenu({ tokenId: t.id, x: e.clientX, y: e.clientY });
                   }}
                   onDragStart={(e) => e.preventDefault()}
@@ -2451,7 +2453,7 @@ function TokenInspector({
           </div>
         )}
       {!token.statblock && mySheets.length > 0 && (
-        <p className="hint insp-link">🔗 Gán / đổi nhân vật cho token: chuột phải vào token (màn hình cảm ứng: chạm 2 lần).</p>
+        <p className="hint insp-link">🔗 Đổi tên, đổi ảnh, gán nhân vật: chuột phải vào token (màn hình cảm ứng: giữ tay hoặc chạm 2 lần).</p>
       )}
       {isDm && token.statblock && !linkedSheet && (
         <label className="chk insp-autoreact" title="Bật: Parry / né bằng save / giảm sát thương tự dùng khi có lợi. Tắt: DM tự bấm.">
@@ -2524,7 +2526,7 @@ function TokenInspector({
           label="Ảnh token"
           token={token.statblock ? 'crimson' : 'gold'}
           value={token.imageUrl}
-          onChange={(url) => patch({ imageUrl: url })}
+          onChange={(url) => patch({ imageUrl: url ?? '' })}
         />
         {isDm && (
           <label className="chk">

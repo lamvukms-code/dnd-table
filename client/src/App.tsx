@@ -26,6 +26,7 @@ import { BattleMap } from './components/BattleMap.js';
 import { DiceWindow } from './components/DiceWindow.js';
 import { HudBottom } from './components/HudBottom.js';
 import { ContextMenuHost } from './contextMenu.js';
+import { TokenArtHost } from './components/TokenArtPicker.js';
 import { MoonChip } from './components/MoonChip.js';
 import { LightChip } from './components/LightChip.js';
 import { SheetDock, withSpeciesRest, withSubclassRest } from './components/SheetDock.js';
@@ -467,6 +468,7 @@ export function App() {
           {(dockOpen || dockMounted) && <SheetDock hidden={!dockOpen} onClose={() => setDockOpen(() => false)} />}
           <HudBottom />
           <ContextMenuHost />
+          <TokenArtHost />
         </div>
       </div>
 

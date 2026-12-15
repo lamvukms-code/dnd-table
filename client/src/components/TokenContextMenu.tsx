@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Token } from '@dnd-table/shared';
 import { useStore } from '../store.js';
+import { openTokenArt } from './TokenArtPicker.js';
 
 export interface TokenMenuState {
   tokenId: string;
@@ -10,8 +11,8 @@ export interface TokenMenuState {
 }
 
 /**
- * The token's right-click menu (double-tap on a touch screen): the things done to a token rather
- * than read off it — link it to a character, copy, hide, delete. The inspector (left click) keeps
+ * The token's right-click menu (hold or double-tap on a touch screen): the things done to a token
+ * rather than read off it — rename it, change its art, link it to a character, copy, hide, delete. The inspector (left click) keeps
  * the numbers. Linking a character that already has a token on this scene swaps it over: the
  * server retires the old one, so the map never keeps a same-named twin.
  */
@@ -85,6 +86,16 @@ export function TokenContextMenu({
     onClose();
   };
 
+  // a character's token is renamed through its sheet (the token follows); any other token by itself
+  const canRename = canControl && !token.godsBaneBlade && (!linked || mySheets.some((s) => s.id === linked.id));
+  const rename = () => {
+    onClose();
+    const name = window.prompt(linked ? 'Tên nhân vật:' : 'Tên token:', linked ? linked.name : token.label)?.trim();
+    if (!name) return;
+    if (linked && name !== linked.name) send({ t: 'upsertSheet', sheet: { ...linked, name }, base: linked });
+    if (name !== token.label) send({ t: 'updateToken', id: token.id, patch: { label: name } });
+  };
+
   return (
     <div
       ref={ref}
@@ -101,6 +112,18 @@ export function TokenContextMenu({
         <span className="tm-ico">ℹ</span>
         <span className="tm-label">Xem thông tin</span>
       </button>
+      {canRename && (
+        <button className="tm-item" role="menuitem" onClick={rename}>
+          <span className="tm-ico">✏</span>
+          <span className="tm-label">{linked ? 'Đổi tên nhân vật' : 'Đổi tên'}</span>
+        </button>
+      )}
+      {canRename && (
+        <button className="tm-item" role="menuitem" onClick={act(() => openTokenArt(linked ? { sheetId: linked.id } : { tokenId: token.id }))}>
+          <span className="tm-ico">🖼</span>
+          <span className="tm-label">Đổi ảnh (kho token / ảnh mới)</span>
+        </button>
+      )}
       {canLink && (
         <button className={`tm-item ${linkOpen ? 'on' : ''}`} role="menuitem" aria-expanded={linkOpen} onClick={() => setLinkOpen((v) => !v)}>
           <span className="tm-ico">🔗</span>

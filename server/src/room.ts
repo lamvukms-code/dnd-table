@@ -441,7 +441,7 @@ export class Room {
   }
 
   /** Keep a token's look in the token library (one entry per piece of art; the newest name wins). */
-  private librarySave(tk: Token, ownerId: string | undefined, dm: boolean): void {
+  private librarySave(tk: Pick<Token, 'label' | 'imageUrl' | 'color' | 'size' | 'statblock'>, ownerId: string | undefined, dm: boolean): void {
     if (!tk.imageUrl || tk.statblock) return;
     const lib = this.state.tokenLibrary ?? [];
     const old = lib.find((e) => e.imageUrl === tk.imageUrl);
@@ -455,6 +455,14 @@ export class Room {
       dm: old ? old.dm : dm || undefined,
     };
     this.state.tokenLibrary = old ? lib.map((e) => (e === old ? entry : e)) : [...lib, entry];
+  }
+
+  /** A plain token linked to a character that has art wears that art (a token with its own art keeps it). */
+  private dressToken(sheet: CharacterSheet, tk: Token): void {
+    const look = sheet.tokenLook;
+    if (tk.imageUrl || !look?.imageUrl) return;
+    tk.imageUrl = look.imageUrl;
+    tk.color = look.color ?? tk.color;
   }
 
   /**
@@ -472,6 +480,7 @@ export class Room {
       if (left.length !== 1) continue;
       sheet.tokenId = left[0].id;
       linked.add(left[0].id);
+      this.dressToken(sheet, left[0]);
       this.mirrorSheetToToken(sheet);
     }
   }
@@ -507,12 +516,16 @@ export class Room {
     }
     const owner = this.state.participants.find((p) => p.id === sheet.ownerId);
     const look = sheet.tokenLook;
+    // no art of its own yet (a fresh or re-imported sheet): the library's picture saved under this name
+    const named = look?.imageUrl
+      ? undefined
+      : (this.state.tokenLibrary ?? []).filter((e) => (!e.dm || actor.role === 'dm') && e.label.trim().toLowerCase() === sheet.name.trim().toLowerCase()).at(-1);
     const token = createToken({
       label: sheet.name,
       x,
       y,
       color: look?.color ?? owner?.color ?? '#c0392b',
-      imageUrl: look?.imageUrl,
+      imageUrl: look?.imageUrl ?? named?.imageUrl,
       size: look?.size,
       controllerId: sheet.ownerId,
     });
@@ -5868,7 +5881,10 @@ export class Room {
         const linkedTk = incoming.tokenId ? this.tokenAnywhere(incoming.tokenId) : undefined;
         const newName = incoming.name?.trim();
         if (linkedTk && newName) {
-          if (incoming.tokenId !== existing?.tokenId) linkedTk.label = newName;
+          if (incoming.tokenId !== existing?.tokenId) {
+            linkedTk.label = newName;
+            this.dressToken(incoming, linkedTk);
+          }
           else if (existing && existing.name !== incoming.name && linkedTk.label === existing.name.trim()) linkedTk.label = newName;
         }
         this.syncWildShapeSize(existing, incoming);
@@ -6366,6 +6382,31 @@ export class Room {
           if (!err) placed.push(sh.name);
         }
         if (placed.length) this.systemLog(`🧭 Đưa vào cảnh: ${placed.join(', ')}`);
+        this.touch();
+        break;
+      }
+
+      case 'setSheetLook': {
+        const sheet = this.state.sheets.find((s) => s.id === action.sheetId);
+        if (!sheet) return 'Không tìm thấy nhân vật';
+        if (!isDm && sheet.ownerId !== actor.id) return 'Bạn không sở hữu nhân vật này';
+        let imageUrl: string | undefined;
+        if (action.libId) {
+          const e = (this.state.tokenLibrary ?? []).find((x) => x.id === action.libId);
+          if (!e || (e.dm && !isDm)) return 'Không còn token này trong kho';
+          imageUrl = e.imageUrl;
+        } else if (action.imageUrl !== undefined) {
+          if (typeof action.imageUrl !== 'string' || !/^(\/|https?:\/\/)[^\s"'()\\]+$/.test(action.imageUrl) || action.imageUrl.length > 2000) return 'Ảnh không hợp lệ';
+          imageUrl = action.imageUrl;
+        }
+        const tk = sheet.tokenId ? this.tokenAnywhere(sheet.tokenId) : undefined;
+        const owner = this.state.participants.find((p) => p.id === sheet.ownerId);
+        sheet.tokenLook = { color: tk?.color ?? owner?.color, size: tk?.size, ...sheet.tokenLook, imageUrl };
+        if (tk) tk.imageUrl = imageUrl;
+        // a new picture joins the library under the character's name (one already there keeps its name)
+        if (imageUrl && !(this.state.tokenLibrary ?? []).some((e) => e.imageUrl === imageUrl))
+          this.librarySave({ label: sheet.name, imageUrl, color: sheet.tokenLook.color ?? '#c0392b', size: sheet.tokenLook.size ?? 'medium' }, sheet.ownerId, !!sheet.hiddenFromPlayers);
+        this.state.sheets = [...this.state.sheets]; // a new array: per-player views rebuild
         this.touch();
         break;
       }
