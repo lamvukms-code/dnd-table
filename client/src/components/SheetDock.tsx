@@ -853,7 +853,7 @@ function TokenAvatar({
       className={`bt-avatar ${active ? 'active' : ''}`}
       style={
         token.imageUrl
-          ? { backgroundImage: `url(${token.imageUrl})` }
+          ? { background: `center / cover url(${token.imageUrl})` } // inline: the theme's button background would reset the size
           : { background: token.color }
       }
       title={`${token.label} — ${hint}`}
