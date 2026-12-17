@@ -103,6 +103,7 @@ import { LIGHT_ICON } from './LightChip.js';
 import { FogCanvas, FogTools, TokenSightFields, WallLayer, useVision, type FogTool } from './FogLayer.js';
 import { VfxLayer } from './VfxLayer.js';
 import { DiceLayer } from './DiceLayer.js';
+import { NatMomentLayer } from './NatMomentLayer.js';
 import { setInspectorDock, useInspectorDock } from '../inspectorDock.js';
 import { useMediaQuery } from '../useMediaQuery.js';
 import { TokenContextMenu, type TokenMenuState } from './TokenContextMenu.js';
@@ -1401,6 +1402,7 @@ function BattleMapImpl() {
             })}
 
           <DiceLayer />
+          <NatMomentLayer />
           <VfxLayer cell={CELL} tokens={tokens} visible={(t) => (isDm || !t.hidden) && !fogHides(t)} />
           {vision && <FogCanvas map={map} vision={vision} cell={CELL} isDm={isDm} />}
           <WallLayer map={map} cell={CELL} isDm={isDm} tool={fogTool} vision={vision} />

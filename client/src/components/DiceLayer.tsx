@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
-import type { RollLogEntry } from '@dnd-table/shared';
+import { naturalD20, type RollLogEntry } from '@dnd-table/shared';
 import { useStore } from '../store.js';
-import { nativeDiceEnabled, setLanding } from '../dice3d/hold.js';
+import { nativeDiceEnabled, natMomentsEnabled, setLanding } from '../dice3d/hold.js';
 import { loadSkins, resolveSkin } from '../dice3d/skins.js';
 import type { DieSpec } from '../dice3d/stage.js';
 
@@ -22,6 +22,8 @@ function loadStage(): Promise<Stage> {
 
 /** Pause between the d20 showing its number and the damage dice flying (s). */
 const BEAT = 0.6;
+/** After a natural 20 the damage waits for the celebration's slam to be over. */
+const NAT20_BEAT = 1.3;
 
 function diceOf(entry: RollLogEntry): DieSpec[] {
   if (entry.result?.thrown) return entry.result.thrown;
@@ -77,7 +79,7 @@ export function DiceLayer() {
         if (!lands) return;
         setLanding(entry.id, lands);
         const at = performance.now() + lands * 1000;
-        if (dice.some((d) => d.sides === 20) && !entry.result.thrown) d20Rests.current = at;
+        if (dice.some((d) => d.sides === 20) && !entry.result.thrown) d20Rests.current = at + (natMomentsEnabled() && naturalD20(entry) === 20 ? (NAT20_BEAT - BEAT) * 1000 : 0);
         if (aoe) {
           if (areas.current.size > 20) areas.current.clear();
           areas.current.set(aoe, at);

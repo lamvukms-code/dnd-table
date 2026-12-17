@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { askRename, useStore } from '../store.js';
 import { getSfxVolume, setSfxVolume } from '../sound.js';
 import { getDiceVolume, setDiceVolume, setVfxEnabled, vfxEnabled } from '../sfx.js';
-import { nativeDiceEnabled, setNativeDiceEnabled } from '../dice3d/hold.js';
+import { nativeDiceEnabled, natMomentsEnabled, setNativeDiceEnabled, setNatMomentsEnabled } from '../dice3d/hold.js';
 import { diceSkinPref, loadSkins, setDiceSkinPref, skinSets, type LoadedSkin, type SkinSet } from '../dice3d/skins.js';
 import { createRoom, listRooms, type DddiceRoom } from '../dddice.js';
 import { DddiceAccount } from './DddiceAccount.js';
@@ -210,6 +210,7 @@ function SoundSection() {
   const [dv, setDv] = useState(getDiceVolume);
   const [fx, setFx] = useState(vfxEnabled);
   const [nd, setNd] = useState(nativeDiceEnabled);
+  const [nat, setNat] = useState(natMomentsEnabled);
   const [skinPref, setSkinPref] = useState(diceSkinPref);
   const [skinList, setSkinList] = useState<LoadedSkin[]>([]);
   const [setList, setSetList] = useState<SkinSet[]>([]);
@@ -262,6 +263,17 @@ function SoundSection() {
           }}
         />
         Hiệu ứng hình trên bản đồ (vết chém, phép bay, số sát thương)
+      </label>
+      <label className="chk" title="Viên d20 lớn hiện giữa màn hình khi có người tung ra 20 hoặc 1 tự nhiên. Chỉ đổi trên máy này.">
+        <input
+          type="checkbox"
+          checked={nat}
+          onChange={(e) => {
+            setNatMomentsEnabled(e.target.checked);
+            setNat(e.target.checked);
+          }}
+        />
+        Hoạt ảnh khi ra 20 hoặc 1 tự nhiên
       </label>
       <label className="chk" title="Xúc xắc 3D vẽ ngay trong app (server tung số, xúc xắc lăn tới đúng số đó). Tắt đi thì dùng dddice nếu bàn đã bật dddice.">
         <input

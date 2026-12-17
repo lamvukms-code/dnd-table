@@ -856,6 +856,76 @@ label { color: var(--muted); }
   .lvup-rays, .lvup-sparks span { animation: none; display: none; }
 }
 
+/* natural 20 / natural 1 (NatMomentLayer): two seconds over the table, nobody is blocked by it */
+.nat {
+  --c: #ffd977; --c2: #a8741c; --ink: #2a1803; --glow: rgba(255, 196, 84, 0.8);
+  position: fixed; inset: 0; z-index: 46; pointer-events: none; overflow: hidden;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.2vmin; padding-bottom: 12vh;
+  animation: lvup-life var(--nat-ms) ease both;
+}
+.nat.menace { --c: #ff6a52; --c2: #6d0f0c; --ink: #fff0e6; --glow: rgba(255, 50, 30, 0.75); }
+.nat.blunder, .nat.gift { --c: #b9b2a4; --c2: #5d574d; --ink: #1c1a17; --glow: rgba(0, 0, 0, 0.6); }
+.nat.gift { --c: #a9d6a0; --c2: #3f6a41; --ink: #0f2410; }
+.nat.grave { --c: #8fa3b8; --c2: #26313d; --ink: #e8eef5; --glow: rgba(60, 90, 130, 0.6); }
+.nat::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 50% 42%, rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.5) 75%); }
+.nat.menace::before { background: radial-gradient(circle at 50% 42%, rgba(60, 0, 0, 0.1), rgba(70, 0, 0, 0.62) 80%); }
+.nat-stage { position: relative; width: clamp(130px, 30vmin, 300px); aspect-ratio: 1; }
+.nat-die { position: absolute; inset: 0; }
+.nat-die svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 18px var(--glow)); }
+.nat-die .face { fill: var(--c); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
+.nat-die .dark { fill: var(--c2); }
+.nat-die .mid { fill: color-mix(in srgb, var(--c) 62%, var(--c2)); }
+.nat-die text { fill: var(--ink); font: 700 27px var(--serif); text-anchor: middle; }
+.nat.menace .nat-die text, .nat.grave .nat-die text { fill: #fff; paint-order: stroke; stroke: #1a0505; stroke-width: 2px; }
+.nat-text { position: relative; text-align: center; font-family: var(--serif); color: #fff6e0; text-shadow: 0 0 16px var(--glow), 0 2px 6px #000, 0 0 3px #000; padding: 0 16px; animation: nat-text 0.4s cubic-bezier(0.2, 1.5, 0.4, 1) 0.42s both; }
+.nat-line { font-size: clamp(30px, 7vmin, 68px); line-height: 1.1; color: var(--c); }
+.nat-who { font-size: clamp(16px, 2.7vmin, 25px); margin-top: 4px; }
+@keyframes nat-text { from { opacity: 0; transform: translateY(18px) scale(0.7); } to { opacity: 1; transform: none; } }
+
+/* 20: the die slams down, light bursts out from under it */
+.nat.n20 .nat-die { animation: nat-slam 0.34s cubic-bezier(0.6, 0, 0.9, 0.6) both, nat-throb 0.5s ease-out 0.34s 2; }
+@keyframes nat-slam { from { transform: scale(4.2) rotate(-220deg); opacity: 0; } 40% { opacity: 1; } to { transform: none; } }
+@keyframes nat-throb { 0% { transform: scale(1); } 30% { transform: scale(1.14); } 100% { transform: scale(1); } }
+.nat.n20 { animation: lvup-life var(--nat-ms) ease both, nat-shake 0.4s linear 0.32s; }
+@keyframes nat-shake { 0%, 100% { transform: none; } 15% { transform: translate(-9px, 7px); } 35% { transform: translate(8px, -6px); } 55% { transform: translate(-6px, -4px); } 75% { transform: translate(4px, 4px); } }
+.nat-rays, .nat-wave { position: absolute; left: 50%; top: 50%; border-radius: 50%; }
+.nat-rays {
+  width: 130vmax; height: 130vmax; margin: -65vmax 0 0 -65vmax;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--c) 30%, transparent) 0deg 5deg, transparent 5deg 15deg);
+  -webkit-mask: radial-gradient(circle, #000 0, transparent 42%); mask: radial-gradient(circle, #000 0, transparent 42%);
+  animation: nat-rays 2.4s linear 0.32s both;
+}
+@keyframes nat-rays { from { opacity: 0; transform: scale(0.3); } 12% { opacity: 1; transform: scale(1); } to { opacity: 0.5; transform: scale(1) rotate(40deg); } }
+.nat-wave { width: 100%; height: 100%; margin: -50% 0 0 -50%; border: 5px solid var(--c); animation: nat-wave 0.8s ease-out 0.32s both; }
+.nat-wave + .nat-wave { animation-delay: 0.48s; border-width: 2px; }
+@keyframes nat-wave { from { transform: scale(0.5); opacity: 1; } to { transform: scale(4.4); opacity: 0; } }
+.nat-spark { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px 2px var(--glow); opacity: 0; animation: nat-spark 1.1s cubic-bezier(0.1, 0.7, 0.4, 1) 0.32s both; }
+@keyframes nat-spark { 0% { opacity: 1; transform: none; } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(0.3); } }
+
+/* 1: it drops like a brick, wobbles, and breaks in two */
+.nat.n1 .nat-die { transform-origin: 50% 92%; animation: nat-drop 0.95s ease-in both; }
+@keyframes nat-drop {
+  0% { transform: translateY(-75vh) rotate(-30deg); } 32% { transform: translateY(0) scale(1.18, 0.78); } 44% { transform: translateY(-9%) rotate(7deg); }
+  56% { transform: translateY(0) rotate(0) scale(1.06, 0.93); } 68% { transform: rotate(-8deg); } 82% { transform: rotate(5deg); } 100% { transform: none; }
+}
+.nat-half { position: absolute; inset: -12%; padding: 12%; }
+.nat-half.l { clip-path: polygon(0 0, 54% 0, 45% 22%, 56% 40%, 44% 60%, 54% 78%, 47% 100%, 0 100%); transform-origin: 30% 90%; animation: nat-half-l 0.7s cubic-bezier(0.5, 0, 0.6, 1.3) 1.05s both; }
+.nat-half.r { clip-path: polygon(100% 0, 54% 0, 45% 22%, 56% 40%, 44% 60%, 54% 78%, 47% 100%, 100% 100%); transform-origin: 70% 90%; animation: nat-half-r 0.7s cubic-bezier(0.5, 0, 0.6, 1.3) 1.05s both; }
+@keyframes nat-half-l { to { transform: translateX(-13%) rotate(-24deg); } }
+@keyframes nat-half-r { to { transform: translateX(13%) rotate(27deg); } }
+.nat-dust { position: absolute; left: 50%; bottom: 2%; width: 34px; height: 24px; margin-left: -17px; border-radius: 50%; background: rgba(205, 192, 168, 0.6); filter: blur(5px); opacity: 0; animation: nat-dust 0.8s ease-out 0.3s both; }
+@keyframes nat-dust { 0% { opacity: 0.9; transform: scale(0.5); } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(2.6); } }
+.nat.n1 .nat-text { animation-delay: 0.75s; }
+.nat.blunder .nat-line { transform: rotate(-3deg); }
+/* a death save: no jokes, the die just settles and goes cold */
+.nat.grave .nat-die { animation: nat-grave 1.4s ease-out both; }
+@keyframes nat-grave { from { opacity: 0; transform: scale(1.25); filter: brightness(1.8); } to { opacity: 1; transform: none; filter: brightness(0.85); } }
+@media (prefers-reduced-motion: reduce) {
+  .nat.n20, .nat.n1 { animation: lvup-life var(--nat-ms) ease both; }
+  .nat .nat-die, .nat .nat-half, .nat .nat-text { animation: none; }
+  .nat-rays, .nat-wave, .nat-spark, .nat-dust { display: none; }
+}
+
 /* a second moon up at once (two outer gods at war): it rises off to the side, smaller, title lower */
 .moonrise.slot2 .moonrise-sky, .moonrise.slot2 .moonrise-horizon { display: none; }
 .moonrise.slot2 .moonrise-disc {

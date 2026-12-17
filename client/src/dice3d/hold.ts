@@ -44,3 +44,20 @@ export function setNativeDiceEnabled(on: boolean): void {
     /* storage blocked */
   }
 }
+
+const NAT_KEY = 'dnd-table.natMoments';
+/** The natural 20 / natural 1 show on/off for this browser (default on). */
+export function natMomentsEnabled(): boolean {
+  try {
+    return localStorage.getItem(NAT_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+export function setNatMomentsEnabled(on: boolean): void {
+  try {
+    localStorage.setItem(NAT_KEY, on ? 'on' : 'off');
+  } catch {
+    /* storage blocked */
+  }
+}

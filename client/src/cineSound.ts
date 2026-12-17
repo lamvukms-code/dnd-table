@@ -1,4 +1,4 @@
-import type { TravelMode } from '@dnd-table/shared';
+import type { NatMood, TravelMode } from '@dnd-table/shared';
 import { audio, clipUrl, loadClip, sfxOut } from './sfx.js';
 import { getSfxVolume } from './sound.js';
 
@@ -391,4 +391,54 @@ export function levelUpFanfare(): void {
     tone(c, out, at, 0.35, 0.035, f);
   }
   window.setTimeout(() => b.stop(0.3), 2800);
+}
+
+/** The natural 20 / natural 1 show, timed to its pictures: the die hits at 0.3 s. */
+export function natMomentSound(mood: NatMood): void {
+  const c = ctxOrNull();
+  if (!c) return;
+  const b = bus(c);
+  const out = b.g;
+  const t = c.currentTime + 0.02;
+  const hit = t + 0.3;
+  const brass = (at: number, dur: number, peak: number, f0: number, f1 = f0) => {
+    // a muted horn: saw through a lowpass
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 1100;
+    f.Q.value = 2.5;
+    f.connect(out);
+    tone(c, f, at, dur, peak, f0, f1, 'sawtooth', 0.04);
+  };
+  if (mood === 'triumph') {
+    hiss(c, out, t, 0.28, 0.14, 'bandpass', 300, 5000, 1.2, 0.2);
+    tone(c, out, hit, 0.5, 0.5, 120, 45);
+    hiss(c, out, hit, 0.35, 0.22, 'highpass', 3500);
+    [392, 523.25, 659.25, 783.99].forEach((f, i) => brass(hit + 0.12 + i * 0.09, i === 3 ? 1.1 : 0.14, 0.16, f));
+    for (const f of [523.25, 659.25]) tone(c, out, hit + 0.39, 1.1, 0.08, f, f, 'triangle', 0.03);
+    for (let i = 0; i < 8; i++) tone(c, out, hit + 0.45 + Math.random() * 0.9, 0.3, 0.03, 2300 + Math.random() * 2800);
+  } else if (mood === 'menace') {
+    tone(c, out, hit, 0.9, 0.55, 90, 32);
+    hiss(c, out, hit, 0.9, 0.2, 'lowpass', 700, 90);
+    brass(hit + 0.1, 0.5, 0.2, 110);
+    brass(hit + 0.1, 0.5, 0.12, 116.5);
+    brass(hit + 0.65, 1.1, 0.24, 103.8, 98);
+    brass(hit + 0.65, 1.1, 0.14, 155.6, 146.8);
+  } else if (mood === 'grave') {
+    tone(c, out, hit, 2, 0.3, 130.8, 130.8, 'sine', 0.01);
+    tone(c, out, hit, 1.4, 0.07, 311.1, 311.1, 'sine', 0.01);
+    tone(c, out, hit + 0.02, 0.3, 0.3, 70, 40);
+  } else {
+    // a slide whistle down, a clonk, then: a sad trombone for us, a boing for them
+    tone(c, out, t, 0.28, 0.1, 1500, 420, 'sine', 0.02);
+    tone(c, out, hit, 0.14, 0.4, 210, 120, 'triangle');
+    tone(c, out, hit + 0.2, 0.1, 0.22, 190, 120, 'triangle');
+    if (mood === 'blunder') {
+      [293.7, 277.2, 261.6].forEach((f, i) => brass(hit + 0.45 + i * 0.3, 0.25, 0.2, f, f * 0.97));
+      for (let i = 0; i < 5; i++) brass(hit + 1.35 + i * 0.13, 0.12, 0.2 - i * 0.025, 246.9 - i * 5, 236 - i * 5);
+    } else {
+      for (let i = 0; i < 4; i++) tone(c, out, hit + 0.42 + i * 0.17, 0.15, 0.22 - i * 0.04, 150, 420 - i * 45, 'triangle');
+    }
+  }
+  window.setTimeout(() => b.stop(0.3), 2700);
 }

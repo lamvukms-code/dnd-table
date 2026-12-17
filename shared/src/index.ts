@@ -52,6 +52,7 @@ export * from './wildShape.js';
 export * from './strikeOptions.js';
 export * from './vision.js';
 export * from './fxClassify.js';
+export * from './natMoment.js';
 export * from './fightingStyle.js';
 export * from './moonRules.js';
 export * from './worldInfluence.js';
