@@ -40,7 +40,7 @@ import { SpeakerStrip } from './components/SpeakerStrip.js';
 import { VoiceButton } from './components/VoiceButton.js';
 import { RecBadge, openStreamWindow } from './components/RecBadge.js';
 import { applyLongRest, applyShortRest, fmtDuration, moonRules, partyMadnessDc, saveBonus } from '@dnd-table/shared';
-import { openCharacterBuilder, useCharacterBuilder } from './characterBuilder.js';
+import { openCharacterBuilder, openPlayGuide, useCharacterBuilder, usePlayGuide } from './characterBuilder.js';
 import { GodsBanePanel } from './components/GodsBanePanel.js';
 import { SoundboardButton } from './components/SoundboardPanel.js';
 import { syncLoops } from './soundboard.js';
@@ -123,6 +123,7 @@ export function App() {
   const send = useStore((s) => s.send);
   const worldSeconds = useStore((s) => s.room?.worldSeconds ?? 0);
   const hasBuilder = useCharacterBuilder();
+  const hasGuide = usePlayGuide();
   const [sfxVolume, setSfxVolumeState] = useState(getSfxVolume);
 
   // Auto sound effects: play a swing/impact sound for each NEW attack/damage roll-log entry that
@@ -353,6 +354,7 @@ export function App() {
                   ...(hasBuilder
                     ? [{ label: '🧙 Tạo nhân vật (trang riêng)', title: 'Mở trang tạo nhân vật ở tab mới', onClick: openCharacterBuilder }]
                     : []),
+                  ...(hasGuide ? [{ label: '📖 Hướng dẫn chơi', title: 'Cách dùng sheet và từng subclass (tab mới)', onClick: openPlayGuide }] : []),
                 ]}
               />
               <DiceWindow />

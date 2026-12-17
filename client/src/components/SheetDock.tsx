@@ -141,7 +141,7 @@ import { FirearmControls } from './sheet/FirearmControls.js';
 import { MadnessPanel } from './sheet/MadnessPanel.js';
 import { SneakStealChips, StrikeChips } from './sheet/StrikeChips.js';
 import { ArcaneRecoveryPanel, MetamagicBar, SorcererPanel, SpellbookBar, WildShapePanel, type ScribeMode } from './sheet/CasterFeatures.js';
-import { openCharacterBuilder, useCharacterBuilder } from '../characterBuilder.js';
+import { openCharacterBuilder, openPlayGuide, useCharacterBuilder, usePlayGuide } from '../characterBuilder.js';
 import { passiveFreeCast, poolFreeCast, counterFeatures, counterMax, countersOnRage } from '@dnd-table/shared';
 import { auraSaveBonusFor, classLevelOf, combineRollModes, conditionRollMode, edgeFeet, tokenConditions, passiveCheckFloor, passiveHas, passiveSaveAdvantage, passiveSkillNotes, jumpDistances, tokenSpan } from '@dnd-table/shared';
 import { canCastAsRitual, isSpellbookSpell, scribeSpell, sorcererLevel, spellbookCounts, wizardLevel } from '@dnd-table/shared';
@@ -375,6 +375,7 @@ function SheetDockImpl({ onClose, hidden }: { onClose?: () => void; hidden?: boo
   const jsonRef = useRef<HTMLInputElement>(null);
   const [importNote, setImportNote] = useState<string | null>(null);
   const hasBuilder = useCharacterBuilder();
+  const hasGuide = usePlayGuide();
   const participants = useStore((s) => s.room?.participants ?? NO_PEOPLE);
   const [query, setQuery] = useState('');
 
@@ -594,6 +595,7 @@ function SheetDockImpl({ onClose, hidden }: { onClose?: () => void; hidden?: boo
               ...(hasBuilder
                 ? [{ label: '🧙 Trang tạo nhân vật', title: 'Mở trang tạo nhân vật (tab mới), xuất PDF rồi nhập lại vào đây', onClick: openCharacterBuilder }]
                 : []),
+              ...(hasGuide ? [{ label: '📖 Hướng dẫn chơi', title: 'Cách dùng sheet và từng subclass (tab mới)', onClick: openPlayGuide }] : []),
               ...(sheet
                 ? [
                     {
