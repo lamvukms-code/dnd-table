@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { storedCredentials, useStore } from '../store.js';
+import { NPC_CARDS_FILE } from '@dnd-table/shared';
+import { useStore } from '../store.js';
+import { dmHeaders as headers, useDmCards, type ScenarioJump } from '../dmCards.js';
+import { useCardDecorate } from './DmCards.js';
 import { ZONE_LIBRARY } from '../campaignData.js';
 import { MiniMarkdown, type Decorate } from './MiniMarkdown.js';
 
@@ -47,11 +50,6 @@ function save(k: string, v: string) {
   } catch {
     /* private mode */
   }
-}
-
-function headers(): Record<string, string> {
-  const c = storedCredentials();
-  return { 'x-participant-id': c.participantId ?? '', 'x-participant-secret': c.secret ?? '' };
 }
 
 const plain = (s: string) => s.replace(/\*\*|`/g, '').trim();
@@ -139,10 +137,17 @@ function render(md: string, onHeading: (h: Heading) => void, decorate?: Decorate
   return out;
 }
 
+/** The last card link followed: reopening the panel must not jump again. */
+let lastJump: ScenarioJump | null = null;
+
 export function ScenarioPanel({ onClose }: { onClose: () => void }) {
   const [chapters, setChapters] = useState<ChapterRef[] | null>(null);
   const [error, setError] = useState('');
   const [id, setId] = useState(() => load('.chapter'));
+  const { jump: jumpReq } = useDmCards();
+  const pendingJump = useRef<ScenarioJump | null>(null); // asked for, not scrolled to yet
+  const fetchNo = useRef(0); // only the newest chapter request may fill the page
+  const cardDeco = useCardDecorate();
   const [text, setText] = useState<string | null>(null);
   const [showToc, setShowToc] = useState(true);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -160,7 +165,7 @@ export function ScenarioPanel({ onClose }: { onClose: () => void }) {
         const j = (await r.json().catch(() => null)) as { files?: ChapterRef[]; error?: string } | null;
         if (!r.ok) throw new Error(j?.error ?? `Lỗi ${r.status}`);
         if (!Array.isArray(j?.files)) throw new Error('Server chưa hỗ trợ kịch bản (cần khởi động lại server)');
-        return { files: j.files };
+        return { files: j.files.filter((f) => f.id !== NPC_CARDS_FILE) };
       })
       .then((j) => {
         setChapters(j.files);
@@ -172,18 +177,23 @@ export function ScenarioPanel({ onClose }: { onClose: () => void }) {
   function reload() {
     if (!id) return;
     setText(null);
+    const no = ++fetchNo.current;
     fetch(`/scenario/${encodeURIComponent(id)}`, { headers: headers() })
       .then(async (r) => {
         if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? `Lỗi ${r.status}`);
         return r.text();
       })
       .then((t) => {
+        if (no !== fetchNo.current) return;
         setText(t);
         setError('');
         const top = Number(load(`.scroll.${id}`));
-        requestAnimationFrame(() => bodyRef.current && (bodyRef.current.scrollTop = top || 0));
+        requestAnimationFrame(() => {
+          if (takeJump(id)) return;
+          if (bodyRef.current) bodyRef.current.scrollTop = top || 0;
+        });
       })
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => no === fetchNo.current && setError(e.message));
   }
   useEffect(() => {
     if (!id) return;
@@ -191,6 +201,24 @@ export function ScenarioPanel({ onClose }: { onClose: () => void }) {
     reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  // a card's "named in the scenario" link: scroll now if that chapter is on screen; otherwise switch
+  // to it, and the load above scrolls there instead of restoring the last read position
+  useEffect(() => {
+    if (!jumpReq || !chapters || jumpReq === lastJump) return;
+    lastJump = jumpReq;
+    pendingJump.current = jumpReq;
+    if (jumpReq.chapter !== id) setId(jumpReq.chapter);
+    else if (text != null) takeJump(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jumpReq, chapters]);
+  function takeJump(chapter: string): boolean {
+    const j = pendingJump.current;
+    if (!j || j.chapter !== chapter) return false;
+    pendingJump.current = null;
+    jump(`sc-h-${Math.max(0, j.headingIndex)}`);
+    return true;
+  }
 
   // every place with read-aloud text, by code: the map's zone cards first (the DM may have edited
   // them), then the zone library, plus quotes under the location's heading in this chapter
@@ -226,23 +254,23 @@ export function ScenarioPanel({ onClose }: { onClose: () => void }) {
   }, [scenes, quotes]);
 
   const decorate = useMemo<Decorate | undefined>(() => {
-    if (!places.size) return undefined;
+    if (!places.size) return cardDeco;
     const codes = [...places.keys()].sort((a, b) => b.length - a.length).map(escapeRe);
     const re = new RegExp(`(?<![\\w-])(${codes.join('|')})(?![\\w-]|\\.\\d)`, 'g');
     return (t: string) => {
       const parts = t.split(re);
-      if (parts.length === 1) return t;
+      if (parts.length === 1) return cardDeco ? cardDeco(t) : t;
       return parts.map((p, i) =>
         i % 2 ? (
           <button key={i} className="sc-loc" title={`Đọc to: ${places.get(p)?.name ?? p}`} onClick={() => setLoc(p)}>
             {p}
           </button>
         ) : (
-          p
+          <Fragment key={i}>{cardDeco ? cardDeco(p) : p}</Fragment>
         ),
       );
     };
-  }, [places]);
+  }, [places, cardDeco]);
   const locOf = useMemo(
     () => (line: string) => {
       const m = LOC_HEADING.exec(line);

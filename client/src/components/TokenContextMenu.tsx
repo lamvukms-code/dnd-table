@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { Token } from '@dnd-table/shared';
+import { cardForLabels, type Token } from '@dnd-table/shared';
 import { useStore } from '../store.js';
+import { openDmCard, useDmCards } from '../dmCards.js';
 import { openTokenArt } from './TokenArtPicker.js';
 
 export interface TokenMenuState {
@@ -31,6 +32,7 @@ export function TokenContextMenu({
   const tokens = useStore((s) => s.room?.tokens ?? []);
   const sheets = useStore((s) => s.room?.sheets ?? []);
   const token = tokens.find((t) => t.id === menu.tokenId);
+  const { cards } = useDmCards();
   const [linkOpen, setLinkOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: menu.x, top: menu.y });
@@ -63,6 +65,8 @@ export function TokenContextMenu({
   if (!token) return null;
   const canControl = isDm || token.controllerId === meId;
   const linked = sheets.find((s) => s.tokenId === token.id) ?? null;
+  // the DM's cheat-sheet card for this NPC (never a player character)
+  const npcCard = isDm && (linked?.kind ?? (linked ? 'pc' : 'npc')) !== 'pc' ? cardForLabels(cards, token.label, token.statblock?.name) : undefined;
   const mySheets = sheets.filter((s) => isDm || s.ownerId === meId);
   const canLink = !token.statblock && mySheets.length > 0 && (!linked || mySheets.some((s) => s.id === linked.id));
   const onScene = (id?: string) => !!id && tokens.some((t) => t.id === id);
@@ -112,6 +116,12 @@ export function TokenContextMenu({
         <span className="tm-ico">ℹ</span>
         <span className="tm-label">Xem thông tin</span>
       </button>
+      {npcCard && (
+        <button className="tm-item" role="menuitem" onClick={act(() => openDmCard(npcCard.id, { x: menu.x, y: menu.y }))}>
+          <span className="tm-ico">🎭</span>
+          <span className="tm-label">Thẻ NPC</span>
+        </button>
+      )}
       {canRename && (
         <button className="tm-item" role="menuitem" onClick={rename}>
           <span className="tm-ico">✏</span>

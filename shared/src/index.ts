@@ -43,6 +43,7 @@ export * from './shop.js';
 export * from './speakerCards.js';
 export * from './statePatch.js';
 export * from './settingReference.js';
+export * from './npcCards.js';
 export * from './weaponMastery.js';
 export * from './bestiaryGroups.js';
 export * from './sorcerer.js';

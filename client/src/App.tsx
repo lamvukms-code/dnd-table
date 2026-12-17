@@ -40,6 +40,8 @@ import { SpeakerStrip } from './components/SpeakerStrip.js';
 import { VoiceButton } from './components/VoiceButton.js';
 import { RecBadge, openStreamWindow } from './components/RecBadge.js';
 import { applyLongRest, applyShortRest, fmtDuration, moonRules, partyMadnessDc, saveBonus } from '@dnd-table/shared';
+import { DmCardHost } from './components/DmCards.js';
+import { setDmFinder, useDmCards } from './dmCards.js';
 import { openCharacterBuilder, openPlayGuide, useCharacterBuilder, usePlayGuide } from './characterBuilder.js';
 import { GodsBanePanel } from './components/GodsBanePanel.js';
 import { SoundboardButton } from './components/SoundboardPanel.js';
@@ -87,6 +89,12 @@ export function App() {
   const [refOpen, setRefOpen] = useState(false);
   const [scenarioOpen, setScenarioOpen] = useState(false);
   // Side panels stay mounted once opened: hiding keeps the chapter, scroll and tab for an instant reopen.
+  const { finder: npcFinder, jump: scenarioJump } = useDmCards();
+  useEffect(() => {
+    if (!scenarioJump) return; // a card's "named in the scenario" link
+    setRefOpen(false);
+    setScenarioOpen(true);
+  }, [scenarioJump]);
   const [refMounted, setRefMounted] = useState(false);
   const [scenarioMounted, setScenarioMounted] = useState(false);
   const [dockMounted, setDockMounted] = useState(false);
@@ -407,6 +415,10 @@ export function App() {
                     <IconOpenBook />
                     <span className="hud-label"> Kịch bản</span>
                   </button>
+                  <button className={npcFinder ? 'on' : ''} title="Thẻ NPC và phe phái, chỉ DM (Ctrl+K)" onClick={() => setDmFinder(!npcFinder)}>
+                    <IconHood />
+                    <span className="hud-label"> NPC</span>
+                  </button>
                   <button title="Bản đồ & cảnh (thư viện theo chương)" onClick={() => setMapsOpen(true)}>
                     <IconMap />
                   </button>
@@ -471,6 +483,7 @@ export function App() {
           <HudBottom />
           <ContextMenuHost />
           <TokenArtHost />
+          {isDm && <DmCardHost />}
         </div>
       </div>
 

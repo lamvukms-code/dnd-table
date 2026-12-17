@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { ReferenceCard, SettingReference } from '@dnd-table/shared';
+import { useCardDecorate } from './DmCards.js';
 import { MiniMarkdown } from './MiniMarkdown.js';
 
 /** Lower-case, no Vietnamese accents: "Phép" matches "phep". */
@@ -22,6 +23,7 @@ interface Row {
  * search across every card, or browse one section group by group; a card opens in place.
  */
 export function SettingRef({ data }: { data: SettingReference }) {
+  const decorate = useCardDecorate();
   const [q, setQ] = useState('');
   const [section, setSection] = useState(data.sections[0]?.title ?? '');
   const [open, setOpen] = useState<string | null>(null);
@@ -55,7 +57,7 @@ export function SettingRef({ data }: { data: SettingReference }) {
           <b>{r.card.title}</b>
           {showWhere && <span className="hint"> {r.section} · {r.group}</span>}
         </button>
-        {isOpen && <MiniMarkdown text={r.card.body} />}
+        {isOpen && <MiniMarkdown text={r.card.body} decorate={decorate} />}
       </div>
     );
   };
