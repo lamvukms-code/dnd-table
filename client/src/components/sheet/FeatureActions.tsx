@@ -24,6 +24,10 @@ import {
   resolveFeatureNumber,
   monkFocusMax,
   rollNotation,
+  conditionRollMode,
+  d20Check,
+  skillBonus,
+  tokenConditions,
   wildShapeMax,
   type Ability,
   type CharacterSheet,
@@ -80,6 +84,7 @@ export function FeatureActions({ sheet, info, classKey, featureName, actions, ta
   const attackRoll = useStore((s) => s.attackRoll);
   const damageRoll = useStore((s) => s.damageRoll);
   const healRoll = useStore((s) => s.healRoll);
+  const rollDice = useStore((s) => s.rollDice);
   const beginAoe = useStore((s) => s.beginAoe);
   const spendEconomy = useStore((s) => s.spendEconomy);
   const tokenDash = useStore((s) => s.tokenDash);
@@ -242,6 +247,13 @@ export function FeatureActions({ sheet, info, classKey, featureName, actions, ta
       void damageRoll(`${label}: cái giá (mất HP)`, [{ dice: loss, type: '' }], self, { sheetId: sheet.id, tokenId: self });
     }
 
+    // a skill check rolled with the button (a song sung with Performance)
+    if (a.check) {
+      const cond = conditionRollMode(tokenConditions(selfToken), 'check');
+      const tag = cond.mode === 'disadvantage' ? ` (bất lợi · ${cond.reasons.join(', ')})` : '';
+      const skill = a.check.charAt(0).toUpperCase() + a.check.slice(1);
+      void rollDice(`${label}: ${skill}${tag}`, d20Check(skillBonus(sheet, a.check), cond.mode));
+    }
     switch (a.kind) {
       case 'attack': {
         const bonus = resolveFeatureAttack(a.attack, sheet);

@@ -41,6 +41,10 @@ export interface FeatureAction {
   whileForm?: string;
   /** Usable only while the character is at 0 HP and not dead ("when you drop to 0 HP…"). */
   atZeroHp?: boolean;
+  /** Also roll this skill check when used (a song sung with a Performance check): the result is in the
+   *  log for the player to read against the button's text. Conditions on the character (Frightened,
+   *  Poisoned) give disadvantage as on the Skills tab. */
+  check?: string;
   /** Spend one use of the feature's own `uses` pool (default true when the feature has one). */
   spendsUse?: boolean;
   /** 'self' = the character's own token; default the sheet's current target. */
