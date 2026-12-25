@@ -139,6 +139,9 @@ cùng thư viện. Nhập nhanh bộ mẫu: mở **Bestiary → Nhập file →
 Chỉ chứa cơ chế trò chơi. Không kèm nội dung có bản quyền của Wizards of the
 Coast; người dùng tự cung cấp ảnh map, tên quái, chỉ số… khi chơi.
 
+Hiệu ứng phép trên bản đồ (`client/src/assets/vfx/`) kết xuất từ [Eteru-ThreeJS-VFX](https://github.com/SunneV/Eteru-ThreeJS-VFX)
+của SunneV, giấy phép Apache 2.0; chi tiết ở `NOTICE.txt` trong thư mục đó.
+
 ### Tài liệu sách bản quyền (chỉ dùng cá nhân)
 
 Một số PDF sách chính thức (ví dụ Dungeon Master's Guide 2024, Monster Manual) được một DM

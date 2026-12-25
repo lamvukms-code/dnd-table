@@ -3,6 +3,7 @@ import type { Token, TokenSize } from '@dnd-table/shared';
 import { useStore } from '../store.js';
 import { eventsFor, fxDelay, playFx, vfxEnabled, type Element, type FxEvent } from '../sfx.js';
 import { landingIn } from '../dice3d/hold.js';
+import { preloadVfxSheets, vfxSheet, type VfxSheet } from '../vfxSheets.js';
 
 /**
  * Visual effects on the battle map for each attack / spell / heal in the roll log: a projectile
@@ -44,6 +45,10 @@ export function VfxLayer({ cell, tokens, visible }: { cell: number; tokens: Toke
   tokensRef.current = tokens;
   const visRef = useRef(visible);
   visRef.current = visible;
+
+  useEffect(() => {
+    if (vfxEnabled()) preloadVfxSheets();
+  }, [log]);
 
   useEffect(() => {
     if (!log) return;
@@ -126,13 +131,7 @@ function VfxItem({ v }: { v: Vfx }) {
   return (
     <>
       {!e.heal && <Mark cue={e.cue} x={v.x} y={v.y} s={s} />}
-      {(e.element || e.heal) && (
-        <div className={`vfx-burst ${e.heal ? 'heal' : ''}`} style={{ left: v.x, top: v.y, width: s * 1.6, height: s * 1.6, '--c': color } as React.CSSProperties}>
-          {Array.from({ length: 8 }, (_, i) => (
-            <i key={i} style={{ '--a': `${(i / 8) * 360 + Math.random() * 20}deg` } as React.CSSProperties} />
-          ))}
-        </div>
-      )}
+      {(e.element || e.heal) && <Burst sheet={e.heal ? 'heal' : e.element!} color={color} x={v.x} y={v.y} s={s} />}
       {e.amount != null && e.amount > 0 && (
         <div className={`vfx-text ${e.heal ? 'heal' : 'dmg'} ${e.crit || e.amount >= 20 ? 'big' : ''}`} style={{ left: v.x, top: v.y - s / 2 }}>
           {e.heal ? '+' : '−'}
@@ -140,6 +139,19 @@ function VfxItem({ v }: { v: Vfx }) {
         </div>
       )}
     </>
+  );
+}
+
+/** The element (or healing) bursting on the target: the baked flipbook, or the CSS burst until it is loaded. */
+function Burst({ sheet, color, x, y, s }: { sheet: VfxSheet; color: string; x: number; y: number; s: number }) {
+  const [url] = useState(() => vfxSheet(sheet));
+  if (url) return <div className={`vfx-flip ${sheet}`} style={{ left: x, top: y, width: s * 2.6, height: s * 2.6, backgroundImage: `url("${url}")` }} />;
+  return (
+    <div className={`vfx-burst ${sheet === 'heal' ? 'heal' : ''}`} style={{ left: x, top: y, width: s * 1.6, height: s * 1.6, '--c': color } as React.CSSProperties}>
+      {Array.from({ length: 8 }, (_, i) => (
+        <i key={i} style={{ '--a': `${(i / 8) * 360 + Math.random() * 20}deg` } as React.CSSProperties} />
+      ))}
+    </div>
   );
 }
 

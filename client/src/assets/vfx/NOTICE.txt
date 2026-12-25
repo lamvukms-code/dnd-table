@@ -1,0 +1,7 @@
+The flipbooks in this folder were rendered from presets of Eteru-ThreeJS-VFX
+(https://github.com/SunneV/Eteru-ThreeJS-VFX, commit a97ab4e24a1271d50e88bcffe0e766b4805c3331).
+Author: SunneV. Licensed under the Apache License, Version 2.0:
+http://www.apache.org/licenses/LICENSE-2.0
+
+Changes: camera placed above the ground, two presets recoloured, frames cropped in time
+and packed into WebP sheets (scripts/bake-vfx.mjs, scripts/bake-vfx.py). No audio is used.
