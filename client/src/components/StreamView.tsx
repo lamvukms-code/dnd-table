@@ -11,15 +11,19 @@ import { StreamRolls } from './StreamRolls.js';
 import { syncLoops } from '../soundboard.js';
 
 const PREFS = 'dnd.recorderPrefs';
+/** Bumped when the default sound source changed, so an old saved choice doesn't bring the forced share back. */
+const PREFS_V = 2;
 interface Prefs {
   mic: boolean;
   micDeviceId?: string;
-  /** device id, 'screen' or 'none'; unset = pick a loopback device automatically */
+  /** device id, 'screen' or 'none'; unset = 'none' (the Discord bot records the voices) */
   system?: string;
+  v?: number;
 }
 function loadPrefs(): Prefs {
   try {
-    return { mic: true, ...JSON.parse(localStorage.getItem(PREFS) ?? '{}') };
+    const p: Prefs = { mic: true, ...JSON.parse(localStorage.getItem(PREFS) ?? '{}') };
+    return p.v === PREFS_V ? p : { ...p, system: undefined, v: PREFS_V };
   } catch {
     return { mic: true };
   }
@@ -100,7 +104,9 @@ export function StreamView() {
   }, [recState]);
 
   const loopback = devices.find((d) => LOOPBACK_RE.test(d.label));
-  const systemChoice = prefs.system ?? (loopback ? loopback.deviceId : 'screen');
+  // Off unless chosen: the computer's sound carries every Discord voice a second time, a little late,
+  // which made the voices echo. The Discord bot's per-person tracks are the good copy.
+  const systemChoice = prefs.system ?? 'none';
   const system: SystemAudio =
     systemChoice === 'none' ? { kind: 'none' } : systemChoice === 'screen' ? { kind: 'screen' } : { kind: 'device', deviceId: systemChoice };
   const needScreenStep = system.kind === 'screen' && !screenAudio?.active;
@@ -131,6 +137,9 @@ export function StreamView() {
     if (system.kind === 'screen' && !sys) {
       sys = await grabScreenAudio();
       if (!sys) {
+        // never a dead end: go on without the computer's sound (a fresh click, for the tab picker)
+        setPrefs({ system: 'none' });
+        setMsg('Không lấy được tiếng máy, đã chuyển sang "Không thu tiếng máy". Bấm ⏺ Bắt đầu quay lần nữa để quay luôn.');
         setBusy(false);
         return;
       }
@@ -248,7 +257,7 @@ export function StreamView() {
                   ))}
               </select>
             </label>
-            <label title="Tiếng người chơi từ Discord và âm thanh của bàn">
+            <label title="Để “Không thu tiếng máy” khi bot Discord ghi giọng (/ghi). Thu thêm tiếng máy thì giọng trong video gốc bị lặp, dễ vọng.">
               🔊
               <select value={systemChoice} onChange={(e) => setPrefs({ system: e.target.value })}>
                 {devices
@@ -258,8 +267,8 @@ export function StreamView() {
                       {d.label}
                     </option>
                   ))}
+                <option value="none">Không thu tiếng máy (dùng bot Discord)</option>
                 <option value="screen">Chia sẻ âm thanh màn hình</option>
-                <option value="none">Không thu tiếng máy</option>
               </select>
             </label>
             {system.kind === 'screen' && screenAudio?.active && <span className="rec-ok">✔ Đã có tiếng máy</span>}
@@ -289,6 +298,7 @@ export function StreamView() {
           Bám camera DM
         </label>
         {note && <span className="rec-msg">{note}</span>}
+        {!recState && !serverRec && system.kind === 'none' && <span className="rec-dim">Nhớ gõ /ghi trong Discord để bot ghi giọng người chơi</span>}
         {!recState && system.kind === 'screen' && !loopback && (
           <span className="rec-dim" title="Windows: Cài đặt → Âm thanh → Thiết bị ghi → bật Stereo Mix; hoặc cài VB-Cable">
             Mẹo: bật “Stereo Mix” trong Windows để chỉ cần bấm một nút
