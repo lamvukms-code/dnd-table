@@ -207,7 +207,11 @@ export class SessionRecorder {
       const mixed = new MediaStream([video, ...dest.stream.getAudioTracks()]);
       const fmt = await workingFormat(mixed);
       if (!fmt) throw new Error('Trình duyệt không mã hoá được video này (thử Chrome / Edge bản mới)');
-      const started = await postJson<{ id: string; since: number }>('/recordings/start', { ext: fmt.ext });
+      const started = await postJson<{ id: string; since: number }>('/recordings/start', {
+        ext: fmt.ext,
+        // the video carries only the DM's mic: the clean mix must not add it to the DM's own track (echo)
+        soloMic: sources.system.kind === 'none',
+      });
       this.id = started.id;
       this.since = started.since;
       const rec = new MediaRecorder(mixed, { mimeType: fmt.mime, videoBitsPerSecond: 3_500_000, audioBitsPerSecond: 160_000 });

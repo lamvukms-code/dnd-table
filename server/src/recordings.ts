@@ -26,6 +26,8 @@ export interface ActiveRecording {
   bytes: number;
   lastChunk: number;
   seenLog: Set<string>;
+  /** The video's sound is only this participant's mic (the computer's sound was not recorded). */
+  soloMic?: string;
 }
 
 export interface Track {
@@ -68,6 +70,8 @@ export interface TracksManifest {
   since: number;
   video?: string;
   tracks: TrackInfo[];
+  /** The video's sound is only this participant's mic (the computer's sound was not recorded). */
+  soloMic?: string;
 }
 
 /** A finished video whose tracks may still be uploading their last chunks. */
@@ -76,6 +80,7 @@ interface Closing {
   since: number;
   folder: string;
   video?: string;
+  soloMic?: string;
   deadline: number;
 }
 
@@ -124,7 +129,7 @@ export class Recordings {
     readonly outDir: string,
   ) {}
 
-  start(ext: string, now = Date.now()): ActiveRecording | string {
+  start(ext: string, now = Date.now(), soloMic?: string): ActiveRecording | string {
     if (this.active) return 'Đang ghi hình rồi';
     if (!EXT_OK.has(ext)) return 'Định dạng video không hỗ trợ';
     mkdirSync(this.tmpDir, { recursive: true });
@@ -140,6 +145,7 @@ export class Recordings {
       bytes: 0,
       lastChunk: now,
       seenLog: new Set(),
+      soloMic,
     };
     writeFileSync(rec.part, '');
     writeFileSync(rec.log, `Nhật ký buổi chơi — bắt đầu ghi ${stamp(now)}\n(mốc thời gian tính từ đầu video)\n\n`);
@@ -187,7 +193,7 @@ export class Recordings {
       video = undefined;
     } else if (existsSync(rec.part)) moveFile(rec.part, join(folder, video));
     if (existsSync(rec.log)) moveFile(rec.log, join(folder, 'nhat-ky.txt'));
-    this.closing.push({ recordingId: rec.id, since: rec.since, folder, video, deadline: now + TRACK_GRACE_MS });
+    this.closing.push({ recordingId: rec.id, since: rec.since, folder, video, soloMic: rec.soloMic, deadline: now + TRACK_GRACE_MS });
     return { folder, bytes: rec.bytes, ms };
   }
 
@@ -277,14 +283,14 @@ export class Recordings {
     this.closing = this.closing.filter((c) => {
       const mine = [...this.tracks.values()].filter((t) => t.recordingId === c.recordingId);
       if (now < c.deadline && mine.some((t) => !t.closed)) return true;
-      ready.push({ folder: c.folder, manifest: this.collect(c.folder, c.since, c.video, mine) });
+      ready.push({ folder: c.folder, manifest: this.collect(c.folder, c.since, c.video, mine, c.soloMic) });
       return false;
     });
     return ready;
   }
 
-  private collect(folder: string, since: number, video: string | undefined, mine: Track[]): TracksManifest {
-    const manifest: TracksManifest = { since, video, tracks: [] };
+  private collect(folder: string, since: number, video: string | undefined, mine: Track[], soloMic?: string): TracksManifest {
+    const manifest: TracksManifest = { since, video, tracks: [], ...(soloMic ? { soloMic } : {}) };
     const used = mine.filter((t) => t.bytes > 0 && existsSync(t.part)).sort((a, b) => a.startMs - b.startMs);
     if (used.length) mkdirSync(join(folder, 'tracks'), { recursive: true });
     used.forEach((t, i) => {

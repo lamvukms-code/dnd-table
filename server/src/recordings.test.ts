@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RollLogEntry } from '@dnd-table/shared';
 import { Recordings, TRACK_GRACE_MS, type TracksManifest } from './recordings.js';
-import { CLEAN_FILTER, ROOM_DUCK, ROOM_FILTER, SFX_FILTER, buildMixArgs, findDiscordRecording, mixTracks, tempoFix, type DiscordRecording } from './mix.js';
+import { CLEAN_FILTER, ROOM_DUCK, ROOM_FILTER, SFX_FILTER, buildMixArgs, findDiscordRecording, mixTracks, videoSoundIsDuplicate, tempoFix, type DiscordRecording } from './mix.js';
 
 const dirs = () => {
   const root = mkdtempSync(join(tmpdir(), 'dnd-rec-'));
@@ -240,6 +240,31 @@ describe('clean mix from the Discord bot (no echo, 14/12/2026)', () => {
     expect(chains[1]).not.toContain('afftdn'); // control: the SFX is not denoised / levelled
     expect(mixTracks(withSfx, null, true).tracks.map((t) => t.label)).toEqual(['DM', 'Ana Ivan']); // the video's sound has the effects
     expect(mixTracks(withSfx, null, false).tracks.map((t) => t.label)).toEqual(['DM', 'Ana Ivan', 'SFX ban choi']);
+  });
+});
+
+describe("video sound that is only the DM's mic", () => {
+  const sfx = { file: '03-SFX.webm', participantId: 'dm', label: 'SFX', startMs: 0, endMs: 100_000, bytes: 9, kind: 'sfx' as const };
+  const dm = { file: '01-DM.webm', participantId: 'dm', label: 'DM', startMs: 1_000, endMs: 100_000, bytes: 9 };
+  const m: TracksManifest = { since: 0, video: 'v.webm', soloMic: 'dm', tracks: [dm, sfx] };
+
+  it("is left out when the DM's own track covers the video", () => {
+    expect(videoSoundIsDuplicate(m, 100)).toBe(true);
+    expect(videoSoundIsDuplicate({ ...m, soloMic: undefined }, 100)).toBe(false); // the computer's sound is in it
+    expect(videoSoundIsDuplicate({ ...m, tracks: [sfx] }, 100)).toBe(false); // no mic track: the video's is the only copy
+    expect(videoSoundIsDuplicate({ ...m, tracks: [{ ...dm, endMs: 40_000 }, sfx] }, 100)).toBe(false); // the track broke off
+  });
+
+  it('keeps the SFX track (the effects are not in the video)', () => {
+    expect(mixTracks(m, null, true).tracks.map((t) => t.label)).toEqual(['DM', 'SFX']);
+  });
+
+  it('is remembered in the manifest', () => {
+    const d = dirs();
+    const r = new Recordings(d.tmp, d.out);
+    r.start('webm', 1_000, 'dm');
+    r.stop('', 2_000);
+    expect(r.takeReady(2_000 + TRACK_GRACE_MS + 1)[0].manifest.soloMic).toBe('dm');
   });
 });
 

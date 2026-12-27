@@ -316,9 +316,10 @@ function stopRecording(reason: string): { folder: string } | null {
 }
 
 app.post('/recordings/start', (req, res) => {
-  if (!dmFromRequest(req)) return res.status(403).json({ error: 'Chỉ DM được ghi hình' });
-  const ext = String((req.body as { ext?: string })?.ext ?? '');
-  const rec = recordings.start(ext);
+  const dm = dmFromRequest(req);
+  if (!dm) return res.status(403).json({ error: 'Chỉ DM được ghi hình' });
+  const body = (req.body ?? {}) as { ext?: string; soloMic?: boolean };
+  const rec = recordings.start(String(body.ext ?? ''), Date.now(), body.soloMic === true ? dm.id : undefined);
   if (typeof rec === 'string') return res.status(409).json({ error: rec });
   room.announce('🔴 DM bắt đầu ghi hình buổi chơi');
   setRecordingState(rec.since);

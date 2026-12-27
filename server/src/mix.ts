@@ -203,12 +203,22 @@ export async function waitForDiscord(folder: string, m: TracksManifest, endMs: n
   return d;
 }
 
+/**
+ * The video's sound is only the DM's mic and the DM's own track covers the video: mixing both plays
+ * the DM twice, ~100 ms apart (heard as an echo, 27/12/2026).
+ */
+export function videoSoundIsDuplicate(app: TracksManifest, videoSec: number): boolean {
+  if (!app.soloMic) return false;
+  const ms = app.tracks.filter((t) => t.participantId === app.soloMic && t.kind !== 'sfx').reduce((n, t) => n + (t.endMs - t.startMs), 0);
+  return ms >= videoSec * 1000 * 0.9;
+}
+
 /** Which tracks go into the mix: a finished Discord recording's (everyone, no video sound), else the session's own. */
 export function mixTracks(app: TracksManifest, discord: DiscordRecording | null | undefined, videoAudio = false): TracksManifest {
   // voices from the bot, the table's effects from the recording window's SFX track
   if (discord && !discord.active) return { since: app.since, video: app.video, tracks: [...discord.tracks, ...app.tracks.filter((t) => t.kind === 'sfx')] };
-  // the video's own sound already carries the effects
-  return videoAudio ? { ...app, tracks: app.tracks.filter((t) => t.kind !== 'sfx') } : app;
+  // the video's own sound already carries the effects (unless it is only the DM's mic)
+  return videoAudio && !app.soloMic ? { ...app, tracks: app.tracks.filter((t) => t.kind !== 'sfx') } : app;
 }
 
 /**
@@ -226,7 +236,7 @@ export async function mixSession(folder: string, discord?: DiscordRecording | nu
   if (discord === undefined && process.env.MIX_DISCORD !== 'off') discord = findDiscordRecording(folder, app, videoSec > 0 ? app.since + videoSec * 1000 : undefined);
   const useDiscord = !!discord && !discord.active;
   if (!useDiscord && !app.tracks.length) return null;
-  const videoAudio = !useDiscord && videoSec > 0 && process.env.MIX_ROOM_AUDIO !== 'off' && (await hasAudioStream(join(folder, app.video!)));
+  const videoAudio = !useDiscord && videoSec > 0 && process.env.MIX_ROOM_AUDIO !== 'off' && !videoSoundIsDuplicate(app, videoSec) && (await hasAudioStream(join(folder, app.video!)));
   const m = mixTracks(app, discord, videoAudio);
   if (!m.tracks.length) return null;
   const sfxCount = m.tracks.filter((t) => t.kind === 'sfx').length;
