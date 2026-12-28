@@ -57,6 +57,7 @@ export function RecBadge() {
 
   // a mic problem (blocked / silent) opens the notice again, once per kind of problem
   const [warnSeen, setWarnSeen] = useState('');
+  const [botSeen, setBotSeen] = useState('');
   if (!rec) return null;
   const mic = micTrack.status;
   const silent = mic === 'recording' && micTrack.silent;
@@ -98,6 +99,14 @@ export function RecBadge() {
         ● REC {formatElapsed(now - rec.since)}
         {micText && <span className="rec-mic"> · {micText}</span>}
       </button>
+      {isDm && rec.botAlarm && botSeen !== rec.botAlarm && (
+        <div className="rec-notice hud-pill" role="alert">
+          <span className="voice-err">⚠ {rec.botAlarm}</span>
+          <span className="rec-notice-btns">
+            <button onClick={() => setBotSeen(rec.botAlarm!)}>Đã biết</button>
+          </span>
+        </div>
+      )}
       {showNotice && (
         <div className="rec-notice hud-pill" role="status">
           <b>🔴 DM đang ghi hình buổi chơi.</b>

@@ -1570,7 +1570,7 @@ export interface RoomState {
   /** The DM's shops (see shop.ts). Players only receive the open ones, without `dmNote`. */
   shops?: Shop[];
   /** Set while the DM is recording the session (everyone sees a REC badge). */
-  recording?: { since: number } | null;
+  recording?: { since: number; /** Shown to the DM only: the Discord recorder bot stopped recording. */ botAlarm?: string } | null;
   /** Saved token looks (art, colour, size): every token made with art lands here, and so does any
    *  token with art when it is deleted — drag one back onto a map from the 🗃 tray. */
   tokenLibrary?: TokenLibraryEntry[];

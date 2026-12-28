@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import express from 'express';
 import compression from 'compression';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
@@ -11,6 +12,7 @@ import { clientIp, isDmOnlyMapPath, isScenarioFileName, rateLimit, RateLimiter, 
 import { accessConfigFromEnv, AuthIds, isDmAuth, makeAuthResolver, type TableAuth } from './accessAuth.js';
 import { Recordings, type TracksManifest } from './recordings.js';
 import * as soundboard from './soundboard.js';
+import { botAlarm, type BotStatus } from './botAlarm.js';
 import { findDiscordRecording, mixSession, waitForDiscord } from './mix.js';
 import { queueTranscribe, transcribeEnabled } from './transcribe.js';
 import { writeSessionNames } from './glossary.js';
@@ -293,6 +295,25 @@ function dmFromRequest(req: express.Request): Participant | undefined {
   const secret = req.header('x-participant-secret');
   return who && who.role === 'dm' && who.secret && secret === who.secret ? who : undefined;
 }
+
+// The Discord recorder bot (separate program) writes a heartbeat; tell the DM when it drops out mid-recording.
+const BOT_STATUS_FILE = process.env.BOT_STATUS_FILE ?? join(homedir(), 'DndTable-recorder', 'status.json');
+setInterval(() => {
+  const rec = room.state.recording;
+  if (!rec) return;
+  let st: BotStatus | null = null;
+  try {
+    st = JSON.parse(readFileSync(BOT_STATUS_FILE, 'utf8')) as BotStatus;
+  } catch {
+    /* no bot on this machine */
+  }
+  const alarm = botAlarm(st, rec.since, Date.now());
+  if (alarm === rec.botAlarm) return;
+  if (alarm) console.warn(`recorder bot: ${alarm}`);
+  room.state.recording = { since: rec.since, ...(alarm ? { botAlarm: alarm } : {}) };
+  room.state.rev++;
+  broadcastState();
+}, 5000).unref();
 
 function setRecordingState(since: number | null): void {
   room.state.recording = since == null ? null : { since };
