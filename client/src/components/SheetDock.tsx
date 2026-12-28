@@ -142,7 +142,8 @@ import { MadnessPanel } from './sheet/MadnessPanel.js';
 import { SneakStealChips, StrikeChips } from './sheet/StrikeChips.js';
 import { ArcaneRecoveryPanel, MetamagicBar, SorcererPanel, SpellbookBar, WildShapePanel, type ScribeMode } from './sheet/CasterFeatures.js';
 import { openCharacterBuilder, openPlayGuide, useCharacterBuilder, usePlayGuide } from '../characterBuilder.js';
-import { passiveFreeCast, poolFreeCast, counterFeatures, counterMax, countersOnRage } from '@dnd-table/shared';
+import { allowNoTarget, confirmAllyTarget } from '../attackGuard.js';
+import { isPartySide, passiveFreeCast, poolFreeCast, counterFeatures, counterMax, countersOnRage } from '@dnd-table/shared';
 import { auraSaveBonusFor, classLevelOf, combineRollModes, conditionRollMode, edgeFeet, tokenConditions, passiveCheckFloor, passiveHas, passiveSaveAdvantage, passiveSkillNotes, jumpDistances, tokenSpan } from '@dnd-table/shared';
 import { canCastAsRitual, isSpellbookSpell, scribeSpell, sorcererLevel, spellbookCounts, wizardLevel } from '@dnd-table/shared';
 import { d20MenuHandler, openContextMenu } from '../contextMenu.js';
@@ -350,6 +351,15 @@ function SheetDockImpl({ onClose, hidden }: { onClose?: () => void; hidden?: boo
       return !v;
     });
   const sheet = sheets.find((s) => s.id === openId) ?? mine[0] ?? null;
+  const combatReq = useStore((s) => s.openCombatReq);
+  useEffect(() => {
+    if (!combatReq) return;
+    setOpenId(combatReq.sheetId);
+    setSub('basic');
+    // the target row and the attacks sit below the fold; wait for the tab (and a just-opened dock) to lay out
+    const t = window.setTimeout(() => document.querySelector('.sd-body .tpick')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 150);
+    return () => window.clearTimeout(t);
+  }, [combatReq]);
   // Play mode (default): the sheet reads like a card — set-up fields turn into plain text, hints
   // and editor-only controls hide. "✏ Sửa" brings every field back. Remembered per viewer.
   const [play, setPlay] = useState(() => {
@@ -1913,6 +1923,7 @@ function ActionRow({
           disabled={!!outOfReach}
           title={outOfReach ?? undefined}
           onClick={() => {
+            if (!confirmAllyTarget(targetId, attacker.tokenId)) return;
             if (onSpend && !onSpend(true)) return;
             void attackRoll({
               label: `${base} → ${targetName}`,
@@ -1966,6 +1977,7 @@ function ActionRow({
           data-d20={action.name}
           title="Chưa chọn mục tiêu: tung đòn đánh và tung luôn sát thương nếu trúng (20 tự nhiên = chí mạng). DM phân xử trúng hay trượt."
           onClick={() => {
+            if (!allowNoTarget(attacker.tokenId)) return;
             if (onSpend && !onSpend(true)) return;
             void attackRoll({
               label: `${base} (đánh)`,
@@ -1988,6 +2000,7 @@ function ActionRow({
         <button
           className="roll-btn"
           onClick={() => {
+            if (isAttack && !targetId && !allowNoTarget(attacker.tokenId)) return;
             if (!isAttack && onSpend && !onSpend(false)) return; // damage-only rows spend on their roll
             if (targetId) void damageRoll(`${base} → ${targetName}`, parts, targetId, attacker);
             else {
@@ -3164,7 +3177,7 @@ function Pips({ max, used, onChange }: { max: number; used: number; onChange: (u
 
 /** A token on the players' side (linked to a character sheet, or controlled by a player). */
 function playerSideToken(t: Token, sheets: CharacterSheet[]): boolean {
-  return !!t.controllerId || sheets.some((s) => s.tokenId === t.id);
+  return isPartySide(t, sheets);
 }
 
 /** Conditions that stop a creature from acting (and switch off features like Danger Sense). */

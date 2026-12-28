@@ -33,7 +33,9 @@ import {
   type CharacterSheet,
   type FeatureAction,
   type SheetAction,
+  isPartySide,
 } from '@dnd-table/shared';
+import { confirmAllyTarget } from '../../attackGuard.js';
 import { useStore } from '../../store.js';
 import { HoverPop } from './HoverPop.js';
 
@@ -95,7 +97,10 @@ export function FeatureActions({ sheet, info, classKey, featureName, actions, ta
   const sheets = useStore((s) => s.room?.sheets ?? []);
   if (!actions.length) return null;
   /** The party's side: a character's token or one a player controls. */
-  const isAlly = (id: string) => sheets.some((x) => x.tokenId === id) || !!tokens.find((t) => t.id === id)?.controllerId;
+  const isAlly = (id: string) => {
+    const t = tokens.find((x) => x.id === id);
+    return !!t && isPartySide(t, sheets);
+  };
 
   function run(a: FeatureAction) {
     if (a.kind === 'form') {
@@ -191,6 +196,7 @@ export function FeatureActions({ sheet, info, classKey, featureName, actions, ta
         if (!window.confirm(`${a.label}: ${why}. Vẫn đánh?`)) return;
       }
     }
+    if (a.kind === 'attack' && !confirmAllyTarget(tgt, self)) return;
     // a button that belongs to a dance / stance: only while its effect is on the character's token
     {
       const why = featureActionBlocked(a, sheet, tokens.find((t) => t.id === self)?.effects);

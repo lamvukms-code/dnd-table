@@ -20,13 +20,22 @@ describe('reorderInitiative', () => {
     expect(init.turnIndex).toBe(2);
   });
 
-  it('keeps the active entry first and rejects stale or partial orders', () => {
+  it('rejects stale or partial orders', () => {
     const init = midRound();
-    expect(reorderInitiative(init, ['d', 'c', 'a', 'b'])).toMatch(/đứng đầu/);
     expect(reorderInitiative(init, ['c', 'd', 'a'])).toMatch(/không khớp/);
     expect(reorderInitiative(init, ['c', 'd', 'a', 'a'])).toMatch(/không khớp/);
     expect(reorderInitiative(init, ['c', 'd', 'a', 'x'])).toMatch(/không khớp/);
     expect(init.entries.map((e) => e.id)).toEqual(['c', 'd', 'a', 'b']);
+  });
+
+  it('someone else put in front takes the turn now; nobody loses a turn for it', () => {
+    const init = midRound();
+    expect(reorderInitiative(init, ['d', 'c', 'a', 'b'])).toBeNull();
+    expect(init.entries.map((e) => `${e.id}${e.isActive ? '!' : ''}${e.hasGone ? '*' : ''}`)).toEqual(['d!', 'c', 'a*', 'b*']);
+    // one that already went, pulled to the front: an extra turn, the others keep theirs
+    expect(reorderInitiative(init, ['a', 'd', 'c', 'b'])).toBeNull();
+    expect(init.entries.map((e) => `${e.id}${e.isActive ? '!' : ''}${e.hasGone ? '*' : ''}`)).toEqual(['a!', 'd', 'c', 'b*']);
+    expect(init.turnIndex).toBe(1);
   });
 
   it('out of combat applies the order as given', () => {

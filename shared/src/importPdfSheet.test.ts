@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { remapSirindoodlesV2, sheetFromPdfFields, type PdfField } from './importPdfSheet.js';
+import { initiativeBonus } from './rules.js';
 import { SIRINDOODLES_GEOMETRY } from './sirindoodlesGeometry.js';
 
 let n = 0;
@@ -53,6 +54,15 @@ describe('sheetFromPdfFields', () => {
   it('reads attacks and features', () => {
     expect(s.actions[0]).toMatchObject({ name: 'Quarterstaff', attackBonus: 4, damage: '1d6+2', damageType: 'bludgeoning' });
     expect(s.features.map((f) => f.name)).toEqual(['Wild Shape', 'Druidic']);
+  });
+  it('does not count Alert twice: the printed Initiative already has it', () => {
+    const withFeat = (init: string, feat: string) => fields.map((f) => (f.name === 'Infos 115' ? { ...f, value: init } : f.name === 'Infos 118' ? { ...f, value: `Wild Shape\r\n${feat}` } : f));
+    const got = (init: string, feat: string) => {
+      const sh = sheetFromPdfFields(withFeat(init, feat), 'owner', id)!.sheet;
+      return [sh.initiativeMisc, initiativeBonus(sh)];
+    };
+    expect(got('+4', 'Origin feat Alert: swap')).toEqual([0, 4]); // DEX +2, Alert +2
+    expect(got('+4', 'Druidic')).toEqual([2, 4]); // control: a bonus the app does not know stays as a flat one
   });
   it('places spells by level, fuzzy-matching names to the SRD DB', () => {
     const byName = Object.fromEntries(s.spells.map((sp) => [sp.name, sp.level]));

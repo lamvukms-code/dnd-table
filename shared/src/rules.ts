@@ -107,7 +107,7 @@ export function initiativeBonus(sheet: CharacterSheet): number {
     : passiveHas(sheet, 'jackOfAllTrades')
       ? Math.floor(sheet.proficiencyBonus / 2)
       : 0;
-  return abilityMod(sheet.abilities.dex) + sheet.initiativeMisc + alert + exhaustionPenalty(sheet.exhaustion);
+  return abilityMod(sheet.abilities.dex) + (sheet.initiativeMisc ?? 0) + alert + exhaustionPenalty(sheet.exhaustion);
 }
 
 /** Suggested proficiency bonus by level (5e). */

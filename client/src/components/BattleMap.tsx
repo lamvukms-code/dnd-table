@@ -108,7 +108,7 @@ import { setInspectorDock, useInspectorDock } from '../inspectorDock.js';
 import { useMediaQuery } from '../useMediaQuery.js';
 import { TokenContextMenu, type TokenMenuState } from './TokenContextMenu.js';
 import { ScenePartyBanner } from './ScenePartyBanner.js';
-import { brutalStrikeEligible, dmMapCandidates, isBossToken, playerMapFileOf, tokenSeen } from '@dnd-table/shared';
+import { brutalStrikeEligible, dmMapCandidates, isBossToken, isPartySide, playerMapFileOf, tokenSeen } from '@dnd-table/shared';
 
 /** The imported map pack's own file id, e.g. "gl_3_1_the_keep_20x24" — derived from
  *  `backgroundUrl` (`/maps/battlemaps/<id>.webp`, see MapLibrary.tsx) so a known zone layout can
@@ -1880,6 +1880,8 @@ function TokenInspector({
   }, [dock]);
   const mySheets = sheets.filter((s) => isDm || s.ownerId === meId);
   const linkedSheet = sheets.find((s) => s.tokenId === token.id) ?? null;
+  // this player's own character on this map (not the token being looked at)
+  const myFighter = sheets.find((s) => s.ownerId === meId && s.tokenId !== token.id && tokens.some((t) => t.id === s.tokenId));
   const [atkName, setAtkName] = useState('Đòn đánh');
   const [atkBonus, setAtkBonus] = useState('5');
   const [dmg, setDmg] = useState('1d8+3');
@@ -1981,7 +1983,7 @@ function TokenInspector({
         t.id !== token.id &&
         !t.hidden &&
         !t.godsBaneBlade &&
-        (t.controllerId || sheets.some((s) => s.tokenId === t.id)) &&
+        isPartySide(t, sheets) !== isPartySide(token, sheets) &&
         !(typeof t.currentHp === 'number' && t.currentHp <= 0),
     );
     if (!foes.length) return;
@@ -3166,6 +3168,18 @@ function TokenInspector({
         </div>
       )}
 
+      {/* A player with a character attacks from the sheet: this free-form box knows nothing of their weapon,
+          Sneak Attack, riders or range (rolls made here lost all of it). */}
+      {!isDm && myFighter && (
+        <button
+          className="primary attack-from-sheet"
+          title="Mở tab Chiến đấu với mục tiêu này: đòn, tầm đánh và sát thương thêm lấy từ sheet"
+          onClick={() => useStore.setState((s) => ({ pickedTokenId: token.id, openCombatReq: { n: (s.openCombatReq?.n ?? 0) + 1, sheetId: myFighter.id } }))}
+        >
+          ⚔ Đánh {token.label} bằng {myFighter.name}
+        </button>
+      )}
+      {(isDm || !myFighter) && (
       <fieldset className="attack-box">
         <legend>Tấn công vào {token.label}</legend>
         <div className="attack-row">
@@ -3210,6 +3224,7 @@ function TokenInspector({
           Tung đòn tấn công
         </button>
       </fieldset>
+      )}
     </div>
   );
 }

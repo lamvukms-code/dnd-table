@@ -301,9 +301,16 @@ export type ClientAction =
    *  entries that are both linked to a character sheet and sit next to each other, so a monster's
    *  turn timing relative to the party can never be reordered this way. */
   | { t: 'initSwapAdjacent'; entryIdA: string; entryIdB: string }
-  | { t: 'initStart' }
+  /** Alert: trade initiative with a willing ally (own character with the feat, or the DM), before anyone in the trade has acted. */
+  | { t: 'initAlertSwap'; entryIdA: string; entryIdB: string }
+  /** DM: change / drop / add ONE entry. (Sending the whole list back loses rolls that landed meanwhile.) */
+  | { t: 'initEdit'; id: string; initiative: number }
+  | { t: 'initRemove'; id: string }
+  | { t: 'initAdd'; name: string; initiative: number }
+  /** `rollMissing`: characters on the map with no entry yet get one rolled first. */
+  | { t: 'initStart'; rollMissing?: boolean }
   /** DM only: put the initiative list in this order (entry ids, a permutation of the list). In combat
-   *  the active entry must stay first; who still acts this round follows from the position. */
+   *  a new first entry takes the turn now; who still acts this round follows from the position. */
   | { t: 'initReorder'; order: string[] }
   /** DM only: shuffle the order (in combat: active stays, nobody gains or loses a turn this round). */
   | { t: 'initShuffle' }

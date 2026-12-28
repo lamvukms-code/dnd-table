@@ -102,7 +102,7 @@ import {
   moonLight,
 } from '@dnd-table/shared';
 import { moonSubjectOf } from './moonClient.js';
-import { PROTOCOL_VERSION, applyPatch } from '@dnd-table/shared';
+import { PROTOCOL_VERSION, applyPatch, isPartySide } from '@dnd-table/shared';
 import {
   getLocalKey,
   rollEquation as dddiceRollEquation,
@@ -210,6 +210,8 @@ interface StoreState {
   status: 'idle' | 'connecting' | 'open' | 'closed';
   /** The token last picked on the map (the sheet's attack target follows it). */
   pickedTokenId: string | null;
+  /** Ask the sheet dock to open on its combat tab ("attack this with my character"). */
+  openCombatReq: { n: number; sheetId: string } | null;
   /** Ask the map to centre on + select a token (the DM's token list); `n` makes a repeat ask fire again. */
   focusTokenReq: { id: string; n: number } | null;
   participantId: string | null;
@@ -494,6 +496,7 @@ export const useStore = create<StoreState>((set, get) => {
     dddiceKey: getLocalKey(),
     dddiceConnected: false,
     pickedTokenId: null,
+    openCombatReq: null,
     focusTokenReq: null,
     castingSpell: null,
     castingMonsterSpell: null,
@@ -768,7 +771,7 @@ export const useStore = create<StoreState>((set, get) => {
         if (atkTok?.statblock && !atkSheet && tgtTok && room) {
           const mechs = [...monsterMechanics(atkTok.statblock), ...moonMechanicsFor(room.moon?.key, moonSubjectOf(atkTok, room))];
           if (mechs.length) {
-            const playerSide = (t: Token) => !!t.controllerId || room.sheets.some((s) => s.tokenId === t.id);
+            const playerSide = (t: Token) => isPartySide(t, room.sheets);
             const able = (t: Token) =>
               !(typeof t.currentHp === 'number' && t.currentHp <= 0) &&
               !tokenConditions(t).some((c) => ['incapacitated', 'paralyzed', 'stunned', 'unconscious', 'petrified'].includes(c));
@@ -1209,7 +1212,7 @@ export const useStore = create<StoreState>((set, get) => {
       // Careful Spell: up to CHA-mod allies caught in the area just succeed (no damage, no effect)
       if (meta.includes('careful') && opts?.aoeId && spell.castKind === 'save' && targetTokenId !== sheet.tokenId) {
         const tgt = room.tokens.find((t) => t.id === targetTokenId);
-        const ally = !!tgt && (!!tgt.controllerId || room.sheets.some((s) => s.tokenId === tgt.id));
+        const ally = !!tgt && isPartySide(tgt, room.sheets);
         const n = carefulSpared.get(opts.aoeId) ?? 0;
         if (ally && n < carefulCount(sheet)) {
           carefulSpared.set(opts.aoeId, n + 1);

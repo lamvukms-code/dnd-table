@@ -1,3 +1,4 @@
+import { confirmAllyTarget } from '../../attackGuard.js';
 import {
   afterShots,
   canFire,
@@ -59,6 +60,7 @@ export function FirearmControls({ sheet, item, action, parts, targetId, targetNa
 
   async function fanFire() {
     if (!targetId) return err('Chọn mục tiêu trước.');
+    if (!confirmAllyTarget(targetId, sheet.tokenId)) return;
     const n = fanFireShots(sheet, item);
     const c = canFire(item, Math.max(1, n));
     if (!c.ok) return err(c.reason);
@@ -80,6 +82,7 @@ export function FirearmControls({ sheet, item, action, parts, targetId, targetNa
 
   function twinned() {
     if (!targetId) return err('Chọn mục tiêu trước.');
+    if (!confirmAllyTarget(targetId, sheet.tokenId)) return;
     const c = canFire(item, 2);
     if (!c.ok) return err(c.reason);
     if (!trySpend(true)) return;

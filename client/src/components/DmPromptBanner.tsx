@@ -9,6 +9,7 @@ import {
   statblockDamageParts,
   type SheetAction,
   type Token,
+  isPartySide,
 } from '@dnd-table/shared';
 import { useStore } from '../store.js';
 
@@ -36,8 +37,7 @@ export function DmPromptBanner() {
   const attackRoll = useStore((s) => s.attackRoll);
   const [targetId, setTargetId] = useState('');
   const me = tokens?.find((t) => t.id === prompt?.tokenId);
-  const playerSide = (t: Token) => !!t.controllerId || !!sheets?.some((s) => s.tokenId === t.id);
-  const foes = (tokens ?? []).filter((t) => t.id !== me?.id && !t.hidden && playerSide(t) && !(typeof t.currentHp === 'number' && t.currentHp <= 0));
+  const foes = (tokens ?? []).filter((t) => t.id !== me?.id && !t.hidden && !!me && isPartySide(t, sheets ?? []) !== isPartySide(me, sheets ?? []) && !(typeof t.currentHp === 'number' && t.currentHp <= 0));
   useEffect(() => {
     if (!me || (targetId && foes.some((f) => f.id === targetId))) return;
     const near = foes.reduce<Token | undefined>((a, b) => (!a || gridFeet(me, b) < gridFeet(me, a) ? b : a), undefined);

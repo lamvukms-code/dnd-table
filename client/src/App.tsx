@@ -127,6 +127,11 @@ export function App() {
       /* storage blocked */
     }
   };
+  const combatReq = useStore((s) => s.openCombatReq);
+  useEffect(() => {
+    if (combatReq) setDockOpen(() => true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [combatReq]);
   const isDm = me?.role === 'dm';
   const send = useStore((s) => s.send);
   const worldSeconds = useStore((s) => s.room?.worldSeconds ?? 0);

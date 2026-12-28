@@ -3,7 +3,7 @@ import type { Ability, CharacterSheet, Feat, Feature, InventoryItem, SheetAction
 import { findFeatDraft } from './feats.draft.js';
 import { FIGHTING_STYLE_FEATS } from './fightingStyle.js';
 import { weaponByKind } from './weaponMastery.js';
-import { computeSpellSlots, abilityMod, emptyCurrency } from './rules.js';
+import { computeSpellSlots, abilityMod, emptyCurrency, initiativeBonus } from './rules.js';
 import { withClassSaves } from './classDefaults.js';
 import { classSpeedBonus } from './derived.js';
 import { SRD_SPELLS, spellFromCantrip } from './cantrips.js';
@@ -332,7 +332,7 @@ export function sheetFromPdfFields(
     // it unset so AC auto-computes (10 + DEX until armor is equipped) — see the report note below.
     acOverride: null,
     speed: num(t(116)) ?? 30,
-    initiativeMisc: initTotal === null ? 0 : initTotal - dexMod,
+    initiativeMisc: 0, // worked out below, once the feats are known
     actions,
     damageRiders: [],
     resources: [],
@@ -345,6 +345,9 @@ export function sheetFromPdfFields(
     currency,
     notes,
   };
+  // The printed Initiative already counts what the app adds itself (DEX, Alert, Jack of All Trades):
+  // only what is left over is a flat bonus.
+  if (initTotal !== null) sheet.initiativeMisc = initTotal - initiativeBonus(sheet);
   if (printedAc !== null && printedAc !== 10 + dexMod) {
     report.push(
       `AC trên PDF ghi ${printedAc}, nhưng chưa rõ giáp cụ thể (ô đồ đạc chỉ là chữ) → để trống, AC tạm tính 10 + DEX. Thêm đúng giáp vào tab "Trang bị" để AC tự lên lại ${printedAc}.`,

@@ -1,15 +1,16 @@
+import { compareInitiative, sortInitiative } from './godsBane.js';
 import type { Initiative, InitiativeEntry } from './types.js';
 
 /**
  * DM reordering of the initiative list (time-bending bosses, "you act next", delaying a turn…).
  *
  * While combat runs the list is in rotation order: `entries[0]` acts now and the round ends after
- * `n - turnIndex` more turns, so the entries at the back (`hasGone`) act next round. A reorder keeps
- * the active entry in front (its turn already started: start-of-turn effects ran) and re-derives who
+ * `n - turnIndex` more turns, so the entries at the back (`hasGone`) act next round. A reorder may put
+ * another entry in front (it takes the turn now, the interrupted one acts later) and re-derives who
  * still acts this round from the position: dropping an entry into the "this round" part gives it a
  * turn this round, pushing one past the divider moves it to next round.
  */
-export type InitOrderInit = Pick<Initiative, 'entries' | 'running' | 'turnIndex'>;
+export type InitOrderInit = Pick<Initiative, 'entries' | 'running' | 'turnIndex' | 'manual'>;
 
 /** How many entries, counted from the front, still act this round (the active one included). */
 export function initThisRoundCount(init: InitOrderInit): number {
@@ -27,11 +28,30 @@ export function reorderInitiative(init: InitOrderInit, order: string[]): string 
     return 'Thứ tự initiative không khớp danh sách hiện tại (có người vừa thêm / xoá lượt?)';
   }
   const next = order.map((id) => byId.get(id)!);
-  if (init.running && init.entries.length > 0 && next[0] !== init.entries[0]) {
-    return 'Lượt đang diễn ra phải đứng đầu — kết thúc lượt trước rồi mới đổi';
-  }
+  // one that already went this round and is pulled to the front gets one more turn in it
+  if (init.running && next[0]?.hasGone) init.turnIndex = Math.max(0, init.turnIndex - 1);
   applyOrder(init, next);
+  init.manual = true;
   return null;
+}
+
+/**
+ * Before combat: put one entry (new or re-rolled) in the list. The list is sorted by initiative, unless
+ * the DM ordered it by hand: then the others keep their places and only this one is slotted at its count.
+ */
+export function placeInitiativeEntry(init: InitOrderInit, entry: InitiativeEntry): void {
+  const rest = init.entries.filter((e) => e.id !== entry.id);
+  if (!init.manual) {
+    init.entries = sortInitiative([...rest, entry]);
+    return;
+  }
+  // behind everybody with an equal or higher count, wherever the DM put them: it never jumps a queue
+  let at = 0;
+  rest.forEach((e, i) => {
+    if (compareInitiative(entry, e) >= 0) at = i + 1;
+  });
+  rest.splice(at, 0, entry);
+  init.entries = rest;
 }
 
 /**
@@ -41,6 +61,7 @@ export function reorderInitiative(init: InitOrderInit, order: string[]): string 
 export function shuffleInitiative(init: InitOrderInit, random: () => number = Math.random): void {
   const e = init.entries;
   if (e.length < 2) return;
+  init.manual = true;
   if (!init.running) {
     applyOrder(init, shuffled(e, random));
     return;

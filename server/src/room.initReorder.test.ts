@@ -34,12 +34,16 @@ describe('DM initiative reorder', () => {
     expect(order(room)).toEqual(['a!', 'b', 'd', 'c']);
   });
 
-  it('players cannot reorder or shuffle; the active turn cannot be moved', () => {
+  it('players cannot reorder or shuffle; the DM can put someone in front of the active turn', () => {
     const room = midCombat();
     expect(room.apply(pl, { t: 'initReorder', order: ['b', 'd', 'c', 'a'] })).toBeTruthy();
     expect(room.apply(pl, { t: 'initShuffle' })).toBeTruthy();
-    expect(room.apply(dm, { t: 'initReorder', order: ['c', 'b', 'd', 'a'] })).toBeTruthy();
     expect(order(room)).toEqual(['b!', 'c', 'd', 'a*']);
+    expect(room.apply(dm, { t: 'initReorder', order: ['c', 'b', 'd', 'a'] })).toBeNull();
+    expect(order(room)).toEqual(['c!', 'b', 'd', 'a*']);
+    // one that already went, pulled to the front, goes again; nobody loses a turn for it
+    expect(room.apply(dm, { t: 'initReorder', order: ['a', 'c', 'b', 'd'] })).toBeNull();
+    expect(order(room)).toEqual(['a!', 'c', 'b', 'd']);
   });
 
   it('shuffle keeps the active turn and who still acts this round', () => {

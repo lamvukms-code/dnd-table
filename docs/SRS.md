@@ -450,7 +450,13 @@ IDs are stable. **P0** = required for 0.1.0, **P1** = planned, **P2** = maybe.
   entries — and land straight on the initiative bar (`rollInitiativeGroup`, DM
   only). Existing entries are updated, not duplicated.
 - **FR-51 (P0):** Entries are ordered by initiative descending; the DM can edit
-  values and remove entries.
+  values and remove entries, one at a time (`initEdit` / `initRemove` /
+  `initAdd`: the whole list is never sent back, so a roll landing meanwhile is
+  kept). Once the DM reorders by hand (`Initiative.manual`) a later roll is
+  slotted in without re-sorting the rest. In combat, moving someone to the front
+  gives them the turn now. Alert: `initAlertSwap` trades counts with an ally
+  before either has acted. "Bắt đầu" offers to roll for characters on the map
+  that have no entry.
 - **FR-52 (P0):** The initiative strip is a **rotating queue**: `entries[0]` is
   active; **end turn** moves it to the back and the next entry becomes active; a
   full cycle (`turnIndex` counts turns) ticks `round` and clears "has gone". Prev

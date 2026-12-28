@@ -1028,6 +1028,8 @@ export interface MonsterSpellcasting {
 export interface Statblock {
   id: string;
   name: string;
+  /** Spawned tokens start on this side (remembered from the DM marking one as an ally). */
+  side?: 'party';
   meta: string; // "Small humanoid (goblinoid), neutral evil"
   cr: string; // challenge rating, e.g. "1/4"
   size: TokenSize;
@@ -1117,6 +1119,8 @@ export interface Token {
   armorClass?: number;
   hidden: boolean; // DM-only visibility
   controllerId?: string; // participant allowed to move it besides DM
+  /** DM-set: this creature stands with the party (an escorted NPC) — no enemy checks against it. */
+  side?: 'party' | null;
   statblock?: TokenStatblock; // NPC/monster stats (from the bestiary)
   defenses?: Defenses; // damage resist/immune/vuln, flat DR, crit immunity
   cover?: CoverLevel; // battlefield cover — benefit auto-applied
@@ -1343,6 +1347,8 @@ export interface Initiative {
   round: number;
   turnIndex: number;
   running: boolean;
+  /** Before combat: the order was set by hand, so a late roll slots in without re-sorting the rest. */
+  manual?: boolean;
   /** Round number the lair-action prompt (initiative count 20) last fired in — avoids re-firing
    *  every turn once the active count has dropped below 20 for the round. */
   lastLairRound?: number;

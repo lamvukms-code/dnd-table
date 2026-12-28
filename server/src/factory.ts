@@ -154,6 +154,7 @@ export function createToken(partial: Partial<Token>): Token {
     armorClass: partial.armorClass,
     hidden: partial.hidden ?? false,
     controllerId: partial.controllerId,
+    ...(partial.side ? { side: partial.side } : {}),
     statblock: partial.statblock,
     defenses: partial.defenses,
     baneTag: partial.baneTag,

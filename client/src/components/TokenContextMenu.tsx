@@ -172,6 +172,18 @@ export function TokenContextMenu({
           <span className="tm-label">Nhân bản</span>
         </button>
       )}
+      {isDm && !linked && !token.controllerId && !token.godsBaneBlade && (
+        <button
+          className="tm-item"
+          role="menuitemcheckbox"
+          aria-checked={token.side === 'party'}
+          title="Đồng minh: không được hỏi đòn cơ hội khi người chơi đi ngang, không tính là địch. Nhớ luôn cho lần thả sau."
+          onClick={act(() => send({ t: 'updateToken', id: token.id, patch: { side: token.side === 'party' ? null : 'party' } }))}
+        >
+          <span className="tm-ico">{token.side === 'party' ? '⚔' : '🤝'}</span>
+          <span className="tm-label">{token.side === 'party' ? 'Bỏ đồng minh (thành địch)' : 'Đánh dấu đồng minh'}</span>
+        </button>
+      )}
       {isDm && (
         <button className="tm-item" role="menuitem" onClick={act(() => send({ t: 'updateToken', id: token.id, patch: { hidden: !token.hidden } }))}>
           <span className="tm-ico">{token.hidden ? '👁' : '🙈'}</span>

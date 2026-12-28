@@ -1,4 +1,4 @@
-import { edgeFeet, HEALTH_TIER_VI, tokenSpan, type CharacterSheet, type Token } from '@dnd-table/shared';
+import { edgeFeet, HEALTH_TIER_VI, isPartySide, tokenSpan, type CharacterSheet, type Token } from '@dnd-table/shared';
 
 /**
  * One row of target cards above the attack / spell rows: the token's look, name, distance and what is
@@ -22,7 +22,7 @@ export function TargetPicker({
   /** The farthest any attack row reaches (feet); cards beyond it are dimmed. Null = unknown. */
   maxReach: number | null;
 }) {
-  const isEnemy = (t: Token) => !!t.statblock && !t.controllerId && !sheets.some((s) => s.tokenId === t.id);
+  const isEnemy = (t: Token) => !!t.statblock && !isPartySide(t, sheets);
   const down = (t: Token) => typeof t.currentHp === 'number' && t.currentHp <= 0;
   const dist = (t: Token) => (self ? edgeFeet(self, tokenSpan(self), t, tokenSpan(t)) : null);
   const list = tokens

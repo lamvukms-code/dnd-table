@@ -4,7 +4,7 @@ import { nanoid } from 'nanoid';
 
 /** How many recent level-ups the room keeps for the celebration animation. */
 const LEVEL_UP_FX_KEEP = 8;
-import { bumpCounters, activePassives, derivedSubclassFeatures, registeredFeatureDefs, featureRiders, addShopPurchase, formatCp, lockFeaturePicks, payFromPurse, shopPriceCp } from '@dnd-table/shared';
+import { bumpCounters, effectActive, usedThisTurn, activePassives, derivedSubclassFeatures, registeredFeatureDefs, featureRiders, addShopPurchase, formatCp, lockFeaturePicks, payFromPurse, shopPriceCp } from '@dnd-table/shared';
 import {
   addFaction,
   applyInfluence,
@@ -121,6 +121,8 @@ import {
   findBladeToken,
   inBladeAura,
   insertInitiativeEntry,
+  isPartySide,
+  placeInitiativeEntry,
   attackOutOfReach,
   passiveRangeMultiplier,
   isDivineAttack,
@@ -2513,6 +2515,41 @@ export class Room {
   }
 
   /** After an initiative change: anchor the active token's position for the move tracker. */
+  /** Whose turn already began this round: a turn put off by the DM must not run its start-of-turn effects twice. */
+  private turnsBegun = { round: 0, ids: new Set<string>() };
+  private beginTurn(entry: InitiativeEntry): void {
+    const token = entry.tokenId ? this.state.tokens.find((t) => t.id === entry.tokenId) : undefined;
+    const round = this.state.initiative.round;
+    if (this.turnsBegun.round !== round) this.turnsBegun = { round, ids: new Set() };
+    const again = this.turnsBegun.ids.has(entry.id);
+    this.turnsBegun.ids.add(entry.id);
+    if (!token) return;
+    if (!again) {
+      this.processTurnEffects(token, 'start-of-turn');
+      this.rollRecharges(token);
+      const sheet = this.linkedSheet(token);
+      if (sheet?.onceThisTurn) sheet.onceThisTurn = undefined; // also an extra turn in the same round
+    }
+    this.armFreeRiders(token);
+  }
+
+  /**
+   * Once-per-turn riders that a dance / stance grants and that cost nothing (no use, slot or attack penalty):
+   * armed by themselves while that effect is on, so the hit carries them without another button.
+   */
+  private armFreeRiders(token: Token): void {
+    const sheet = this.linkedSheet(token);
+    if (!sheet) return;
+    const armed = new Set(sheet.featureRidersArmed ?? []);
+    for (const r of featureRiders(sheet)) {
+      const x = r.rider;
+      if (!x.armed || !x.oncePerTurn || !x.whileEffect?.length || x.spendsUse || x.spendsPactSlot || x.attackMod || x.group) continue;
+      if (!effectActive(token.effects, x.whileEffect) || usedThisTurn(sheet, `rider:${r.label}`, this.state.initiative)) continue;
+      armed.add(r.id);
+    }
+    if (armed.size !== (sheet.featureRidersArmed ?? []).length) sheet.featureRidersArmed = [...armed];
+  }
+
   private syncTurnAnchors(): void {
     const active = this.state.initiative.entries.find((e) => e.isActive);
     for (const scene of this.state.scenes) {
@@ -3364,9 +3401,9 @@ export class Room {
     );
   }
 
-  /** Player side = a token linked to a character sheet or handed to a player; everything else is the DM's. */
+  /** Player side = a character's token, one handed to a player, or a creature marked as an ally; the rest is the DM's. */
   private isPlayerSide(t: Token): boolean {
-    return !!this.linkedSheet(t) || !!t.controllerId;
+    return isPartySide(t, this.state.sheets);
   }
 
   /** The active combatant moved from `from`: offer an Opportunity Attack to every hostile it left. */
@@ -3446,7 +3483,7 @@ export class Room {
   /** Initiative modifier for a token: linked sheet, else stat block, else 0. */
   private tokenInitMod(token: RoomState['tokens'][number]): number {
     const sheet = this.state.sheets.find((s) => s.tokenId === token.id);
-    if (sheet) return abilityMod(sheet.abilities.dex) + (sheet.initiativeMisc ?? 0);
+    if (sheet) return initiativeBonus(sheet);
     if (token.statblock) return token.statblock.initiativeMod;
     return 0;
   }
@@ -3471,22 +3508,14 @@ export class Room {
     const match = init.entries.find((e) =>
       tokenId ? e.tokenId === tokenId : !e.tokenId && e.name === name,
     );
-    if (match) {
-      match.initiative = value;
-      match.name = name;
-    } else {
-      init.entries.push({
-        id: nanoid(8),
-        name,
-        initiative: value,
-        tokenId,
-        isActive: false,
-        hasGone: false,
-      });
-    }
-    // Out of combat: keep the list sorted by initiative. In combat the list is
-    // in turn (rotation) order, so a new roll just appends and acts at round end.
-    if (!init.running) init.entries = sortInit(init.entries);
+    const entry: InitiativeEntry = match
+      ? { ...match, initiative: value, name }
+      : { id: nanoid(8), name, initiative: value, tokenId, isActive: false, hasGone: false };
+    // Out of combat: sorted by initiative (or slotted into the order the DM set by hand). In combat the list
+    // is in turn (rotation) order, so a new roll just appends and acts at round end.
+    if (!init.running) placeInitiativeEntry(init, entry);
+    else if (match) Object.assign(match, entry);
+    else init.entries.push(entry);
     markActive(init);
   }
 
@@ -5021,6 +5050,14 @@ export class Room {
           }
         }
         Object.assign(token, patch);
+        if ('side' in patch) {
+          token.side = patch.side === 'party' ? 'party' : undefined;
+          // remembered on the bestiary entry, so the same NPC comes back as an ally on the next map
+          const from = token.statblock?.fromId ? this.state.bestiary.find((s) => s.id === token.statblock!.fromId) : undefined;
+          if (from && from.side !== token.side) this.state.bestiary = this.state.bestiary.map((s) => (s === from ? { ...from, side: token.side ?? undefined } : s));
+          if (token.side) this.state.oaPrompts = (this.state.oaPrompts ?? []).filter((p) => p.reactorTokenId !== token.id);
+          this.systemLog(`🤝 ${token.label}: ${token.side ? 'đồng minh của nhóm' : 'không còn tính là đồng minh'}`);
+        }
         if (typeof patch.currentHp === 'number' && patch.currentHp > 0 && !linked) token.downedUndying = undefined;
         if (linked) {
           if (typeof patch.currentHp === 'number') linked.currentHp = patch.currentHp;
@@ -5255,6 +5292,7 @@ export class Room {
           }
         }
         target.effects = [...(target.effects ?? []), effect];
+        this.armFreeRiders(target);
         // Reconstruction: "khi tiêm & đầu mỗi lượt" — the start-of-turn loop covers the
         // recurring half, this covers the immediate one-shot heal on injection.
         if (effect.hitDieHeal) this.applyHitDieHealTick(target, effect);
@@ -5569,7 +5607,7 @@ export class Room {
         if (!isDm) return 'Chỉ DM được sửa initiative';
         const init = this.state.initiative;
         if (!init.running) {
-          init.entries = sortInit(action.entries);
+          init.entries = init.manual ? action.entries : sortInit(action.entries);
         } else {
           // In combat the list is in rotation order: keep it (removing an entry must not re-sort the
           // round), slot new entries in at their count.
@@ -5588,9 +5626,79 @@ export class Room {
 
       case 'initReorder': {
         if (!isDm) return 'Chỉ DM được đảo initiative';
-        const err = reorderInitiative(this.state.initiative, action.order);
+        const init = this.state.initiative;
+        const wasActive = init.entries.find((e) => e.isActive);
+        const err = reorderInitiative(init, action.order);
         if (err) return err;
+        const nowActive = init.entries[0];
+        if (init.running && nowActive && nowActive !== wasActive) {
+          markActive(init);
+          this.systemLog(`⏭ ${nowActive.name} đi ngay bây giờ${wasActive ? `, ${wasActive.name} đi sau` : ''}`);
+          this.beginTurn(nowActive);
+          this.syncTurnAnchors();
+        }
         this.systemLog('⏳ DM đảo thứ tự initiative: ' + this.state.initiative.entries.map((e) => e.name).join(' → '));
+        this.touch();
+        break;
+      }
+
+      case 'initEdit': {
+        if (!isDm) return 'Chỉ DM được sửa initiative';
+        const init = this.state.initiative;
+        const e = init.entries.find((x) => x.id === action.id);
+        if (!e || !Number.isFinite(action.initiative)) return 'Không tìm thấy lượt này';
+        if (init.running) e.initiative = action.initiative; // the round's order stays
+        else placeInitiativeEntry(init, { ...e, initiative: action.initiative });
+        this.touch();
+        break;
+      }
+
+      case 'initRemove': {
+        if (!isDm) return 'Chỉ DM được sửa initiative';
+        const init = this.state.initiative;
+        const e = init.entries.find((x) => x.id === action.id);
+        if (!e) return null; // already gone
+        init.entries = init.entries.filter((x) => x !== e);
+        if (init.running && e.hasGone) init.turnIndex = Math.max(0, init.turnIndex - 1);
+        if (!init.entries.length) init.running = false;
+        markActive(init);
+        this.syncTurnAnchors();
+        this.touch();
+        break;
+      }
+
+      case 'initAdd': {
+        if (!isDm) return 'Chỉ DM được sửa initiative';
+        const name = action.name.trim().slice(0, 80);
+        if (!name || !Number.isFinite(action.initiative)) return 'Nhập tên và điểm initiative';
+        const init = this.state.initiative;
+        const entry: InitiativeEntry = { id: nanoid(8), name, initiative: action.initiative, isActive: false, hasGone: false };
+        if (init.running) insertInitiativeEntry(init, entry);
+        else placeInitiativeEntry(init, entry);
+        markActive(init);
+        this.touch();
+        break;
+      }
+
+      case 'initAlertSwap': {
+        const init = this.state.initiative;
+        const a = init.entries.find((e) => e.id === action.entryIdA);
+        const b = init.entries.find((e) => e.id === action.entryIdB);
+        if (!a || !b || a === b) return 'Không tìm thấy lượt để đổi';
+        const sheetOf = (e: InitiativeEntry) => (e.tokenId ? this.state.sheets.find((s) => s.tokenId === e.tokenId) : undefined);
+        const [sa, sb] = [sheetOf(a), sheetOf(b)];
+        if (!sa || !sb) return 'Alert chỉ đổi lượt với đồng đội';
+        const alert = [sa, sb].find((s) => passiveHas(s, 'initiativeProf') && (isDm || s.ownerId === actor.id));
+        if (!alert) return 'Cần nhân vật có Alert để đổi lượt';
+        const passed = (e: InitiativeEntry) => e.hasGone || e.isActive;
+        if (init.running && (init.round > 1 || passed(a) || passed(b))) return 'Alert đổi ngay sau khi tung initiative: chưa ai trong hai người được đi lượt nào';
+        const order = init.entries.map((e) => (e === a ? b.id : e === b ? a.id : e.id));
+        [a.initiative, b.initiative] = [b.initiative, a.initiative];
+        const manual = init.manual;
+        const err = reorderInitiative(init, order);
+        if (err) return err;
+        init.manual = manual; // the counts moved with the places: the list is as sorted as it was
+        this.systemLog(`🔁 Alert: ${a.name} ⇄ ${b.name} đổi initiative (${a.name} ${a.initiative}, ${b.name} ${b.initiative})`);
         this.touch();
         break;
       }
@@ -5623,6 +5731,7 @@ export class Room {
           };
         });
         this.state.initiative.entries = sortInit(entries);
+        this.state.initiative.manual = undefined;
         this.state.initiative.round = 1;
         this.state.initiative.turnIndex = 0;
         this.state.initiative.running = entries.length > 0;
@@ -5682,6 +5791,15 @@ export class Room {
 
       case 'initStart': {
         if (!isDm) return 'Chỉ DM được bắt đầu initiative';
+        if (action.rollMissing) {
+          for (const tk of this.state.tokens) {
+            const sheet = this.linkedSheet(tk);
+            if (!sheet || tk.hidden || this.state.initiative.entries.some((e) => e.tokenId === tk.id)) continue;
+            const result = rollNotation(this.initRollNotation(tk).notation);
+            this.pushRoll({ id: nanoid(8), ts: Date.now(), actorId: actor.id, actorName: actor.name, label: `${sheet.name} · Initiative`, result });
+            this.upsertInitEntry(sheet.name, result.total, tk.id);
+          }
+        }
         this.state.initiative.running = this.state.initiative.entries.length > 0;
         this.state.initiative.round = 1;
         this.state.initiative.turnIndex = 0;
@@ -5696,12 +5814,9 @@ export class Room {
         }
         markActive(this.state.initiative);
         // the first creature's turn starts now too (regeneration, recharge, start-of-turn damage…)
-        const firstId = this.state.initiative.entries.find((e) => e.isActive)?.tokenId;
-        const first = firstId && this.state.tokens.find((t) => t.id === firstId);
-        if (first) {
-          this.processTurnEffects(first, 'start-of-turn');
-          this.rollRecharges(first);
-        }
+        this.turnsBegun = { round: 1, ids: new Set() };
+        const first = this.state.initiative.entries.find((e) => e.isActive);
+        if (first) this.beginTurn(first);
         this.syncTurnAnchors();
         this.checkDmPrompts({ includeLegendary: false });
         this.touch();
@@ -5715,6 +5830,8 @@ export class Room {
         const prevActiveInit = this.state.initiative.entries.find((e) => e.isActive)?.initiative;
         const endingId = this.state.initiative.entries.find((e) => e.isActive)?.tokenId;
         const roundBefore = this.state.initiative.round;
+        const ended = this.state.initiative.entries.find((e) => e.isActive);
+        if (ended) this.turnsBegun.ids.delete(ended.id); // finished: a second turn this round is a real new turn
         advanceTurn(this.state.initiative, 1);
         if (this.state.initiative.round > roundBefore) this.passTime(6); // a combat round is 6 seconds
         const startingId = this.state.initiative.entries.find((e) => e.isActive)?.tokenId;
@@ -5730,8 +5847,7 @@ export class Room {
           if (li && startingId !== endingId) this.preTurnLegendary = { tokenId: starting.id, ...this.legendaryPool(starting) };
           if (li) starting.legendaryActionsRemaining = li.perRound;
           starting.legendaryLocks = undefined;
-          this.processTurnEffects(starting, 'start-of-turn');
-          this.rollRecharges(starting);
+          this.beginTurn(this.state.initiative.entries.find((e) => e.isActive)!);
         }
         this.syncTurnAnchors();
         this.checkDmPrompts({ endingId, prevActiveInit });
@@ -5773,11 +5889,14 @@ export class Room {
         if (!isPlayerEntry(entries[i]) || !isPlayerEntry(entries[j])) {
           return 'Chỉ đổi được lượt giữa 2 nhân vật người chơi, không được có quái chen giữa';
         }
-        [entries[i], entries[j]] = [entries[j], entries[i]];
-        // isActive travels with its entry object; turnIndex is a plain array index, so re-derive
-        // it after reordering to keep pointing at whichever entry is actually flagged active.
-        const activeIdx = entries.findIndex((e) => e.isActive);
-        if (activeIdx >= 0) this.state.initiative.turnIndex = activeIdx;
+        if (this.state.initiative.running) {
+          if (entries[i].isActive || entries[j].isActive) return 'Lượt đang diễn ra — kết thúc lượt rồi mới đổi chỗ được';
+          if (entries[i].hasGone !== entries[j].hasGone) return 'Một người đã đi trong vòng này, người kia chưa — nhờ DM đổi';
+        }
+        const order = entries.map((e) => e.id);
+        [order[i], order[j]] = [order[j], order[i]];
+        const swapErr = reorderInitiative(this.state.initiative, order);
+        if (swapErr) return swapErr;
         this.touch();
         break;
       }
@@ -6338,6 +6457,7 @@ export class Room {
             currentHp: hp,
             maxHp: hp,
             hidden: action.hidden ?? false,
+            side: sb.side,
             statblock: tokenStatblockFrom(sb),
             defenses: sb.defenses ? { ...sb.defenses } : undefined,
             baneTag: sb.baneTag,

@@ -15,7 +15,7 @@ export function isBossToken(t: Token): boolean {
 /** Whether this creature can be felled by a brutal strike: a monster (stat block, own HP, not linked
  *  to a character sheet, not handed to a player) that is not a boss. */
 export function brutalStrikeEligible(t: Token, linkedToSheet: boolean): boolean {
-  if (linkedToSheet || t.controllerId || t.godsBaneBlade) return false;
+  if (linkedToSheet || t.controllerId || t.side === 'party' || t.godsBaneBlade) return false;
   if (!t.statblock || typeof t.maxHp !== 'number' || t.maxHp <= 0) return false;
   return !isBossToken(t);
 }
