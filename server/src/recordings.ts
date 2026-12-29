@@ -63,6 +63,8 @@ export interface TrackInfo {
   bytes: number;
   /** 'sfx' = the table's own sound effects (the recording window's tab audio), not a voice. */
   kind?: 'sfx';
+  /** Used only from this moment on (server ms): a browser mic that fills in after the Discord bot stopped. */
+  fromMs?: number;
 }
 
 export interface TracksManifest {

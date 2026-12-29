@@ -21,6 +21,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 
@@ -125,14 +126,29 @@ def load_jobs(folder: str) -> tuple[list[dict], str | None]:
                     "file": path,
                     "speaker": t.get("label") or "?",
                     "offset": (t["startMs"] - m["since"]) / 1000,
+                    # a browser mic that only fills in after the Discord bot stopped (see fillAfterDiscord in mix.ts)
+                    "skip": max(0, (t.get("fromMs") or 0) - t["startMs"]) / 1000,
                     "wall": (t["endMs"] - t["startMs"]) / 1000 if t.get("endMs") else 0,
                 })
         if jobs:
             return jobs, None
     videos = [n for n in os.listdir(folder) if re.search(r"\.(webm|mp4|mkv)$", n, re.I) and not n.startswith("buoi-choi-ban-dung")]
     if videos:
-        return [{"file": os.path.join(folder, sorted(videos)[0]), "speaker": "", "offset": 0.0, "wall": 0}], None
+        return [{"file": os.path.join(folder, sorted(videos)[0]), "speaker": "", "offset": 0.0, "skip": 0, "wall": 0}], None
     return [], "Thư mục này không có track tiếng hay video"
+
+
+def decode_on_clock(path: str):
+    """16 kHz mono samples with the holes in the timestamps kept as silence (a mic that broke off for
+    a moment); faster-whisper's own decoder closes them up and every later line comes too early."""
+    import numpy as np
+
+    out = subprocess.run(
+        [os.environ.get("FFMPEG_PATH") or "ffmpeg", "-v", "error", "-i", path, "-map", "0:a:0", "-af", "aresample=16000:async=1:first_pts=0",
+         "-ac", "1", "-f", "f32le", "-"], capture_output=True)
+    if out.returncode != 0 or not out.stdout:
+        raise RuntimeError(f"ffmpeg không đọc được {os.path.basename(path)}: {out.stderr.decode('utf-8', 'replace')[-300:]}")
+    return np.frombuffer(out.stdout, np.float32)
 
 
 def main() -> int:
@@ -193,8 +209,12 @@ def main() -> int:
 
     lines: list[dict] = []
     for j in jobs:
+        audio = decode_on_clock(j["file"])
+        if j["skip"]:
+            audio = audio[int(j["skip"] * 16000):]
+            j = {**j, "offset": j["offset"] + j["skip"], "wall": max(0, j["wall"] - j["skip"])}
         segs, info = model.transcribe(
-            j["file"],
+            audio,
             language=a.lang or None,
             vad_filter=True,
             vad_parameters={"min_silence_duration_ms": 500},
@@ -208,7 +228,8 @@ def main() -> int:
         scale = 1.0
         if j["wall"] > 30 and info.duration > 30:
             r = j["wall"] / info.duration
-            if 0.98 < r < 1.02:
+            # a mismatch under half a second is the noted end being off, not drift (see tempoFix in mix.ts)
+            if 0.98 < r < 1.02 and abs(j["wall"] - info.duration) >= 0.5:
                 scale = r
         n = 0
         for s in segs:

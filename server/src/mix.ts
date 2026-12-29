@@ -41,13 +41,23 @@ export const ROOM_FILTER = 'highpass=f=100,afftdn=nr=10:nf=-40:tn=1,dynaudnorm=f
 export const SFX_FILTER = 'volume=0.8';
 export const ROOM_DUCK = 'sidechaincompress=threshold=0.015:ratio=12:attack=10:release=450:makeup=1';
 
+const DRIFT_MIN_SEC = 0.5;
+
+/**
+ * Decode on the file's own clock: a browser mic that broke off for a moment leaves a hole in the
+ * timestamps, and without async the sound after it moves up (6 s in one session, 27/12/2026).
+ */
+export const ON_CLOCK = 'aresample=48000:async=1:first_pts=0';
+
 /** Tempo factor that maps a track's real length onto the wall-clock time it covered, or null. */
 export function tempoFix(fileSec: number, startMs: number, endMs: number): number | null {
   const wall = (endMs - startMs) / 1000;
   if (!(fileSec > 30) || !(wall > 30)) return null; // too short to judge, or unknown end
   const r = fileSec / wall;
   if (r < 0.98 || r > 1.02) return null; // not clock drift: a gap or bad data, leave it alone
-  return Math.abs(r - 1) < 0.00002 ? null : r; // under 20 ppm (~0.3 s in 4 h): not worth a resample
+  // the noted end is only good to a few tenths of a second (the stop travels over the network): a small
+  // mismatch is that, not drift, and "fixing" it pulled a voice 0.3 s off (27/12/2026)
+  return Math.abs(fileSec - wall) < DRIFT_MIN_SEC ? null : r;
 }
 
 /** A track's file: relative to the session's tracks/ folder, or absolute (Discord bot tracks). */
@@ -60,10 +70,14 @@ export function buildMixArgs(folder: string, m: TracksManifest, durations: numbe
   const first = hasVideo ? 1 : 0;
   m.tracks.forEach((t) => args.push('-i', trackPath(folder, t.file)));
   const chains = m.tracks.map((t, i) => {
-    const f: string[] = ['aresample=48000', 'aformat=channel_layouts=mono'];
+    const f: string[] = [ON_CLOCK, 'aformat=channel_layouts=mono'];
     const tempo = tempoFix(durations[i] ?? 0, t.startMs, t.endMs);
     if (tempo) f.push(`atempo=${tempo.toFixed(6)}`);
-    const offset = t.startMs - m.since;
+    let offset = t.startMs - m.since;
+    if (t.fromMs && t.fromMs > t.startMs) {
+      f.push(`atrim=start=${((t.fromMs - t.startMs) / 1000).toFixed(3)}`, 'asetpts=PTS-STARTPTS', 'afade=t=in:d=0.2');
+      offset = t.fromMs - m.since;
+    }
     if (offset < 0) f.push(`atrim=start=${(-offset / 1000).toFixed(3)}`, 'asetpts=PTS-STARTPTS');
     f.push(t.kind === 'sfx' ? SFX_FILTER : CLEAN_FILTER);
     if (offset > 0) f.push(`adelay=${Math.round(offset)}:all=1`);
@@ -75,7 +89,7 @@ export function buildMixArgs(folder: string, m: TracksManifest, durations: numbe
   if (hasVideo && videoAudio) {
     // tracks summed → [voices] for the mix + [sc] as the key that ducks the room sound
     parts.push(`${inputs}amix=inputs=${m.tracks.length}:normalize=0:dropout_transition=0,asplit=2[voices][sc]`);
-    parts.push(`[0:a]aresample=48000,aformat=channel_layouts=mono,${ROOM_FILTER}[room0]`);
+    parts.push(`[0:a]${ON_CLOCK},aformat=channel_layouts=mono,${ROOM_FILTER}[room0]`);
     parts.push(`[room0][sc]${ROOM_DUCK}[room]`);
     parts.push(`[voices][room]amix=inputs=2:normalize=0:dropout_transition=0,${tail}`);
   } else {
@@ -213,6 +227,30 @@ export function videoSoundIsDuplicate(app: TracksManifest, videoSec: number): bo
   return ms >= videoSec * 1000 * 0.9;
 }
 
+/** Seconds into the file of the last sound louder than `db` (0 when there is none). */
+export async function lastSoundSeconds(file: string, fileSec: number, db = -50): Promise<number> {
+  const { err } = await run(FFMPEG, ['-hide_banner', '-nostats', '-i', file, '-af', `silencedetect=n=${db}dB:d=0.5`, '-f', 'null', '-']);
+  // [silence_start …, silence_end …]: a last silence that runs to the end of the file started after the last sound
+  const marks = [...err.matchAll(/silence_(start|end): (-?[\d.]+)/g)].map((x) => ({ kind: x[1], at: Number(x[2]) }));
+  const last = marks[marks.length - 1];
+  if (!last) return fileSec;
+  if (last.kind === 'start') return Math.max(0, last.at);
+  const start = marks[marks.length - 2]?.at ?? 0;
+  return fileSec - last.at < 0.2 ? Math.max(0, start) : fileSec;
+}
+
+const FILL_MIN_MS = 10_000;
+
+/**
+ * The bot stopped before the session did (crash, network lost, 27/12/2026): from its last sound on, the
+ * session's own browser mics carry the voices. Named like the bot's track of the same person when the names match.
+ */
+export function fillAfterDiscord(app: TracksManifest, discord: TrackInfo[], lastSoundMs: number): TrackInfo[] {
+  return app.tracks
+    .filter((t) => t.kind !== 'sfx' && t.endMs - lastSoundMs > FILL_MIN_MS)
+    .map((t) => ({ ...t, label: discord.find((d) => t.label.includes(d.label))?.label ?? t.label, ...(t.startMs < lastSoundMs ? { fromMs: lastSoundMs } : {}) }));
+}
+
 /** Which tracks go into the mix: a finished Discord recording's (everyone, no video sound), else the session's own. */
 export function mixTracks(app: TracksManifest, discord: DiscordRecording | null | undefined, videoAudio = false): TracksManifest {
   // voices from the bot, the table's effects from the recording window's SFX track
@@ -237,6 +275,16 @@ export async function mixSession(folder: string, discord?: DiscordRecording | nu
   const useDiscord = !!discord && !discord.active;
   if (!useDiscord && !app.tracks.length) return null;
   const videoAudio = !useDiscord && videoSec > 0 && process.env.MIX_ROOM_AUDIO !== 'off' && !videoSoundIsDuplicate(app, videoSec) && (await hasAudioStream(join(folder, app.video!)));
+  let fill: TrackInfo[] = [];
+  if (useDiscord) {
+    // the bot pads its files by the clock, so their length is right; the end it noted may not be (a
+    // crash leaves the last save's time, and tempoFix would stretch the voices to it: 15 s off, 27/12/2026)
+    const sec = await Promise.all(discord!.tracks.map((t) => mediaSeconds(t.file)));
+    const tracks = discord!.tracks.map((t, i) => (sec[i] > 0 ? { ...t, endMs: t.startMs + Math.round(sec[i] * 1000) } : t));
+    const last = await Promise.all(tracks.map(async (t, i) => t.startMs + (await lastSoundSeconds(t.file, sec[i])) * 1000));
+    fill = fillAfterDiscord(app, tracks, Math.round(Math.max(...last)));
+    discord = { ...discord!, tracks: [...tracks, ...fill] };
+  }
   const m = mixTracks(app, discord, videoAudio);
   if (!m.tracks.length) return null;
   const sfxCount = m.tracks.filter((t) => t.kind === 'sfx').length;
@@ -249,7 +297,7 @@ export async function mixSession(folder: string, discord?: DiscordRecording | nu
   const lines = [
     `Dựng tiếng sạch — ${new Date().toISOString()}`,
     useDiscord
-      ? `Nguồn: ${m.tracks.length - sfxCount} track bot Discord (${discord!.folder})${sfxNote}, bỏ tiếng gốc của video`
+      ? `Nguồn: ${m.tracks.length - sfxCount - fill.length} track bot Discord (${discord!.folder})${fill.length ? ` + ${fill.length} mic trình duyệt ghép bù từ giây ${((Math.max(...fill.map((t) => t.fromMs ?? 0)) - app.since) / 1000).toFixed(0)} (bot dừng sớm)` : ''}${sfxNote}, bỏ tiếng gốc của video`
       : `Nguồn: ${m.tracks.length - sfxCount} track trong app${sfxNote}${videoAudio ? ' + tiếng gốc của video (nén khi có người nói)' : ''}${discord?.active ? ' — bot Discord vẫn đang ghi, chưa dùng được' : ''}`,
     `ffmpeg ${args.map((a) => (/\s|;|\|/.test(a) ? `"${a}"` : a)).join(' ')}`,
     `Độ dài track (giây): ${m.tracks.map((t, i) => `${t.file}=${durations[i].toFixed(1)}`).join(', ')}`,
@@ -263,5 +311,5 @@ export async function mixSession(folder: string, discord?: DiscordRecording | nu
     return { ok: false, note: missing ? 'Không tìm thấy ffmpeg (cài ffmpeg hoặc đặt FFMPEG_PATH)' : 'ffmpeg báo lỗi, xem tracks/mix.log' };
   }
   const out = m.video ? join(folder, 'buoi-choi-ban-dung.mp4') : join(folder, 'tieng-sach.m4a');
-  return { ok: true, out, note: useDiscord ? `${m.tracks.length - sfxCount} track Discord${sfxCount ? ' + SFX' : ''}` : `${m.tracks.length - sfxCount} track${sfxCount ? ' + SFX' : ''}${videoAudio ? ' + tiếng Discord' : ''}` };
+  return { ok: true, out, note: useDiscord ? `${m.tracks.length - sfxCount - fill.length} track Discord${fill.length ? ` + ${fill.length} mic trình duyệt ghép bù` : ''}${sfxCount ? ' + SFX' : ''}` : `${m.tracks.length - sfxCount} track${sfxCount ? ' + SFX' : ''}${videoAudio ? ' + tiếng Discord' : ''}` };
 }
