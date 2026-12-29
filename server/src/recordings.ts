@@ -65,6 +65,8 @@ export interface TrackInfo {
   kind?: 'sfx';
   /** Used only from this moment on (server ms): a browser mic that fills in after the Discord bot stopped. */
   fromMs?: number;
+  /** …and only until this moment (server ms). */
+  toMs?: number;
 }
 
 export interface TracksManifest {

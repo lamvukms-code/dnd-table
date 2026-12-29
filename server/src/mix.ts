@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import type { TrackInfo, TracksManifest } from './recordings.js';
+import { LAG_RATE, lateStretches, splitLate } from './voiceLag.js';
 
 /**
  * Build the "clean" version of a recorded session from its per-person tracks (see recordings.ts):
@@ -74,6 +75,7 @@ export function buildMixArgs(folder: string, m: TracksManifest, durations: numbe
     const tempo = tempoFix(durations[i] ?? 0, t.startMs, t.endMs);
     if (tempo) f.push(`atempo=${tempo.toFixed(6)}`);
     let offset = t.startMs - m.since;
+    if (t.toMs) f.push(`atrim=end=${((t.toMs - t.startMs) / 1000).toFixed(3)}`);
     if (t.fromMs && t.fromMs > t.startMs) {
       f.push(`atrim=start=${((t.fromMs - t.startMs) / 1000).toFixed(3)}`, 'asetpts=PTS-STARTPTS', 'afade=t=in:d=0.2');
       offset = t.fromMs - m.since;
@@ -239,6 +241,37 @@ export async function lastSoundSeconds(file: string, fileSec: number, db = -50):
   return fileSec - last.at < 0.2 ? Math.max(0, start) : fileSec;
 }
 
+/** A file as mono samples at LAG_RATE, on its own clock. */
+function samples(file: string): Promise<Float32Array> {
+  return new Promise((res) => {
+    const parts: Buffer[] = [];
+    const p = spawn(FFMPEG, ['-v', 'error', '-i', file, '-map', '0:a:0', '-af', `aresample=${LAG_RATE}:async=1:first_pts=0`, '-ac', '1', '-f', 'f32le', '-'], { windowsHide: true });
+    p.stdout.on('data', (d: Buffer) => parts.push(d));
+    p.stderr.resume();
+    p.on('error', () => res(new Float32Array(0)));
+    p.on('close', () => {
+      const b = Buffer.concat(parts);
+      res(new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length & ~3))));
+    });
+  });
+}
+
+/** Move the late stretches of the bot's tracks back, for everyone who also has a browser mic to compare with. */
+async function fixLateVoices(folder: string, app: TracksManifest, tracks: TrackInfo[], log: string[]): Promise<TrackInfo[]> {
+  const out: TrackInfo[] = [];
+  for (const t of tracks) {
+    const own = app.tracks.filter((a) => a.kind !== 'sfx' && a.label.includes(t.label)).sort((a, b) => b.endMs - b.startMs - (a.endMs - a.startMs))[0];
+    if (!own) {
+      out.push(t);
+      continue;
+    }
+    const late = lateStretches(await samples(t.file), (t.startMs - app.since) / 1000, await samples(trackPath(folder, own.file)), (own.startMs - app.since) / 1000);
+    for (const s of late) log.push(`${t.label}: ${s.from.toFixed(1)}–${s.to < Infinity ? s.to.toFixed(1) : 'hết'} giây trễ thêm ${s.shift.toFixed(2)} giây → kéo về`);
+    out.push(...splitLate(t, app.since, late));
+  }
+  return out;
+}
+
 const FILL_MIN_MS = 10_000;
 
 /**
@@ -276,6 +309,7 @@ export async function mixSession(folder: string, discord?: DiscordRecording | nu
   if (!useDiscord && !app.tracks.length) return null;
   const videoAudio = !useDiscord && videoSec > 0 && process.env.MIX_ROOM_AUDIO !== 'off' && !videoSoundIsDuplicate(app, videoSec) && (await hasAudioStream(join(folder, app.video!)));
   let fill: TrackInfo[] = [];
+  const lateLog: string[] = [];
   if (useDiscord) {
     // the bot pads its files by the clock, so their length is right; the end it noted may not be (a
     // crash leaves the last save's time, and tempoFix would stretch the voices to it: 15 s off, 27/12/2026)
@@ -283,7 +317,7 @@ export async function mixSession(folder: string, discord?: DiscordRecording | nu
     const tracks = discord!.tracks.map((t, i) => (sec[i] > 0 ? { ...t, endMs: t.startMs + Math.round(sec[i] * 1000) } : t));
     const last = await Promise.all(tracks.map(async (t, i) => t.startMs + (await lastSoundSeconds(t.file, sec[i])) * 1000));
     fill = fillAfterDiscord(app, tracks, Math.round(Math.max(...last)));
-    discord = { ...discord!, tracks: [...tracks, ...fill] };
+    discord = { ...discord!, tracks: [...(await fixLateVoices(folder, app, tracks, lateLog)), ...fill] };
   }
   const m = mixTracks(app, discord, videoAudio);
   if (!m.tracks.length) return null;
@@ -297,8 +331,9 @@ export async function mixSession(folder: string, discord?: DiscordRecording | nu
   const lines = [
     `Dựng tiếng sạch — ${new Date().toISOString()}`,
     useDiscord
-      ? `Nguồn: ${m.tracks.length - sfxCount - fill.length} track bot Discord (${discord!.folder})${fill.length ? ` + ${fill.length} mic trình duyệt ghép bù từ giây ${((Math.max(...fill.map((t) => t.fromMs ?? 0)) - app.since) / 1000).toFixed(0)} (bot dừng sớm)` : ''}${sfxNote}, bỏ tiếng gốc của video`
+      ? `Nguồn: ${new Set(discord!.tracks.map((t) => t.participantId)).size - new Set(fill.map((t) => t.participantId)).size} track bot Discord (${discord!.folder})${fill.length ? ` + ${fill.length} mic trình duyệt ghép bù từ giây ${((Math.max(...fill.map((t) => t.fromMs ?? 0)) - app.since) / 1000).toFixed(0)} (bot dừng sớm)` : ''}${sfxNote}, bỏ tiếng gốc của video`
       : `Nguồn: ${m.tracks.length - sfxCount} track trong app${sfxNote}${videoAudio ? ' + tiếng gốc của video (nén khi có người nói)' : ''}${discord?.active ? ' — bot Discord vẫn đang ghi, chưa dùng được' : ''}`,
+    ...(lateLog.length ? [`Chỉnh giọng trễ: ${lateLog.join('; ')}`] : []),
     `ffmpeg ${args.map((a) => (/\s|;|\|/.test(a) ? `"${a}"` : a)).join(' ')}`,
     `Độ dài track (giây): ${m.tracks.map((t, i) => `${t.file}=${durations[i].toFixed(1)}`).join(', ')}`,
     `Kết quả: ${code === 0 ? 'OK' : `lỗi (mã ${code})`} sau ${((Date.now() - t0) / 1000).toFixed(0)} giây`,
@@ -311,5 +346,5 @@ export async function mixSession(folder: string, discord?: DiscordRecording | nu
     return { ok: false, note: missing ? 'Không tìm thấy ffmpeg (cài ffmpeg hoặc đặt FFMPEG_PATH)' : 'ffmpeg báo lỗi, xem tracks/mix.log' };
   }
   const out = m.video ? join(folder, 'buoi-choi-ban-dung.mp4') : join(folder, 'tieng-sach.m4a');
-  return { ok: true, out, note: useDiscord ? `${m.tracks.length - sfxCount - fill.length} track Discord${fill.length ? ` + ${fill.length} mic trình duyệt ghép bù` : ''}${sfxCount ? ' + SFX' : ''}` : `${m.tracks.length - sfxCount} track${sfxCount ? ' + SFX' : ''}${videoAudio ? ' + tiếng Discord' : ''}` };
+  return { ok: true, out, note: useDiscord ? `${new Set(discord!.tracks.map((t) => t.participantId)).size - new Set(fill.map((t) => t.participantId)).size} track Discord${fill.length ? ` + ${fill.length} mic trình duyệt ghép bù` : ''}${sfxCount ? ' + SFX' : ''}` : `${m.tracks.length - sfxCount} track${sfxCount ? ' + SFX' : ''}${videoAudio ? ' + tiếng Discord' : ''}` };
 }

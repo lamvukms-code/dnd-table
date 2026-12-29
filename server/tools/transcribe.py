@@ -128,13 +128,14 @@ def load_jobs(folder: str) -> tuple[list[dict], str | None]:
                     "offset": (t["startMs"] - m["since"]) / 1000,
                     # a browser mic that only fills in after the Discord bot stopped (see fillAfterDiscord in mix.ts)
                     "skip": max(0, (t.get("fromMs") or 0) - t["startMs"]) / 1000,
+                    "stop": (t["toMs"] - t["startMs"]) / 1000 if t.get("toMs") else 0,
                     "wall": (t["endMs"] - t["startMs"]) / 1000 if t.get("endMs") else 0,
                 })
         if jobs:
             return jobs, None
     videos = [n for n in os.listdir(folder) if re.search(r"\.(webm|mp4|mkv)$", n, re.I) and not n.startswith("buoi-choi-ban-dung")]
     if videos:
-        return [{"file": os.path.join(folder, sorted(videos)[0]), "speaker": "", "offset": 0.0, "skip": 0, "wall": 0}], None
+        return [{"file": os.path.join(folder, sorted(videos)[0]), "speaker": "", "offset": 0.0, "skip": 0, "stop": 0, "wall": 0}], None
     return [], "Thư mục này không có track tiếng hay video"
 
 
@@ -203,6 +204,7 @@ def main() -> int:
         model = WhisperModel(a.model, device="cpu", compute_type="int8")
 
     names = [j["speaker"] for j in jobs if j["speaker"]]
+    names = list(dict.fromkeys(names))
     prompt = "Buổi chơi Dungeons & Dragons: xúc xắc d20, đổ xúc xắc, máu, giáp, phép, lượt." + (f" Người nói: {', '.join(names)}." if names else "")
     groups = load_names(folder)
     hotwords = hotword_text(groups)
@@ -210,6 +212,9 @@ def main() -> int:
     lines: list[dict] = []
     for j in jobs:
         audio = decode_on_clock(j["file"])
+        if j["stop"]:  # one piece of a track (a late stretch moved back, see voiceLag.ts)
+            audio = audio[:int(j["stop"] * 16000)]
+            j = {**j, "wall": j["stop"]}
         if j["skip"]:
             audio = audio[int(j["skip"] * 16000):]
             j = {**j, "offset": j["offset"] + j["skip"], "wall": max(0, j["wall"] - j["skip"])}
